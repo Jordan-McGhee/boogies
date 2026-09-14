@@ -55,6 +55,7 @@ export default function MachineCard({ name, description, images, perk, extra_inf
                     key={index}
                     src={images[index]}
                     alt={name}
+                    loading="lazy"
                     className="w-full h-full object-contain p-3 shadow-xl"
                     initial={{ opacity: 0, scale: 0.95 }}
                     animate={{ opacity: 1, scale: 1 }}

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import emailjs from "@emailjs/browser";
+import { trackEvent } from "@/lib/analytics";
 
 // ui imports
 import { toast } from "sonner"
@@ -13,6 +14,8 @@ import MachineSelectionGrid from "@/components/Contact/MachineSelectionGrid";
 import { machinesByIndustry } from "@/machines";
 import type { Industry } from "@/types";
 
+const normalizeMachineValue = (s?: string) => (s || "").toLowerCase().replace(/[-\s]+/g, "");
+
 export default function ContactForm({ currentIndustry }: { currentIndustry?: Industry }) {
     // Build UI machines for the selected industry; prefer 'side' images when available
     const industryKey = currentIndustry ?? ("mini-market" as Industry);
@@ -24,42 +27,35 @@ export default function ContactForm({ currentIndustry }: { currentIndustry?: Ind
         img: String((m.images || []).find((s: string) => /side/i.test(s)) || (m.images && m.images[0]) || ""),
     }));
 
+    // Prefill machine selection from the URL's ?machine= param, if present, on first render.
     const [formData, setFormData] = useState<{
         name: string;
         email: string;
         products: string[];
         details: string;
-    }>({
-        name: "",
-        email: "",
-        products: [],
-        details: "",
+    }>(() => {
+        const params = new URLSearchParams(window.location.search);
+        const machineParam = params.get("machine");
+        const match = machineParam
+            ? machines.find((m: UIMachine) => normalizeMachineValue(m.value) === normalizeMachineValue(machineParam))
+            : undefined;
+
+        return {
+            name: "",
+            email: "",
+            products: match ? [match.value] : [],
+            details: "",
+        };
     });
 
     const [sending, setSending] = useState(false);
 
-    // Prefill machine selection from URL and listen for machineSelected event.
-    // Re-run whenever the industryKey (and therefore `machines`) changes.
+    // Listen for machineSelected events, re-subscribing whenever industryKey (and therefore `machines`) changes.
     useEffect(() => {
-        const normalize = (s?: string) => (s || "").toLowerCase().replace(/[-\s]+/g, "");
-
-        const params = new URLSearchParams(window.location.search);
-        const machineParam = params.get("machine");
-        if (machineParam) {
-            const match = machines.find((m: UIMachine) => normalize(m.value) === normalize(machineParam));
-
-            if (match) {
-                setFormData((prev) => ({
-                    ...prev,
-                    products: Array.from(new Set([...prev.products, match.value])),
-                }));
-            }
-        }
-
         const handler = (e: Event) => {
             const value = (e as CustomEvent<string>).detail as string;
             if (!value) return;
-            const match = machines.find((m: UIMachine) => normalize(m.value) === normalize(value));
+            const match = machines.find((m: UIMachine) => normalizeMachineValue(m.value) === normalizeMachineValue(value));
             if (!match) return;
 
             setFormData((prev) => ({
@@ -138,6 +134,7 @@ export default function ContactForm({ currentIndustry }: { currentIndustry?: Ind
         emailjs.send("service_s686vqu", "template_go0lu6i", templateParams, "Qlrkj9ClLXx1lmhUV").then(
             (response) => {
                 console.log("SUCCESS!", response.status, response.text);
+                trackEvent("lead_submit", { form_location: "contact-section" });
                 toast.success("Your message has been sent! 🎉");
 
                 setFormData({
@@ -149,6 +146,7 @@ export default function ContactForm({ currentIndustry }: { currentIndustry?: Ind
             },
             (error) => {
                 console.log("FAILED...", error);
+                trackEvent("lead_submit_error", { form_location: "contact-section" });
                 toast.error("Something went wrong sending your message. Please try again.");
             }
         ).finally(() => {

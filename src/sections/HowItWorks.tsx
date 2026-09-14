@@ -47,15 +47,15 @@ export default function HowItWorks({ currentIndustry }: SectionProps) {
         >
             {/* tap in */}
             <motion.div variants={itemVariants} className="text-center scale-95 lg:scale-100 hover:scale-100 lg:hover:scale-105 hover:cursor-pointer transition-transform duration-300">
-                <img src={tap_in} alt="Tap In" className="size-84 object-contain mx-auto lg:scale-100" />
+                <img loading="lazy" src={tap_in} alt="Tap In" className="size-84 object-contain mx-auto lg:scale-100" />
             </motion.div>
             {/* stock up */}
             <motion.div variants={itemVariants} className="text-center scale-95 lg:scale-100 hover:scale-100 lg:hover:scale-105 hover:cursor-pointer transition-transform duration-300">
-                <img src={stock_up} alt="Stock Up" className="size-84 object-contain mx-auto" />
+                <img loading="lazy" src={stock_up} alt="Stock Up" className="size-84 object-contain mx-auto" />
             </motion.div>
             {/* roll out */}
             <motion.div variants={itemVariants} className="text-center scale-95 lg:scale-100 hover:scale-100 lg:hover:scale-105 hover:cursor-pointer transition-transform duration-300">
-                <img src={roll_out} alt="Roll Out" className="size-84 object-contain mx-auto" />
+                <img loading="lazy" src={roll_out} alt="Roll Out" className="size-84 object-contain mx-auto" />
             </motion.div>
         </motion.div>
     )
@@ -69,15 +69,15 @@ export default function HowItWorks({ currentIndustry }: SectionProps) {
         >
             {/* scan in */}
             <motion.div variants={itemVariants} className="text-center scale-95 lg:scale-100 hover:scale-100 lg:hover:scale-105 hover:cursor-pointer transition-transform duration-300">
-                <img src={scan_in} alt="Scan In" className="size-84 object-contain mx-auto" />
+                <img loading="lazy" src={scan_in} alt="Scan In" className="size-84 object-contain mx-auto" />
             </motion.div>
             {/* shop around */}
             <motion.div variants={itemVariants} className="text-center scale-95 lg:scale-100 hover:scale-100 lg:hover:scale-105 hover:cursor-pointer transition-transform duration-300">
-                <img src={shop_around} alt="Shop Around" className="size-84 object-contain mx-auto" />
+                <img loading="lazy" src={shop_around} alt="Shop Around" className="size-84 object-contain mx-auto" />
             </motion.div>
             {/* enjoy */}
             <motion.div variants={itemVariants} className="text-center scale-95 lg:scale-100 hover:scale-100 lg:hover:scale-105 hover:cursor-pointer transition-transform duration-300">
-                <img src={enjoy} alt="Enjoy" className="size-84 object-contain mx-auto" />
+                <img loading="lazy" src={enjoy} alt="Enjoy" className="size-84 object-contain mx-auto" />
             </motion.div>
         </motion.div>
     )
@@ -91,15 +91,15 @@ export default function HowItWorks({ currentIndustry }: SectionProps) {
         >
             {/* tap in */}
             <motion.div variants={itemVariants} className="text-center scale-95 lg:scale-100 hover:scale-100 lg:hover:scale-105 hover:cursor-pointer transition-transform duration-300">
-                <img src={tap_in} alt="Tap In" className="size-84 object-contain mx-auto" />
+                <img loading="lazy" src={tap_in} alt="Tap In" className="size-84 object-contain mx-auto" />
             </motion.div>
             {/* stock up */}
             <motion.div variants={itemVariants} className="text-center scale-95 lg:scale-100 hover:scale-100 lg:hover:scale-105 hover:cursor-pointer transition-transform duration-300">
-                <img src={stock_up} alt="Stock Up" className="size-84 object-contain mx-auto" />
+                <img loading="lazy" src={stock_up} alt="Stock Up" className="size-84 object-contain mx-auto" />
             </motion.div>
             {/* roll out */}
             <motion.div variants={itemVariants} className="text-center scale-95 lg:scale-100 hover:scale-100 lg:hover:scale-105 hover:cursor-pointer transition-transform duration-300">
-                <img src={roll_out} alt="Roll Out" className="size-84 object-contain mx-auto" />
+                <img loading="lazy" src={roll_out} alt="Roll Out" className="size-84 object-contain mx-auto" />
             </motion.div>
         </motion.div>
     )
