@@ -19,9 +19,10 @@ export interface MachineWrap {
 export interface MachineDetails {
     blurb: string;
     stats: MachineStat[]; // shown as equal-size tiles (keep to 3)
-    dimensions: { w: string; d: string; h: string }; // inches, e.g. '21.6"'
+    dimensions?: { w: string; d: string; h: string }; // inches, e.g. '21.6"' (section hidden when missing)
     sells: string[];
-    specs: { label: string; value: string }[];
+    sellsLabel?: string; // defaults to "What it sells"
+    specs?: { label: string; value: string }[];
     wraps?: MachineWrap[];
     customBranding?: string;
 }

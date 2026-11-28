@@ -236,7 +236,13 @@ export const nicotine_machines: Machine[] = [
     },
 ];
 
-// Placeholder pickleball machines
+// Pickleball machines. Specs beyond locker counts aren't sourced yet, so the
+// pop-up hides the dimensions section for these until we have spec sheets.
+const PICKLEBALL_SPECS = [
+    { label: "Payments", value: "Cashless: cards & phones" },
+    { label: "How it works", value: "Pay, grab, return" },
+];
+
 export const pickleball_machines: Machine[] = [
     {
         name: "Rent&Rally 15",
@@ -246,6 +252,17 @@ export const pickleball_machines: Machine[] = [
         description:
             "A compact, locker-based rental system with 15 slots available. Fully cashless & self-service.",
         images: [rent_rally_15],
+        details: {
+            blurb: "A compact rental wall for your courts. Players pay on the screen, grab their gear, and drop it back when they're done.",
+            stats: [
+                { label: "Rental lockers", value: "15", sub: "slots" },
+                { label: "Payments", value: "Cashless", sub: "cards & phones" },
+                { label: "Staffing", value: "None", sub: "fully self-service" },
+            ],
+            sellsLabel: "What it rents",
+            sells: ["Pickleball gear"],
+            specs: PICKLEBALL_SPECS,
+        },
     },
     {
         name: "Rent&Rally 30",
@@ -255,6 +272,17 @@ export const pickleball_machines: Machine[] = [
         description:
             "A high-capacity rental system with 30 lockers available. Built to support peak hours & high player volume.",
         images: [rent_rally_30],
+        details: {
+            blurb: "Twice the lockers for busy courts. Built to keep up with peak hours and high player volume.",
+            stats: [
+                { label: "Rental lockers", value: "30", sub: "slots" },
+                { label: "Payments", value: "Cashless", sub: "cards & phones" },
+                { label: "Staffing", value: "None", sub: "fully self-service" },
+            ],
+            sellsLabel: "What it rents",
+            sells: ["Pickleball gear"],
+            specs: PICKLEBALL_SPECS,
+        },
     },
     {
         name: "Serve Market",
@@ -264,6 +292,17 @@ export const pickleball_machines: Machine[] = [
         description:
             "A hybrid system combining 21 rental lockers with front-facing vending for other pickleball necessities.",
         images: [serve_market],
+        details: {
+            blurb: "Rentals and a mini shop in one. 21 rental lockers plus front-facing vending for everything else players need on court.",
+            stats: [
+                { label: "Rental lockers", value: "21", sub: "slots" },
+                { label: "Plus", value: "Vending", sub: "front-facing shelves" },
+                { label: "Payments", value: "Cashless", sub: "cards & phones" },
+            ],
+            sellsLabel: "What it rents & sells",
+            sells: ["Pickleball gear rentals", "Pickleball necessities"],
+            specs: PICKLEBALL_SPECS,
+        },
     },
 ];
 

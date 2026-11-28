@@ -67,7 +67,7 @@ export default function MachineCard({ machine, onOpenDetails }: MachineCardProps
 
                 <motion.img
                     key={index}
-                    src={images[index]}
+                    src={images[index] ?? images[0]}
                     alt={name}
                     loading="lazy"
                     className="w-full h-full object-contain p-3 shadow-xl"

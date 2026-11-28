@@ -146,13 +146,14 @@ export default function MachineDetailsDialog({ machine, onOpenChange }: MachineD
                                 </div>
 
                                 {/* dimensions: equal tiles with W / D / H letters */}
+                                {details.dimensions && (
                                 <div className="flex flex-col gap-2.5">
                                     <p className="text-sm font-semibold">Dimensions</p>
                                     <div className="grid grid-cols-3 gap-3">
                                         {([
-                                            ["W", "Width", details.dimensions.w],
-                                            ["D", "Depth", details.dimensions.d],
-                                            ["H", "Height", details.dimensions.h],
+                                            ["W", "Width", details.dimensions!.w],
+                                            ["D", "Depth", details.dimensions!.d],
+                                            ["H", "Height", details.dimensions!.h],
                                         ] as const).map(([letter, label, value]) => (
                                             <div key={letter} className="rounded-2xl bg-white/[0.07] px-2 py-3 sm:px-4 flex flex-col sm:flex-row items-center gap-2 sm:gap-3 text-center sm:text-left">
                                                 <span
@@ -169,10 +170,11 @@ export default function MachineDetailsDialog({ machine, onOpenChange }: MachineD
                                         ))}
                                     </div>
                                 </div>
+                                )}
 
                                 {/* what it sells */}
                                 <div className="flex flex-col gap-2.5">
-                                    <p className="text-sm font-semibold">What it sells</p>
+                                    <p className="text-sm font-semibold">{details.sellsLabel ?? "What it sells"}</p>
                                     <div className="flex flex-wrap gap-2">
                                         {details.sells.map((item) => (
                                             <span key={item} className="px-3 py-1.5 rounded-full bg-[#f67ceb]/15 border border-[#f67ceb]/45 text-sm">
@@ -183,6 +185,7 @@ export default function MachineDetailsDialog({ machine, onOpenChange }: MachineD
                                 </div>
 
                                 {/* spec list */}
+                                {details.specs && details.specs.length > 0 && (
                                 <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-7 text-sm">
                                     {details.specs.map((s) => (
                                         <div key={s.label} className="flex justify-between gap-3 py-2.5 border-b border-white/10">
@@ -191,6 +194,7 @@ export default function MachineDetailsDialog({ machine, onOpenChange }: MachineD
                                         </div>
                                     ))}
                                 </dl>
+                                )}
 
                                 <div className="mt-auto flex flex-col gap-2 pt-1">
                                     <Button

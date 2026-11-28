@@ -51,7 +51,7 @@ export default function OurMachines({ currentIndustry, setIndustry }: SectionPro
                 Our Machines
             </p>
 
-            <MachinesCarousel machines={machinesToShow} onOpenDetails={openDetails} />
+            <MachinesCarousel key={currentIndustry} machines={machinesToShow} onOpenDetails={openDetails} />
 
             <MachineDetailsDialog machine={openMachine} onOpenChange={handleOpenChange} />
         </section>
