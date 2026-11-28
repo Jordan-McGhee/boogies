@@ -115,10 +115,10 @@ export default function MachineDetailsDialog({ machine, onOpenChange }: MachineD
                                         <span className="text-xs font-semibold tracking-widest uppercase text-white/65">
                                             {INDUSTRY_LABEL[machine.industry ?? ""] ?? ""}
                                         </span>
-                                        <Dialog.Title className="text-3xl font-bold text-[#f67ceb]">
+                                        <Dialog.Title className="text-2xl sm:text-3xl font-bold text-[#f67ceb] uppercase">
                                             {machine.name}
                                             {machine.extra_info && (
-                                                <span className="ml-2 text-base font-semibold text-white/75">({machine.extra_info})</span>
+                                                <span className="ml-2 text-base font-semibold text-white/75 normal-case">({machine.extra_info})</span>
                                             )}
                                         </Dialog.Title>
                                     </div>
@@ -137,9 +137,9 @@ export default function MachineDetailsDialog({ machine, onOpenChange }: MachineD
                                 {/* headline stats: equal tiles */}
                                 <div className="grid grid-cols-3 gap-3">
                                     {details.stats.map((s) => (
-                                        <div key={s.label} className="rounded-2xl bg-white/[0.07] px-3 py-3 sm:px-4 flex flex-col gap-1">
+                                        <div key={s.label} className="rounded-2xl bg-white/[0.07] px-2 py-3 sm:px-4 flex flex-col items-center sm:items-start text-center sm:text-left gap-1">
                                             <span className="text-xs text-white/70">{s.label}</span>
-                                            <span className="text-lg sm:text-2xl font-bold leading-tight">{s.value}</span>
+                                            <span className="text-base min-[380px]:text-lg sm:text-2xl font-bold leading-tight whitespace-nowrap">{s.value}</span>
                                             {s.sub && <span className="text-xs text-white/70">{s.sub}</span>}
                                         </div>
                                     ))}
@@ -154,15 +154,15 @@ export default function MachineDetailsDialog({ machine, onOpenChange }: MachineD
                                             ["D", "Depth", details.dimensions.d],
                                             ["H", "Height", details.dimensions.h],
                                         ] as const).map(([letter, label, value]) => (
-                                            <div key={letter} className="rounded-2xl bg-white/[0.07] px-3 py-3 sm:px-4 flex items-center gap-3">
+                                            <div key={letter} className="rounded-2xl bg-white/[0.07] px-2 py-3 sm:px-4 flex flex-col sm:flex-row items-center gap-2 sm:gap-3 text-center sm:text-left">
                                                 <span
-                                                    className="size-9 shrink-0 rounded-lg bg-[#f67ceb] text-[#3e1e65] font-bold flex items-center justify-center"
+                                                    className="size-8 sm:size-9 shrink-0 rounded-lg bg-[#f67ceb] text-[#3e1e65] font-bold flex items-center justify-center"
                                                     aria-hidden="true"
                                                 >
                                                     {letter}
                                                 </span>
-                                                <span className="flex flex-col">
-                                                    <span className="text-lg sm:text-xl font-bold leading-tight">{value}</span>
+                                                <span className="flex flex-col items-center sm:items-start">
+                                                    <span className="text-base min-[380px]:text-lg sm:text-xl font-bold leading-tight whitespace-nowrap">{value}</span>
                                                     <span className="text-xs text-white/70">{label}</span>
                                                 </span>
                                             </div>

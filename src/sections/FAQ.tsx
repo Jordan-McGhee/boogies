@@ -119,16 +119,16 @@ export default function FAQ({ currentIndustry }: SectionProps) {
                             Our machine dimensions are as follows:
                             <ul className="list-disc pl-6 py-4">
                                 <li>
-                                    <strong>Slim:</strong> 22.8" W × 26" D × 76" H
+                                    <strong>BOOGIE'S SLIM:</strong> 22.8" W × 26" D × 76" H
                                 </li>
                                 <li>
-                                    <strong>Single:</strong> 29.5" W × 25.6" D × 79.5" H
+                                    <strong>BOOGIE'S SINGLE:</strong> 29.5" W × 25.6" D × 79.5" H
                                 </li>
                                 <li>
-                                    <strong>Freeze:</strong> 27.6" W × 35.8" D × 80.4" H
+                                    <strong>BOOGIE'S FREEZE:</strong> 27.6" W × 35.8" D × 80.4" H
                                 </li>
                                 <li>
-                                    <strong>Double:</strong> 53.9" W × 28" D × 79.5" H
+                                    <strong>BOOGIE'S DOUBLE:</strong> 53.9" W × 28" D × 79.5" H
                                 </li>
                             </ul>
                             The machines require a standard power outlet. A Wi-Fi connection is
@@ -255,13 +255,13 @@ export default function FAQ({ currentIndustry }: SectionProps) {
                             environments:
                             <ul className="list-disc pl-6 py-4">
                                 <li>
-                                    <strong>Boogie's Micro (wall-mounted):</strong> 21.6" W × 8.7" D × 33.3" H
+                                    <strong>BOOGIE'S MICRO (wall-mounted):</strong> 21.6" W × 8.7" D × 33.3" H
                                 </li>
                                 <li>
-                                    <strong>Boogie's Mini (wall-mounted):</strong> 23.6" W × 14" D × 40.5" H
+                                    <strong>BOOGIE'S MINI (wall-mounted):</strong> 23.6" W × 14" D × 40.5" H
                                 </li>
                                 <li>
-                                    <strong>Boogie's Tower:</strong> 33.5" W × 23.2" D × 72.8" H
+                                    <strong>BOOGIE'S TOWER:</strong> 33.5" W × 23.2" D × 72.8" H
                                 </li>
                             </ul>
                             Standard outlets. No special setup. The Micro squeezes into any space, the Mini covers everyday traffic, and the Tower handles the rush.

@@ -126,7 +126,8 @@ const doubleDetails: MachineDetails = {
 
 export const mini_market_machines: Machine[] = [
     {
-        name: "Slim",
+        name: "Boogie's Slim",
+        slug: "slim",
         industry: "mini-market",
         perk: "AI-Integrated",
         description:
@@ -135,7 +136,8 @@ export const mini_market_machines: Machine[] = [
         details: slimDetails,
     },
     {
-        name: "Single",
+        name: "Boogie's Single",
+        slug: "single",
         industry: "mini-market",
         perk: "AI-Integrated",
         description:
@@ -144,7 +146,8 @@ export const mini_market_machines: Machine[] = [
         details: singleDetails,
     },
     {
-        name: "Freeze",
+        name: "Boogie's Freeze",
+        slug: "freeze",
         industry: "mini-market",
         perk: "AI-Integrated",
         description:
@@ -153,7 +156,8 @@ export const mini_market_machines: Machine[] = [
         details: freezeDetails,
     },
     {
-        name: "Double",
+        name: "Boogie's Double",
+        slug: "double",
         industry: "mini-market",
         perk: "AI-Integrated",
         description:
@@ -235,7 +239,8 @@ export const nicotine_machines: Machine[] = [
 // Placeholder pickleball machines
 export const pickleball_machines: Machine[] = [
     {
-        name: "Rent&Rally 15",
+        name: "Boogie's Rent&Rally 15",
+        slug: "rent&rally-15",
         industry: "pickleball",
         perk: "Rent & Return",
         description:
@@ -243,7 +248,8 @@ export const pickleball_machines: Machine[] = [
         images: [rent_rally_15],
     },
     {
-        name: "Rent&Rally 30",
+        name: "Boogie's Rent&Rally 30",
+        slug: "rent&rally-30",
         industry: "pickleball",
         perk: "Rent & Return",
         description:
@@ -251,7 +257,8 @@ export const pickleball_machines: Machine[] = [
         images: [rent_rally_30],
     },
     {
-        name: "Serve Market",
+        name: "Boogie's Serve Market",
+        slug: "serve-market",
         industry: "pickleball",
         perk: "Rent & Return",
         description:
