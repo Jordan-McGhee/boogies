@@ -126,7 +126,7 @@ const doubleDetails: MachineDetails = {
 
 export const mini_market_machines: Machine[] = [
     {
-        name: "Boogie's Slim",
+        name: "Slim",
         slug: "slim",
         industry: "mini-market",
         perk: "AI-Integrated",
@@ -136,7 +136,7 @@ export const mini_market_machines: Machine[] = [
         details: slimDetails,
     },
     {
-        name: "Boogie's Single",
+        name: "Single",
         slug: "single",
         industry: "mini-market",
         perk: "AI-Integrated",
@@ -146,7 +146,7 @@ export const mini_market_machines: Machine[] = [
         details: singleDetails,
     },
     {
-        name: "Boogie's Freeze",
+        name: "Freeze",
         slug: "freeze",
         industry: "mini-market",
         perk: "AI-Integrated",
@@ -156,7 +156,7 @@ export const mini_market_machines: Machine[] = [
         details: freezeDetails,
     },
     {
-        name: "Boogie's Double",
+        name: "Double",
         slug: "double",
         industry: "mini-market",
         perk: "AI-Integrated",
@@ -173,7 +173,7 @@ export const mini_market_machines: Machine[] = [
 
 export const nicotine_machines: Machine[] = [
     {
-        name: "Boogie's Micro",
+        name: "Micro",
         slug: "micro",
         industry: "nicotine",
         perk: "ID-Verification",
@@ -194,7 +194,7 @@ export const nicotine_machines: Machine[] = [
         },
     },
     {
-        name: "Boogie's Mini",
+        name: "Mini",
         slug: "mini",
         industry: "nicotine",
         perk: "ID-Verification",
@@ -215,7 +215,7 @@ export const nicotine_machines: Machine[] = [
         },
     },
     {
-        name: "Boogie's Tower",
+        name: "Tower",
         slug: "tower",
         industry: "nicotine",
         perk: "ID-Verification",
@@ -239,7 +239,7 @@ export const nicotine_machines: Machine[] = [
 // Placeholder pickleball machines
 export const pickleball_machines: Machine[] = [
     {
-        name: "Boogie's Rent&Rally 15",
+        name: "Rent&Rally 15",
         slug: "rent&rally-15",
         industry: "pickleball",
         perk: "Rent & Return",
@@ -248,7 +248,7 @@ export const pickleball_machines: Machine[] = [
         images: [rent_rally_15],
     },
     {
-        name: "Boogie's Rent&Rally 30",
+        name: "Rent&Rally 30",
         slug: "rent&rally-30",
         industry: "pickleball",
         perk: "Rent & Return",
@@ -257,7 +257,7 @@ export const pickleball_machines: Machine[] = [
         images: [rent_rally_30],
     },
     {
-        name: "Boogie's Serve Market",
+        name: "Serve Market",
         slug: "serve-market",
         industry: "pickleball",
         perk: "Rent & Return",

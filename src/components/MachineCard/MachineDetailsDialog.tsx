@@ -62,7 +62,7 @@ export default function MachineDetailsDialog({ machine, onOpenChange }: MachineD
                                     <img
                                         key={image}
                                         src={image}
-                                        alt={`${machine.name}${wraps[wrapIndex] ? ` in the ${wraps[wrapIndex].name} wrap` : ""}`}
+                                        alt={`Boogie's ${machine.name}${wraps[wrapIndex] ? ` in the ${wraps[wrapIndex].name} wrap` : ""}`}
                                         className="max-h-full max-w-full object-contain drop-shadow-xl md:max-h-[420px]"
                                     />
                                 </div>
@@ -115,10 +115,10 @@ export default function MachineDetailsDialog({ machine, onOpenChange }: MachineD
                                         <span className="text-xs font-semibold tracking-widest uppercase text-white/65">
                                             {INDUSTRY_LABEL[machine.industry ?? ""] ?? ""}
                                         </span>
-                                        <Dialog.Title className="text-2xl sm:text-3xl font-bold text-[#f67ceb] uppercase">
-                                            {machine.name}
+                                        <Dialog.Title className="text-3xl sm:text-4xl text-[#f67ceb] font-display tracking-wide">
+                                            Boogie&apos;s {machine.name}
                                             {machine.extra_info && (
-                                                <span className="ml-2 text-base font-semibold text-white/75 normal-case">({machine.extra_info})</span>
+                                                <span className="ml-2 text-base font-sans font-semibold tracking-normal text-white/75">({machine.extra_info})</span>
                                             )}
                                         </Dialog.Title>
                                     </div>

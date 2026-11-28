@@ -38,7 +38,7 @@ export default function MachineSelectCard({
                 )}
             </div>
 
-            <p className="text-sm font-semibold text-white uppercase text-center">{name}</p>
+            <p className="text-base text-white text-center font-display tracking-wide">{name}</p>
         </button>
     );
 }

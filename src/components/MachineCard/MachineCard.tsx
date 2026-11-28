@@ -86,8 +86,8 @@ export default function MachineCard({ machine, onOpenDetails }: MachineCardProps
             </div>
 
             {/* MACHINE NAME */}
-            <p className="text-xl font-bold my-1 text-left text-[#f67ceb]">
-                <span className="uppercase">{name}</span> <span className="text-sm text-white/70">{extra_info ? `(${extra_info})` : null}</span>
+            <p className="text-2xl my-1 text-left text-[#f67ceb] font-display tracking-wide">
+                <span>{name}</span> <span className="text-sm text-white/70 font-sans font-bold tracking-normal">{extra_info ? `(${extra_info})` : null}</span>
             </p>
 
 
