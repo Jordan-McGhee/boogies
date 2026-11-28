@@ -4,7 +4,7 @@
     "redirects": [
       {
         "source": "/go",
-        "destination": "https://beacons.ai/boogies_atl",
+        "destination": "/request",
         "type": 302
       }
     ],
