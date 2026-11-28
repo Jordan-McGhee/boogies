@@ -130,7 +130,7 @@ export default function MachineDetailsDialog({ machine, onOpenChange }: MachineD
                                     </Dialog.Close>
                                 </div>
 
-                                <Dialog.Description className="text-base leading-relaxed text-white/85 font-sub">
+                                <Dialog.Description className="-mt-3 text-base leading-relaxed text-white/85 font-sub">
                                     {details.blurb}
                                 </Dialog.Description>
 
