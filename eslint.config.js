@@ -20,4 +20,9 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    // shadcn components and the ops auth context export helpers next to components by design.
+    files: ['src/ops/ui/**/*.tsx', 'src/ops/lib/**/*.tsx'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
 ])

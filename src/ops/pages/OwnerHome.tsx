@@ -1,0 +1,144 @@
+import { useState } from "react"
+import { Link } from "react-router-dom"
+import { PencilLine, Plus, CircleCheck, X } from "lucide-react"
+import { toast } from "sonner"
+import { LoadError, PageTitle } from "@/ops/Layout"
+import { notifs, useNotifs } from "@/ops/lib/notifs"
+import { listExpiring, listMachines, listTrips, markPaid, useData } from "@/ops/lib/api"
+import { addDays, daysBetween, longDate, money, shortDate, today, todayLong, tsDay, when } from "@/ops/lib/format"
+import { appPath, dbLink, p } from "@/ops/lib/paths"
+import { TextLink } from "@/ops/components/TextLink"
+import { cn } from "@/lib/utils"
+import { Alert, AlertDescription, AlertTitle } from "@/ops/ui/alert"
+import { Button } from "@/ops/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardAction } from "@/ops/ui/card"
+import { Badge } from "@/ops/ui/badge"
+import { Checkbox } from "@/ops/ui/checkbox"
+import { Separator } from "@/ops/ui/separator"
+import { Skeleton } from "@/ops/ui/skeleton"
+import { Spinner } from "@/ops/ui/spinner"
+
+export default function OwnerHome() {
+  const t = today()
+  const trips = useData(listTrips)
+  const expiring = useData(() => listExpiring(addDays(t, 14)))
+  const machines = useData(listMachines)
+  const [sel, setSel] = useState<string[]>([])
+  const [busy, setBusy] = useState(false)
+  const editNote = useNotifs().find((n) => n.kind === "edit" && !n.read_at)
+
+  const all = trips.data ?? []
+  const unpaid = all.filter((x) => !x.paid_at)
+  const total = unpaid.reduce((s, x) => s + x.owed, 0)
+  const recentPaid = all.filter((x) => x.paid_at).sort((a, b) => b.paid_at!.localeCompare(a.paid_at!)).slice(0, 3)
+  const where = (s: { location: string; machine_id: string | null; qty: number }) =>
+    `${s.location === "machine" ? machines.data?.find((m) => m.id === s.machine_id)?.name ?? "Machine" : "Storage unit"} · ${s.qty} ${s.qty === 1 ? "unit" : "units"}`
+
+  const pay = async () => {
+    setBusy(true)
+    try {
+      await markPaid(sel, true)
+      const ids = sel
+      setSel([]); trips.reload()
+      toast.success(`Marked ${ids.length} paid`, {
+        description: <>They'll see it under Paid to you on their Trips page.</>,
+        action: { label: "Undo", onClick: async () => { await markPaid(ids, false); trips.reload() } },
+      })
+    } catch (e) {
+      toast.error("Couldn't save", { description: e instanceof Error ? e.message : String(e) })
+    } finally { setBusy(false) }
+  }
+
+  return (
+    <>
+      <PageTitle title="Home" sub={todayLong()} />
+      {editNote && (
+        <Alert className="relative mb-6 border-amber-300 bg-amber-50 pr-12 text-amber-950">
+          <PencilLine />
+          <AlertTitle className="uppercase tracking-wider">{editNote.title}</AlertTitle>
+          <AlertDescription className="text-amber-900">
+            <p>{editNote.body} · {when(editNote.created_at)}</p>
+            <div className="mt-2 flex gap-2">
+              <Button asChild size="sm" variant="outline" className="h-8 border-amber-300 bg-white"><Link to={dbLink(editNote.link)} onClick={() => notifs.markRead(editNote.id)}>Review</Link></Button>
+              <TextLink to="/alerts" className="self-center px-2 text-amber-900">All notifications</TextLink>
+            </div>
+          </AlertDescription>
+          <Button variant="ghost" size="icon" className="absolute right-2 top-2 size-8 text-amber-900 hover:bg-amber-100" aria-label="Clear this notice"
+            onClick={() => {
+              notifs.dismiss(editNote.id)
+              toast("Cleared", { description: <>Still in the <TextLink to={appPath(editNote.link)}>trip edit history</TextLink>.</>, action: { label: "Undo", onClick: () => notifs.restore(editNote) } })
+            }}><X className="size-4" /></Button>
+        </Alert>
+      )}
+
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Expiring soon</CardTitle>
+            <CardDescription>Next 14 days</CardDescription>
+            <CardAction><Button asChild size="sm"><Link to={p("/stock")}><Plus /> Log new stock</Link></Button></CardAction>
+          </CardHeader>
+          <CardContent className="divide-y">
+            {expiring.error && <LoadError message={expiring.error} retry={expiring.reload} />}
+            {expiring.loading && !expiring.data && [0, 1, 2].map((i) => <div key={i} className="py-3"><Skeleton className="shimmer h-10" /></div>)}
+            {expiring.data?.length === 0 && <p className="flex items-center gap-2 py-4 text-sm text-muted-foreground"><CircleCheck className="size-4 text-success" /> Nothing logged expires in the next 2 weeks.</p>}
+            {expiring.data?.map((e) => {
+              const d = daysBetween(t, e.expires_on!)
+              return (
+                <div key={e.id} className="flex items-center justify-between gap-3 py-3">
+                  <div><p className="text-sm font-medium">{e.product?.name ?? "Item"}</p><p className="text-xs text-muted-foreground">{where(e)}{e.expiry_is_estimate ? " · estimated date" : ""}</p></div>
+                  <div className="flex items-center gap-2 whitespace-nowrap text-sm">
+                    {shortDate(e.expires_on!)}
+                    <Badge className={cn(d <= 10 ? "bg-warning/10 text-warning" : "bg-muted text-muted-foreground")}>{d < 0 ? "expired" : d === 0 ? "today" : `${d} days`}</Badge>
+                  </div>
+                </div>
+              )
+            })}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Owed</CardTitle>
+            <CardDescription>Check trips, then mark paid</CardDescription>
+            <CardAction>{trips.loading && !trips.data ? <Skeleton className="shimmer h-8 w-24" /> : <span className="font-heading text-2xl font-bold text-primary">{money(total)}</span>}</CardAction>
+          </CardHeader>
+          <CardContent className="space-y-1">
+            {trips.error && <LoadError message={trips.error} retry={trips.reload} />}
+            {trips.loading && !trips.data && [0, 1, 2].map((i) => <Skeleton key={i} className="shimmer my-2 h-12" />)}
+            {trips.data && unpaid.length === 0 && <p className="flex items-center gap-2 py-4 text-sm text-success"><CircleCheck className="size-4" /> All caught up.</p>}
+            {unpaid.length > 1 && (
+              <label className="flex cursor-pointer items-center gap-3 px-2 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <Checkbox checked={sel.length === unpaid.length ? true : sel.length ? "indeterminate" : false}
+                  onCheckedChange={(c) => setSel(c ? unpaid.map((x) => x.id) : [])} /> Select all
+              </label>
+            )}
+            {unpaid.map((x) => (
+              <label key={x.id} className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-3 hover:bg-muted/60">
+                <Checkbox className="size-5" checked={sel.includes(x.id)} onCheckedChange={(c) => setSel(c ? [...sel, x.id] : sel.filter((y) => y !== x.id))} />
+                <div className="flex-1">
+                  <p className="text-sm font-semibold">{x.member_name ?? "Restocker"} · <TextLink to={`/trips/${x.id}`} onClick={(e) => e.stopPropagation()}>{longDate(x.trip_date)}</TextLink></p>
+                  <p className="text-xs text-muted-foreground">{x.hours} h ({money(x.hours * 20)}) + {x.miles} mi ({money(x.miles * 0.7)}){x.edited ? " · edited" : ""}</p>
+                </div>
+                <span className="font-heading font-bold">{money(x.owed)}</span>
+              </label>
+            ))}
+            {unpaid.length > 0 && (
+              <Button className="mt-3 w-full" disabled={!sel.length || busy} onClick={pay}>
+                {busy ? <><Spinner /> Saving…</> : `Mark ${sel.length || ""} paid${sel.length ? ` · ${money(unpaid.filter((x) => sel.includes(x.id)).reduce((s, x) => s + x.owed, 0))}` : ""}`}
+              </Button>
+            )}
+            {recentPaid.length > 0 && <Separator className="my-4" />}
+            {recentPaid.map((x) => (
+              <div key={x.id} className="flex justify-between gap-3 py-1 text-sm">
+                <span className="text-muted-foreground">Paid · {x.member_name ?? "Restocker"} · <TextLink to={`/trips/${x.id}`}>{shortDate(x.trip_date)}</TextLink></span>
+                <span className="whitespace-nowrap font-semibold text-success">{money(x.owed)} · {shortDate(tsDay(x.paid_at!))}</span>
+              </div>
+            ))}
+            {recentPaid.length > 0 && <p className="pt-2 text-xs"><TextLink to="/trips">See all trips</TextLink></p>}
+          </CardContent>
+        </Card>
+      </div>
+    </>
+  )
+}
