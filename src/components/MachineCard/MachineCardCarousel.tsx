@@ -113,9 +113,9 @@ export default function MachinesCarousel({ machines, onOpenDetails }: MachinesCa
                         <div
                             className={`grid ${gridColsClass} gap-6 justify-items-center ${shrinkWrap}`}
                         >
-                            {visibleMachines.map((machine, i) => (
+                            {visibleMachines.map((machine) => (
                                 <motion.div
-                                    key={i}
+                                    key={machine.name}
                                     initial={{ opacity: 0, y: 20 }}
                                     animate={{ opacity: 1, y: 0 }}
                                     transition={{ duration: 0.35 }}
