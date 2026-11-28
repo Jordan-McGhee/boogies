@@ -11,7 +11,7 @@ import { Label } from "@/components/ui/label";
 
 import MachineSelectionGrid from "@/components/Contact/MachineSelectionGrid";
 // machine data
-import { machinesByIndustry } from "@/machines";
+import { machinesByIndustry, machineSlug } from "@/machines";
 import type { Industry } from "@/types";
 
 const normalizeMachineValue = (s?: string) => (s || "").toLowerCase().replace(/[-\s]+/g, "");
@@ -23,7 +23,7 @@ export default function ContactForm({ currentIndustry }: { currentIndustry?: Ind
     type UIMachine = { name: string; value: string; img: string };
     const machines: UIMachine[] = sourceList.map((m: any) => ({
         name: m.name,
-        value: m.name.toLowerCase().replace(/\s+/g, "-"),
+        value: machineSlug(m),
         img: String((m.images || []).find((s: string) => /side/i.test(s)) || (m.images && m.images[0]) || ""),
     }));
 
