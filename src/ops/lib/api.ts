@@ -1,0 +1,190 @@
+import { useCallback, useEffect, useRef, useState } from "react"
+import { PHOTO_BUCKET, supabase } from "@/ops/lib/supabase"
+
+// Mini markets not in service yet. They show as "coming soon" and can't be picked.
+// Remove a name here when that machine starts getting restocked.
+const COMING_SOON = new Set(["Facet"])
+
+export type Machine = {
+  id: string; name: string; type: string; city: string; haha_market_id: string | null
+  soon: boolean; last_restock_on: string | null
+}
+
+export async function listMachines(): Promise<Machine[]> {
+  const [{ data: ms, error }, { data: last }] = await Promise.all([
+    supabase.from("machines").select("id, venue, machine_type, city, haha_market_id, status")
+      .eq("vertical", "mini_market").eq("status", "active").order("venue"),
+    supabase.rpc("ops_last_restocks"),
+  ])
+  if (error) throw error
+  const lastBy = new Map<string, string | null>((last ?? []).map((r: { machine_id: string; last_restock_on: string | null }) => [r.machine_id, r.last_restock_on]))
+  return (ms ?? [])
+    .map((m) => ({
+      id: m.id, name: m.venue, type: m.machine_type, city: m.city, haha_market_id: m.haha_market_id,
+      soon: COMING_SOON.has(m.venue), last_restock_on: lastBy.get(m.id) ?? null,
+    }))
+    .sort((a, b) => Number(a.soon) - Number(b.soon) || a.name.localeCompare(b.name))
+}
+
+/** "MTI B3" stays as is; shorter labels for chips. */
+export const shortName = (name: string) => name.replace(/^MTI\s+/, "")
+
+export type Category = "drink" | "snack"
+export type Product = { id: string; name: string; category: Category | null; haha_product_id: string | null; shelf_life_days: number | null }
+
+export async function listProducts(): Promise<Product[]> {
+  const { data, error } = await supabase.from("ops_products").select("id, name, category, haha_product_id, shelf_life_days").order("name")
+  if (error) throw error
+  return data as Product[]
+}
+
+export type StockItem = {
+  id: string; qty: number; expires_on: string | null; expiry_is_estimate: boolean; location: "storage" | "machine"
+  machine_id: string | null; product: { id: string; name: string } | null
+}
+
+/** Stock with a date on or before `until`, soonest first. */
+export async function listExpiring(until: string): Promise<StockItem[]> {
+  const { data, error } = await supabase.from("ops_stock_items")
+    .select("id, qty, expires_on, expiry_is_estimate, location, machine_id, product:ops_products(id, name)")
+    .is("removed_at", null).not("expires_on", "is", null).lte("expires_on", until).order("expires_on")
+  if (error) throw error
+  return data as unknown as StockItem[]
+}
+
+export type Trip = {
+  id: string; trip_date: string; hours: number; miles: number; owed: number; notes: string | null
+  source: "form" | "note" | "backfill"; paid_at: string | null; member_id: string; created_at: string
+  machine_ids: string[]; photo_count: number; edited: boolean; member_name: string | null
+}
+
+const TRIP_SELECT = "id, trip_date, hours, miles, owed, notes, source, paid_at, member_id, created_at, ops_trip_machines(machine_id), ops_photos(count), ops_edit_log(count), ops_members(display_name)"
+
+type TripRow = Omit<Trip, "machine_ids" | "photo_count" | "edited" | "member_name"> & {
+  ops_trip_machines: { machine_id: string }[]; ops_photos: { count: number }[]; ops_edit_log: { count: number }[]
+  ops_members: { display_name: string } | null
+}
+const toTrip = (r: TripRow): Trip => ({
+  id: r.id, trip_date: r.trip_date, hours: Number(r.hours), miles: Number(r.miles), owed: Number(r.owed), notes: r.notes,
+  source: r.source, paid_at: r.paid_at, member_id: r.member_id, created_at: r.created_at,
+  machine_ids: r.ops_trip_machines.map((m) => m.machine_id), photo_count: r.ops_photos[0]?.count ?? 0,
+  edited: (r.ops_edit_log[0]?.count ?? 0) > 0, member_name: r.ops_members?.display_name ?? null,
+})
+
+/** Trips this person can see: their own, or everyone's for the owner. */
+export async function listTrips(): Promise<Trip[]> {
+  const { data, error } = await supabase.from("ops_trips").select(TRIP_SELECT)
+    .order("trip_date", { ascending: false }).order("created_at", { ascending: false })
+  if (error) throw error
+  return (data as unknown as TripRow[]).map(toTrip)
+}
+
+export async function getTrip(id: string): Promise<Trip | null> {
+  const { data, error } = await supabase.from("ops_trips").select(TRIP_SELECT).eq("id", id).maybeSingle()
+  if (error) throw error
+  return data ? toTrip(data as unknown as TripRow) : null
+}
+
+export type Flag = { id: string; kind: "expiring" | "low"; item: string; machine_id: string | null; expires_on: string | null }
+export type Photo = { id: string; storage_path: string; kind: string; machine_id: string | null; url: string }
+export type Edit = { id: number; changed_at: string; changes: Record<string, [unknown, unknown]>; editor: string | null }
+
+export async function getTripExtras(id: string) {
+  const [flags, photos, edits, raw] = await Promise.all([
+    supabase.from("ops_trip_flags").select("id, kind, item, machine_id, expires_on").eq("trip_id", id).order("created_at"),
+    supabase.from("ops_photos").select("id, storage_path, kind, machine_id").eq("trip_id", id).order("created_at"),
+    supabase.from("ops_edit_log").select("id, changed_at, changes, editor_id").eq("trip_id", id).order("changed_at", { ascending: false }),
+    supabase.from("ops_trips").select("raw_note").eq("id", id).maybeSingle(),
+  ])
+  const rows = photos.data ?? []
+  const signed = rows.length
+    ? (await supabase.storage.from(PHOTO_BUCKET).createSignedUrls(rows.map((r) => r.storage_path), 3600)).data ?? []
+    : []
+  return {
+    flags: (flags.data ?? []) as Flag[],
+    photos: rows.map((r, i) => ({ ...r, url: signed[i]?.signedUrl ?? "" })) as Photo[],
+    edits: (edits.data ?? []).map((e) => ({ id: e.id, changed_at: e.changed_at, changes: e.changes, editor: e.editor_id })) as Edit[],
+    rawNote: (raw.data?.raw_note as string | null) ?? null,
+  }
+}
+
+/** Uploads photos for a trip into the signed-in user's own folder. Returns how many made it. */
+export async function uploadPhotos(tripId: string, files: File[]): Promise<number> {
+  const { data: u } = await supabase.auth.getUser()
+  if (!u.user) throw new Error("Not signed in")
+  let ok = 0
+  for (const f of files) {
+    const ext = (f.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg"
+    const path = `${u.user.id}/${tripId}/${crypto.randomUUID()}.${ext}`
+    const up = await supabase.storage.from(PHOTO_BUCKET).upload(path, f, { contentType: f.type || "image/jpeg" })
+    if (up.error) continue
+    const row = await supabase.from("ops_photos").insert({ trip_id: tripId, storage_path: path, kind: "machine", uploaded_by: u.user.id })
+    if (!row.error) ok++
+  }
+  return ok
+}
+
+export type NewTrip = {
+  member_id: string; trip_date: string; hours: number; miles: number; notes: string | null; raw_note?: string | null
+  source: "form" | "note"; machine_ids: string[]
+  flags: { kind: "expiring" | "low"; item: string; machine_id?: string | null; expires_on?: string | null; product_id?: string | null }[]
+}
+
+export async function createTrip(t: NewTrip): Promise<string> {
+  const { machine_ids, flags, ...row } = t
+  const { data, error } = await supabase.from("ops_trips").insert(row).select("id").single()
+  if (error) throw error
+  const id = data.id as string
+  if (machine_ids.length) {
+    const r = await supabase.from("ops_trip_machines").insert(machine_ids.map((m) => ({ trip_id: id, machine_id: m })))
+    if (r.error) throw r.error
+  }
+  if (flags.length) {
+    const r = await supabase.from("ops_trip_flags").insert(flags.map((f) => ({ trip_id: id, ...f })))
+    if (r.error) throw r.error
+  }
+  return id
+}
+
+export async function updateTrip(id: string, patch: { trip_date?: string; hours?: number; miles?: number; notes?: string | null }, machine_ids?: string[]) {
+  const { error } = await supabase.from("ops_trips").update(patch).eq("id", id)
+  if (error) throw error
+  if (machine_ids) {
+    const del = await supabase.from("ops_trip_machines").delete().eq("trip_id", id)
+    if (del.error) throw del.error
+    if (machine_ids.length) {
+      const ins = await supabase.from("ops_trip_machines").insert(machine_ids.map((m) => ({ trip_id: id, machine_id: m })))
+      if (ins.error) throw ins.error
+    }
+  }
+}
+
+export async function markPaid(ids: string[], paid: boolean) {
+  const { error } = await supabase.from("ops_trips").update({ paid_at: paid ? new Date().toISOString() : null }).in("id", ids)
+  if (error) throw error
+}
+
+/** Turns "low on cokes, red bull and maybe takis" into ["cokes", "red bull", "takis"]. */
+export function splitList(text: string): string[] {
+  return text.split(/,|;|\n|\band\b|&|\+/i)
+    .map((s) => s.replace(/^\s*(low on|almost out of|out of|need more|need|maybe|grab more|more)\s+/i, "").trim())
+    .filter((s) => s.length > 1)
+}
+
+/** Small loader: runs `fn` on mount and whenever `reload` is called. */
+export function useData<T>(fn: () => Promise<T>, deps: unknown[] = []) {
+  const [data, setData] = useState<T | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [loading, setLoading] = useState(true)
+  const fnRef = useRef(fn)
+  fnRef.current = fn
+  const reload = useCallback(async () => {
+    setLoading(true)
+    try { setData(await fnRef.current()); setError(null) }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+    finally { setLoading(false) }
+  }, [])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { reload() }, deps)
+  return { data, error, loading, reload, setData }
+}

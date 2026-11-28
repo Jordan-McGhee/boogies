@@ -1,0 +1,167 @@
+// Reads restocker notes and stock receipts for the ops app, using Claude.
+//
+//   { "mode": "note", "text": "...", "today": "YYYY-MM-DD", "machines": [{ "id", "name" }] }
+//     -> trip fields pulled from a free-form quick note
+//   { "mode": "receipt", "today": "YYYY-MM-DD", "receipt": { media_type, data }, "date_photos": [...], "products": ["name", ...] }
+//     -> line items from a store receipt (photo or PDF), with any dates read off case photos
+//
+// Only ops team members can call it. Nothing is saved here: the app shows the result
+// for a person to check before anything is written.
+//
+// Secret: ANTHROPIC_API_KEY.
+
+import Anthropic from "npm:@anthropic-ai/sdk@1.14.0";
+import { createClient } from "npm:@supabase/supabase-js@2.49.4";
+
+const MODEL = "claude-opus-5-5";
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
+
+const client = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY") });
+
+const DATE = { type: ["string", "null"], description: "YYYY-MM-DD, or null if not stated" };
+
+const NOTE_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["trip_date", "machine_ids", "hours", "hours_detail", "miles", "miles_detail", "expiring", "low", "notes"],
+  properties: {
+    trip_date: DATE,
+    machine_ids: { type: "array", items: { type: "string" }, description: "ids of machines that were restocked (not ones skipped)" },
+    hours: { type: ["number", "null"], description: "hours worked, rounded to the nearest 0.25" },
+    hours_detail: { type: ["string", "null"], description: "short reason, e.g. '11:30 to 3:00'" },
+    miles: { type: ["number", "null"] },
+    miles_detail: { type: ["string", "null"], description: "short reason, e.g. 'odometer 48212 to 48240'" },
+    expiring: {
+      type: "array",
+      items: {
+        type: "object", additionalProperties: false, required: ["item", "machine_id", "expires_on"],
+        properties: { item: { type: "string" }, machine_id: { type: ["string", "null"] }, expires_on: { type: "string", description: "YYYY-MM-DD" } },
+      },
+    },
+    low: { type: "array", items: { type: "string" }, description: "items running low in the storage unit" },
+    notes: { type: ["string", "null"], description: "anything else Jordan should know, in plain short sentences" },
+  },
+};
+
+const RECEIPT_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["purchased_on", "store", "items"],
+  properties: {
+    purchased_on: DATE,
+    store: { type: ["string", "null"] },
+    items: {
+      type: "array",
+      items: {
+        type: "object", additionalProperties: false,
+        required: ["name", "qty", "matched_product", "category", "shelf_life_days", "expires_on", "machine_stock"],
+        properties: {
+          name: { type: "string", description: "clear product name with size, e.g. 'Coca cola 16.9oz'" },
+          qty: { type: "integer", description: "individual units (a 24-pack of cans is 24)" },
+          matched_product: { type: ["string", "null"], description: "exact name from the known product list if it is the same product, else null" },
+          category: { type: ["string", "null"], enum: ["drink", "snack", null] },
+          shelf_life_days: { type: ["integer", "null"], description: "typical days from purchase to expiry for this kind of product" },
+          expires_on: { type: ["string", "null"], description: "YYYY-MM-DD only if read from a date photo, else null" },
+          machine_stock: { type: "boolean", description: "false for things not sold in a vending machine, like paper towels or bags" },
+        },
+      },
+    },
+  },
+};
+
+type Attachment = { media_type: string; data: string };
+const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
+
+function block(a: Attachment) {
+  if (a.media_type === "application/pdf") {
+    return { type: "document" as const, source: { type: "base64" as const, media_type: "application/pdf" as const, data: a.data } };
+  }
+  if (!IMAGE_TYPES.has(a.media_type)) throw new Error("Use a photo (JPEG, PNG, WebP) or a PDF");
+  return { type: "image" as const, source: { type: "base64" as const, media_type: a.media_type as "image/jpeg", data: a.data } };
+}
+
+async function ask(system: string, content: Anthropic.ContentBlockParam[], schema: Record<string, unknown>) {
+  const res = await client.messages.create({
+    model: MODEL,
+    max_tokens: 8000,
+    system,
+    output_config: { effort: "low", format: { type: "json_schema", schema } },
+    messages: [{ role: "user", content }],
+  });
+  if (res.stop_reason === "refusal") throw new Error("Couldn't read that one. Try typing it in instead.");
+  const text = res.content.find((b) => b.type === "text");
+  if (!text || text.type !== "text") throw new Error("No answer came back");
+  return JSON.parse(text.text);
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ error: "POST only" }, 405);
+
+  const asUser = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } }, auth: { persistSession: false },
+  });
+  const { data: role } = await asUser.rpc("ops_role");
+  if (!role) return json({ error: "Only the Boogie's team can use this." }, 403);
+  if (!Deno.env.get("ANTHROPIC_API_KEY")) return json({ error: "The AI key isn't set up yet (ANTHROPIC_API_KEY)." }, 500);
+
+  let body: Record<string, unknown>;
+  try { body = await req.json(); } catch { return json({ error: "Bad request" }, 400); }
+  const today = typeof body.today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.today) ? body.today : new Date().toISOString().slice(0, 10);
+
+  try {
+    if (body.mode === "note") {
+      const text = String(body.text ?? "").slice(0, 8000);
+      if (!text.trim()) return json({ error: "The note is empty" }, 400);
+      const machines = (Array.isArray(body.machines) ? body.machines : []).slice(0, 20) as { id: string; name: string }[];
+      const out = await ask(
+        `You read quick notes a vending machine restocker types on their phone during a trip, and pull out the trip details.
+Today is ${today} (America/New_York). Dates without a year are the nearest one that makes sense: a trip date is today or earlier, an expiry date is today or later.
+Machines (id: name). Match loose mentions like "b3", "mini" or "suite 210" to these. Only list machines the note says were restocked, not skipped ones:
+${machines.map((m) => `${m.id}: ${m.name}`).join("\n")}
+Hours: from start and end times if given (leaving and getting back to storage), else a stated number. Miles: from two odometer readings if given, else a stated number. Use null when the note doesn't say.
+Expiring: items with an expiry date the restocker noticed, with the machine they were in if known.
+Low: items running low in the storage unit (the restocker's supply), not in the machines.
+Notes: problems or things for the owner (broken door, customer comments). Leave out what's already captured in the other fields. Null if nothing.`,
+        [{ type: "text", text }],
+        NOTE_SCHEMA,
+      );
+      const ids = new Set(machines.map((m) => m.id));
+      out.machine_ids = (out.machine_ids as string[]).filter((id) => ids.has(id));
+      for (const e of out.expiring) if (e.machine_id && !ids.has(e.machine_id)) e.machine_id = null;
+      return json(out);
+    }
+
+    if (body.mode === "receipt") {
+      const receipt = body.receipt as Attachment | undefined;
+      if (!receipt?.data) return json({ error: "No receipt attached" }, 400);
+      const photos = (Array.isArray(body.date_photos) ? body.date_photos : []).slice(0, 8) as Attachment[];
+      const products = (Array.isArray(body.products) ? body.products : []).slice(0, 500).map(String);
+      const content: Anthropic.ContentBlockParam[] = [
+        { type: "text", text: "Receipt:" }, block(receipt),
+        ...photos.flatMap((p, i) => [{ type: "text" as const, text: `Date stamp photo ${i + 1}:` }, block(p)]),
+      ];
+      const out = await ask(
+        `You read store receipts for a small vending business that restocks snack and drink machines. List every line item.
+Today is ${today}. Expand receipt abbreviations into clear product names with sizes. Count individual units: a 24 pack is 24.
+Known products (use the exact name in matched_product when it is the same product and size):
+${products.join("\n") || "(none yet)"}
+${photos.length ? "Photos of cases or packages follow the receipt. Read any best-by or expiration dates and put them on the matching item." : "There are no date photos, so expires_on is null for every item."}`,
+        content,
+        RECEIPT_SCHEMA,
+      );
+      return json(out);
+    }
+
+    return json({ error: "Unknown mode" }, 400);
+  } catch (e) {
+    if (e instanceof Anthropic.APIError) return json({ error: `AI service error (${e.status ?? "network"}). Try again in a minute.` }, 502);
+    return json({ error: e instanceof Error ? e.message : "Something went wrong" }, 500);
+  }
+});

@@ -25,7 +25,7 @@ export default defineConfig({
       jpg: { quality: 80 },
     }),
   ],
-  base: "./",
+  base: "/",
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

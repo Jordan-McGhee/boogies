@@ -1,0 +1,187 @@
+import { useEffect, useState } from "react"
+import { ChevronDown, Printer, RefreshCw, ListChecks, MapPin, Refrigerator, LayoutGrid } from "lucide-react"
+import { toast } from "sonner"
+import { LoadError, PageTitle } from "@/ops/Layout"
+import { MachinePicker } from "@/ops/components/MachinePicker"
+import { DatePicker } from "@/ops/components/DatePicker"
+import { listMachines, useData, type Category, type Machine } from "@/ops/lib/api"
+import { addDays, daysBetween, plural, shortDate, today } from "@/ops/lib/format"
+import { callFunction, supabase } from "@/ops/lib/supabase"
+import { useRole } from "@/ops/lib/auth"
+import { cn } from "@/lib/utils"
+import { Button } from "@/ops/ui/button"
+import { Card, CardContent, CardHeader } from "@/ops/ui/card"
+import { Checkbox } from "@/ops/ui/checkbox"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ops/ui/collapsible"
+import { Skeleton } from "@/ops/ui/skeleton"
+import { Spinner } from "@/ops/ui/spinner"
+
+type Item = { product_id: string | null; name: string; qty: number; category: Category | null }
+type Sales = { total: number; items: Item[] }
+type Result = { machines: Record<string, Sales> }
+
+const fetchSales = (windows: { machine_id: string; since: string }[]) => callFunction<Result>("haha-sales", { windows })
+
+function Groups({ items, owner, onCategory }: { items: Item[]; owner: boolean; onCategory: (it: Item, c: Category) => void }) {
+  const groups: [string, Item[]][] = [
+    ["Drinks", items.filter((i) => i.category === "drink")],
+    ["Snacks", items.filter((i) => i.category === "snack")],
+    ["Not sorted yet", items.filter((i) => !i.category)],
+  ]
+  return <>{groups.map(([label, list]) => list.length > 0 && (
+    <div key={label}>
+      <div className="bg-muted px-5 py-1.5 text-[11px] font-bold uppercase tracking-widest text-primary">{label}</div>
+      {list.map((it) => (
+        <label key={it.name} className="flex min-h-11 cursor-pointer items-center gap-3 px-5 text-sm hover:bg-muted/50 has-[[data-state=checked]]:text-muted-foreground has-[[data-state=checked]]:line-through">
+          <span className="w-7 font-heading text-base font-bold text-foreground">{it.qty}</span>
+          <span className="flex-1">{it.name}</span>
+          {owner && !it.category && it.product_id && (
+            <span className="no-print flex gap-1">
+              {(["drink", "snack"] as const).map((c) => (
+                <button key={c} type="button" onClick={(e) => { e.preventDefault(); onCategory(it, c) }}
+                  className="rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary hover:bg-secondary">{c}</button>
+              ))}
+            </span>
+          )}
+          <Checkbox className="size-5" />
+        </label>
+      ))}
+    </div>
+  ))}</>
+}
+
+function ListSkeleton() {
+  return <div className="space-y-3 px-5 py-2">{[100, 90, 95, 70, 85].map((w, i) => <Skeleton key={i} className="shimmer h-6" style={{ width: `${w}%` }} />)}</div>
+}
+
+function MachineCard({ m, since, sales, loading, onSince, owner, onCategory }: {
+  m: Machine; since: string; sales: Sales | undefined; loading: boolean; onSince: (v: string) => void; owner: boolean; onCategory: (it: Item, c: Category) => void
+}) {
+  const [open, setOpen] = useState(true)
+  const d = daysBetween(since, today())
+  return (
+    <Collapsible open={open} onOpenChange={setOpen} asChild>
+      <Card className="gap-0 overflow-hidden py-0 break-inside-avoid">
+        <CardHeader className="gap-0 border-b bg-secondary/60 px-5 pb-4 pt-4">
+          <div className="flex items-start gap-3">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground"><Refrigerator className="size-5" /></span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline gap-2">
+                <span className="font-heading text-2xl font-bold uppercase leading-none tracking-wide text-primary">{m.name}</span>
+                {loading ? <Skeleton className="shimmer h-5 w-7" /> : sales && <span className="font-heading text-xl font-semibold leading-none text-[#8a8494]">{sales.total}</span>}
+              </div>
+              <p className="mt-1.5 flex items-center gap-1 text-xs text-muted-foreground"><MapPin className="size-3" />{m.city}</p>
+            </div>
+            <CollapsibleTrigger asChild>
+              <Button variant="ghost" size="icon" className="no-print -mr-2 -mt-1" aria-label={open ? `Collapse ${m.name}` : `Expand ${m.name}`}>
+                <ChevronDown className={cn("transition-transform", open && "rotate-180")} />
+              </Button>
+            </CollapsibleTrigger>
+          </div>
+          <div className="no-print mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            Sales since
+            <DatePicker value={since} max={today()} label="Sales since" className="h-8 px-2.5 text-xs" onChange={onSince} />
+            <span className="whitespace-nowrap">12 AM · {plural(d, "day")}</span>
+          </div>
+          <p className="hidden text-xs text-muted-foreground print:block">Since {shortDate(since)}, 12 AM</p>
+        </CardHeader>
+        <CollapsibleContent>
+          <CardContent className="px-0 pb-3">
+            {loading ? <ListSkeleton /> : !sales ? <p className="px-5 py-4 text-sm text-muted-foreground">Tap Pull sales from HaHa.</p>
+              : sales.items.length === 0 ? <p className="px-5 py-4 text-sm text-muted-foreground">No sales since {shortDate(since)}.</p>
+                : <Groups items={sales.items} owner={owner} onCategory={onCategory} />}
+          </CardContent>
+        </CollapsibleContent>
+      </Card>
+    </Collapsible>
+  )
+}
+
+export default function PackPlanner() {
+  const owner = useRole() === "owner"
+  const ms = useData(listMachines)
+  const [sel, setSel] = useState<string[]>([])
+  const [since, setSince] = useState<Record<string, string>>({})
+  const [sales, setSales] = useState<Record<string, Sales>>({})
+  const [loadingIds, setLoadingIds] = useState<string[]>([])
+  const [combined, setCombined] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const usable = (ms.data ?? []).filter((m) => !m.soon)
+
+  const pull = async (ids: string[], dates: Record<string, string>) => {
+    if (!ids.length) return
+    setLoadingIds((x) => [...new Set([...x, ...ids])]); setErr(null)
+    try {
+      const r = await fetchSales(ids.map((id) => ({ machine_id: id, since: dates[id] })))
+      setSales((s) => ({ ...s, ...r.machines }))
+    } catch (e) { setErr(e instanceof Error ? e.message : String(e)) }
+    finally { setLoadingIds((x) => x.filter((id) => !ids.includes(id))) }
+  }
+
+  // First load: every working machine, counting from 12 AM on its last restock day.
+  useEffect(() => {
+    if (!ms.data) return
+    const ids = ms.data.filter((m) => !m.soon).map((m) => m.id)
+    const dates = Object.fromEntries(ms.data.map((m) => [m.id, m.last_restock_on ?? addDays(today(), -7)]))
+    setSel(ids); setSince(dates); pull(ids, dates)
+  }, [ms.data])
+
+  const changeSince = (id: string, v: string) => { const next = { ...since, [id]: v }; setSince(next); pull([id], next) }
+  const setCategory = async (it: Item, c: Category) => {
+    const { error } = await supabase.from("ops_products").update({ category: c }).eq("id", it.product_id!)
+    if (error) { toast.error("Couldn't save", { description: error.message }); return }
+    setSales((s) => Object.fromEntries(Object.entries(s).map(([k, v]) => [k, { ...v, items: v.items.map((x) => (x.product_id === it.product_id ? { ...x, category: c } : x)) }])))
+    toast.success(`${it.name} is now a ${c}`)
+  }
+
+  const shown = usable.filter((m) => sel.includes(m.id))
+  const anyLoading = loadingIds.length > 0
+  const merged = Object.values(
+    shown.flatMap((m) => sales[m.id]?.items ?? []).reduce<Record<string, Item>>((acc, it) => {
+      const k = it.product_id ?? it.name
+      acc[k] = acc[k] ? { ...acc[k], qty: acc[k].qty + it.qty } : { ...it }
+      return acc
+    }, {}),
+  ).sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name))
+
+  return (
+    <>
+      <PageTitle title="What to pack" sub="Each machine counts sales from 12 AM on the day of its last restock. Change a date and it recounts.">
+        <div className="no-print flex gap-2">
+          <Button variant="outline" onClick={() => setCombined(!combined)}>{combined ? <><LayoutGrid /> By machine</> : <><ListChecks /> Combined</>}</Button>
+          <Button variant="outline" onClick={() => window.print()}><Printer /> Print</Button>
+        </div>
+      </PageTitle>
+      {ms.error && <div className="mb-4"><LoadError message={ms.error} retry={ms.reload} /></div>}
+
+      <Card className="no-print mb-6">
+        <CardContent className="flex flex-col gap-5">
+          <MachinePicker machines={ms.data} value={sel} onChange={setSel} className="md:grid-cols-4" />
+          <Button onClick={() => pull(shown.map((m) => m.id), since)} disabled={anyLoading || !shown.length}
+            className="h-14 rounded-2xl border-2 border-primary bg-brand-pink px-7 font-heading text-base font-bold text-[#1d1626] shadow-[4px_4px_0_#3e1e65] transition-all hover:-translate-y-0.5 hover:bg-brand-pink hover:shadow-[6px_6px_0_#3e1e65] active:translate-y-0 active:shadow-[2px_2px_0_#3e1e65] md:self-end">
+            {anyLoading ? <><Spinner className="size-5" /> Pulling from HaHa…</> : <><RefreshCw className="size-5" /> Pull sales from HaHa</>}
+          </Button>
+        </CardContent>
+      </Card>
+      {err && <div className="mb-4"><LoadError message={err} retry={() => pull(shown.map((m) => m.id), since)} /></div>}
+
+      {combined ? (
+        <Card className="gap-0 overflow-hidden py-0">
+          <CardHeader className="border-b bg-secondary/60 px-5 py-4">
+            <span className="font-heading text-2xl font-bold uppercase tracking-wide text-primary">All machines <span className="text-xl text-[#8a8494]">{merged.reduce((s, i) => s + i.qty, 0)}</span></span>
+            <p className="text-xs text-muted-foreground">{shown.map((m) => `${m.name} since ${shortDate(since[m.id] ?? today())}`).join(" · ")}</p>
+          </CardHeader>
+          <CardContent className="px-0 pb-3">{anyLoading ? <ListSkeleton /> : <Groups items={merged} owner={owner} onCategory={setCategory} />}</CardContent>
+        </Card>
+      ) : (
+        <div className="grid items-start gap-5 md:grid-cols-2 xl:grid-cols-3">
+          {!ms.data && [0, 1, 2].map((i) => <Card key={i} className="gap-3 p-5"><Skeleton className="shimmer h-6 w-32" /><Skeleton className="shimmer h-4 w-44" />{[100, 92, 96].map((w, j) => <Skeleton key={j} className="shimmer h-6" style={{ width: `${w}%` }} />)}</Card>)}
+          {shown.map((m) => (
+            <MachineCard key={m.id} m={m} since={since[m.id] ?? today()} sales={sales[m.id]} loading={loadingIds.includes(m.id)}
+              onSince={(v) => changeSince(m.id, v)} owner={owner} onCategory={setCategory} />
+          ))}
+        </div>
+      )}
+    </>
+  )
+}

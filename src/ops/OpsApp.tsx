@@ -1,0 +1,61 @@
+import "@/ops/ops.css"
+import { lazy, Suspense, useEffect } from "react"
+import { Navigate, Route, Routes } from "react-router-dom"
+import { Toaster } from "@/ops/ui/sonner"
+import { Spinner } from "@/ops/ui/spinner"
+import { AuthProvider, useAuth } from "@/ops/lib/auth"
+import { p } from "@/ops/lib/paths"
+import Layout from "@/ops/Layout"
+import Login, { NotOnTeam, SetPassword } from "@/ops/pages/Login"
+
+const LogRestock = lazy(() => import("@/ops/pages/LogRestock"))
+const PackPlanner = lazy(() => import("@/ops/pages/PackPlanner"))
+const MyTrips = lazy(() => import("@/ops/pages/MyTrips"))
+const TripDetail = lazy(() => import("@/ops/pages/TripDetail"))
+const OwnerHome = lazy(() => import("@/ops/pages/OwnerHome"))
+const LogStock = lazy(() => import("@/ops/pages/LogStock"))
+import Notifications from "@/ops/pages/Notifications"
+
+function Loading() {
+  return <div className="flex min-h-[50svh] items-center justify-center text-primary"><Spinner className="size-6" /></div>
+}
+
+function Gate() {
+  const { loading, session, member, needsPassword } = useAuth()
+  if (loading) return <div className="flex min-h-svh items-center justify-center bg-primary text-white"><Spinner className="size-7" /></div>
+  if (!session) return <Login />
+  if (needsPassword) return <SetPassword />
+  if (!member) return <NotOnTeam />
+
+  const owner = member.role === "owner"
+  const home = p(owner ? "/home" : "/log")
+  const ownerOnly = (el: React.ReactNode) => (owner ? el : <Navigate to={home} replace />)
+  return (
+    <Suspense fallback={<Loading />}>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route path="log" element={<LogRestock />} />
+          <Route path="pack" element={<PackPlanner />} />
+          <Route path="trips" element={<MyTrips />} />
+          <Route path="trips/:id" element={<TripDetail />} />
+          <Route path="home" element={ownerOnly(<OwnerHome />)} />
+          <Route path="stock" element={ownerOnly(<LogStock />)} />
+          <Route path="alerts" element={ownerOnly(<Notifications />)} />
+        </Route>
+        <Route path="*" element={<Navigate to={home} replace />} />
+      </Routes>
+    </Suspense>
+  )
+}
+
+export default function OpsApp() {
+  useEffect(() => { document.title = "Boogie's Ops" }, [])
+  return (
+    <div className="ops-root min-h-svh bg-background font-sans text-foreground">
+      <AuthProvider>
+        <Gate />
+      </AuthProvider>
+      <Toaster position="top-center" richColors />
+    </div>
+  )
+}

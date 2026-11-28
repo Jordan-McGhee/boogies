@@ -1,0 +1,104 @@
+import { useState } from "react"
+import { Link } from "react-router-dom"
+import { Bell, BellOff, PencilLine, Route, PackageX, CalendarClock, X, CheckCheck, MessageSquare } from "lucide-react"
+import { toast } from "sonner"
+import { PageTitle } from "@/ops/Layout"
+import { notifs, useNotifs, useNotifsLoaded, type Notif } from "@/ops/lib/notifs"
+import { dbLink, p } from "@/ops/lib/paths"
+import { when } from "@/ops/lib/format"
+import { cn } from "@/lib/utils"
+import { Button } from "@/ops/ui/button"
+import { Card, CardContent } from "@/ops/ui/card"
+import { Badge } from "@/ops/ui/badge"
+import { Skeleton } from "@/ops/ui/skeleton"
+import { Tabs, TabsList, TabsTrigger } from "@/ops/ui/tabs"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger, SheetFooter, SheetClose } from "@/ops/ui/sheet"
+
+const ICON = { edit: PencilLine, trip: Route, low: PackageX, expiry: CalendarClock, request: MessageSquare }
+const TINT = { edit: "bg-amber-100 text-amber-800", trip: "bg-secondary text-primary", low: "bg-rose-100 text-rose-800", expiry: "bg-orange-100 text-orange-800", request: "bg-sky-100 text-sky-800" }
+
+function clearWithUndo(n: Notif) {
+  notifs.dismiss(n.id)
+  toast("Cleared", { action: { label: "Undo", onClick: () => notifs.restore(n) } })
+}
+
+export function NotifRow({ n, onOpen }: { n: Notif; onOpen?: () => void }) {
+  const Icon = ICON[n.kind] ?? Bell
+  return (
+    <div className={cn("group flex items-start gap-3 rounded-xl p-3 transition-colors hover:bg-muted/60", !n.read_at && "bg-secondary/40")}>
+      <span className={cn("mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full", TINT[n.kind] ?? "bg-muted")}><Icon className="size-4" /></span>
+      <Link to={dbLink(n.link)} onClick={() => { notifs.markRead(n.id); onOpen?.() }} className="min-w-0 flex-1">
+        <p className="flex items-center gap-2 text-sm font-semibold">{n.title}{!n.read_at && <span className="size-2 rounded-full bg-brand-pink" aria-label="Unread" />}</p>
+        {n.body && <p className="mt-0.5 text-sm text-muted-foreground">{n.body}</p>}
+        <p className="mt-1 text-xs text-muted-foreground">{when(n.created_at)}</p>
+      </Link>
+      <Button variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground" aria-label={`Clear ${n.title}`} onClick={() => clearWithUndo(n)}><X className="size-4" /></Button>
+    </div>
+  )
+}
+
+function Empty() {
+  return <div className="flex flex-col items-center gap-2 py-12 text-center text-muted-foreground"><BellOff className="size-8" /><p className="text-sm">You're all caught up.</p></div>
+}
+
+export function NotifBell({ dark }: { dark?: boolean }) {
+  const list = useNotifs()
+  const unread = list.filter((n) => !n.read_at).length
+  const [open, setOpen] = useState(false)
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <SheetTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label={`Notifications, ${unread} unread`} className={cn("relative", dark && "text-white hover:bg-white/10 hover:text-white")}>
+          <Bell className="size-5" />
+          {unread > 0 && <span className="absolute -right-0.5 -top-0.5 flex size-5 items-center justify-center rounded-full bg-brand-pink text-[10px] font-bold text-[#1d1626]">{unread}</span>}
+        </Button>
+      </SheetTrigger>
+      <SheetContent className="w-full gap-0 sm:max-w-md">
+        <SheetHeader className="border-b">
+          <SheetTitle className="font-heading uppercase tracking-wider">Notifications</SheetTitle>
+          <SheetDescription>{unread} unread · tap one to review, or clear it</SheetDescription>
+        </SheetHeader>
+        <div className="flex-1 space-y-1 overflow-y-auto p-3">
+          {list.length ? list.map((n) => <NotifRow key={n.id} n={n} onOpen={() => setOpen(false)} />) : <Empty />}
+        </div>
+        <SheetFooter className="flex-row border-t">
+          <Button variant="outline" className="flex-1" disabled={!list.length} onClick={() => notifs.clearAll()}><X /> Clear all</Button>
+          <SheetClose asChild><Button asChild className="flex-1 uppercase tracking-wide"><Link to={p("/alerts")}><CheckCheck /> See all</Link></Button></SheetClose>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+export default function Notifications() {
+  const list = useNotifs()
+  const [tab, setTab] = useState("all")
+  const loaded = useNotifsLoaded()
+  const shown = tab === "unread" ? list.filter((n) => !n.read_at) : list
+  return (
+    <>
+      <PageTitle title="Notifications" sub="Everything that needs a look: new trips, edits, low stock and expiring items.">
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => notifs.markAllRead()} disabled={!list.some((n) => !n.read_at)}><CheckCheck /> Mark all read</Button>
+          <Button variant="outline" onClick={() => notifs.clearAll()} disabled={!list.length}><X /> Clear all</Button>
+        </div>
+      </PageTitle>
+      <Tabs value={tab} onValueChange={setTab} className="mb-4">
+        <TabsList>
+          <TabsTrigger value="all" className="text-[11px] font-bold">All <Badge variant="secondary" className="ml-1">{list.length}</Badge></TabsTrigger>
+          <TabsTrigger value="unread" className="text-[11px] font-bold">Unread <Badge variant="secondary" className="ml-1">{list.filter((n) => !n.read_at).length}</Badge></TabsTrigger>
+        </TabsList>
+      </Tabs>
+      <Card className="py-2">
+        <CardContent className="space-y-1 px-2">
+          {shown.length ? shown.map((n) => <NotifRow key={n.id} n={n} />)
+            : loaded ? <Empty /> : <NotifSkeleton />}
+        </CardContent>
+      </Card>
+    </>
+  )
+}
+
+function NotifSkeleton() {
+  return <div className="space-y-3 p-3">{[0, 1, 2].map((i) => <div key={i} className="flex gap-3"><Skeleton className="shimmer size-9 rounded-full" /><div className="flex-1 space-y-2"><Skeleton className="shimmer h-4 w-1/2" /><Skeleton className="shimmer h-4 w-3/4" /></div></div>)}</div>
+}
