@@ -20,6 +20,7 @@ const buttonVariants = cva(
         ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline",
         accent: "bg-[#f67ceb] text-white shadow hover:bg-[#f67ceb] ",
+        pink: "bg-[#f67ceb] text-white shadow hover:bg-white hover:text-[#f67ceb]",
       },
       size: {
         default: "h-9 px-4 py-2",

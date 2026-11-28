@@ -24,7 +24,7 @@ export default function FAQ({ currentIndustry }: SectionProps) {
                 {currentIndustry === "mini-market"
                     ? "Mini Markets"
                     : currentIndustry === "nicotine"
-                        ? "Vape & Nicotine"
+                        ? "Nicotine & Tobacco"
                         : "Pickleball Rentals"}
             </motion.p>
 
@@ -119,16 +119,16 @@ export default function FAQ({ currentIndustry }: SectionProps) {
                             Our machine dimensions are as follows:
                             <ul className="list-disc pl-6 py-4">
                                 <li>
-                                    <strong>Slim:</strong> 22.8" W × 30" D × 76.4" H
+                                    <strong>Slim:</strong> 22.8" W × 26" D × 76" H
                                 </li>
                                 <li>
-                                    <strong>Single:</strong> 29.5" W × 29.1" D × 79.5" H
+                                    <strong>Single:</strong> 29.5" W × 25.6" D × 79.5" H
                                 </li>
                                 <li>
                                     <strong>Freeze:</strong> 27.6" W × 35.8" D × 80.4" H
                                 </li>
                                 <li>
-                                    <strong>Double:</strong> 53.9" W × 27.9" D × 79.5" H
+                                    <strong>Double:</strong> 53.9" W × 28" D × 79.5" H
                                 </li>
                             </ul>
                             The machines require a standard power outlet. A Wi-Fi connection is
@@ -161,7 +161,7 @@ export default function FAQ({ currentIndustry }: SectionProps) {
                     {/* 12 — Legal in Georgia */}
                     <AccordionItem value="t-q12">
                         <AccordionTrigger className="font-medium text-xl">
-                            Are vape and nicotine vending machines legal in Georgia?
+                            Are nicotine and tobacco vending machines legal in Georgia?
                         </AccordionTrigger>
                         <AccordionContent className="font-medium text-lg">
                             Yes, but only under specific conditions. Georgia law allows age-restricted nicotine products to be sold from vending machines only in approved locations such as 21+ venues and bars. These machines must follow strict requirements around age verification, supervision, signage, and licensing. We only place machines in compliant venues and handle all legal and regulatory requirements for you.
@@ -187,7 +187,7 @@ export default function FAQ({ currentIndustry }: SectionProps) {
                             What about liability, licensing, and legal compliance?
                         </AccordionTrigger>
                         <AccordionContent className="font-medium text-lg">
-                            Vape and nicotine vending is highly regulated, and we take care of all of it. Age verification, machine configuration, and operational setup are handled properly so you’re not left guessing or exposed. Each of our machines is fully licensed and insured to operate in Atlanta bars.
+                            Nicotine and tobacco vending is highly regulated, and we take care of all of it. Age verification, machine configuration, and operational setup are handled properly so you’re not left guessing or exposed. Each of our machines is fully licensed and insured to operate in Atlanta bars.
                         </AccordionContent>
                     </AccordionItem>
 
@@ -197,7 +197,7 @@ export default function FAQ({ currentIndustry }: SectionProps) {
                             What’s in it for the venue?
                         </AccordionTrigger>
                         <AccordionContent className="font-medium text-lg">
-                            We offer a 10% share of gross sales on a monthly basis, with revenue sharing handled transparently through detailed monthly sales reports. Vape and nicotine vending is one of the highest-margin categories, and high-traffic bars often see exceptional performance, especially during late-night hours.
+                            We offer a 10% share of gross sales on a monthly basis, with revenue sharing handled transparently through detailed monthly sales reports. Nicotine and tobacco vending is one of the highest-margin categories, and high-traffic bars often see exceptional performance, especially during late-night hours.
                         </AccordionContent>
                     </AccordionItem>
 
@@ -258,11 +258,10 @@ export default function FAQ({ currentIndustry }: SectionProps) {
                                     <strong>Micro (wall-mounted):</strong> 21.6" W × 8.7" D × 33.3" H
                                 </li>
                                 <li>
-                                    <strong>Mini (wall-mounted):</strong> 23.6" W × 14" D × 40.1" H
+                                    <strong>Mini (wall-mounted):</strong> 23.6" W × 14" D × 40.5" H
                                 </li>
                                 <li>
-                                    <strong>Tower (free-standing):</strong> 27.5" W × 13.7" D ×
-                                    70.1" H
+                                    <strong>Tower:</strong> 33.5" W × 23.2" D × 72.8" H
                                 </li>
                             </ul>
                             Standard outlets. No special setup. The Micro squeezes into any space, the Mini covers everyday traffic, and the Tower handles the rush.
@@ -289,7 +288,7 @@ export default function FAQ({ currentIndustry }: SectionProps) {
                             Can I choose which products are sold in my venue?
                         </AccordionTrigger>
                         <AccordionContent className="font-medium text-lg">
-                            Yes. Our machines can vend all kinds of vapes, nicotine pouches, and cigarettes. So let us know your preferred products and we can customize the selection for your venue.
+                            Yes. Our machines vend nicotine pouches and cigarettes, so let us know your preferred products and we can customize the selection for your venue.
                         </AccordionContent>
                     </AccordionItem>
 

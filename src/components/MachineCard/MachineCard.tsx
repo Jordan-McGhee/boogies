@@ -7,8 +7,12 @@ import { PickleballIcon, ShieldPersonIcon } from "@/icons/icons";
 
 // types import
 import type { MachineCardProps } from "@/types";
+import { requestMachine } from "@/lib/requestMachine";
+import starburst from "@/assets/small-bg.png";
 
-export default function MachineCard({ name, description, images, perk, extra_info }: MachineCardProps) {
+export default function MachineCard({ machine, onOpenDetails }: MachineCardProps) {
+    const { name, description, images, perk, extra_info } = machine;
+    const hasDetails = !!machine.details && !!onOpenDetails;
     const [index, setIndex] = useState(0);
 
     let perkIcon = null;
@@ -25,7 +29,8 @@ export default function MachineCard({ name, description, images, perk, extra_inf
 
             {/* IMAGE CAROUSEL */}
             <div
-                className="w-full relative h-48 mb-4 rounded-lg bg-[#9d4dff]"
+                className="w-full relative h-48 mb-4 rounded-lg bg-[#9d4dff] bg-cover bg-center overflow-hidden"
+                style={{ backgroundImage: `url(${starburst})` }}
             >
                 {/* Image indicators (vertical) — show when there are 2+ images */}
                 {images && images.length >= 2 && (
@@ -51,6 +56,15 @@ export default function MachineCard({ name, description, images, perk, extra_inf
                     </div>
                 )}
 
+                {hasDetails && (
+                    <button
+                        type="button"
+                        onClick={() => onOpenDetails?.(machine)}
+                        aria-label={`See details for ${name}`}
+                        className="absolute inset-0 z-10 cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                    />
+                )}
+
                 <motion.img
                     key={index}
                     src={images[index]}
@@ -72,8 +86,8 @@ export default function MachineCard({ name, description, images, perk, extra_inf
             </div>
 
             {/* MACHINE NAME */}
-            <p className="text-xl font-bold my-1 text-left text-[#f67ceb]">
-                {name} <span className="text-sm text-white/70">{extra_info ? `(${extra_info})` : null}</span>
+            <p className="text-2xl my-1 text-left text-[#f67ceb] font-display tracking-wide">
+                <span>{name}</span> <span className="text-sm text-white/70 font-sans font-bold tracking-normal">{extra_info ? `(${extra_info})` : null}</span>
             </p>
 
 
@@ -84,39 +98,9 @@ export default function MachineCard({ name, description, images, perk, extra_inf
 
             {/*  BUTTON */}
             <Button
-                variant="default"
+                variant="pink"
                 className="w-full"
-                onClick={() => {
-                    // Use a stable machine slug (lowercase, hyphen-separated)
-                    const slug = name.toLowerCase().replace(/\s+/g, "-");
-
-                    // Update URL param so the page can be shared/persisted
-                    const url = new URL(window.location.href);
-                    url.searchParams.set("machine", slug);
-                    window.history.replaceState({}, "", url.toString());
-
-                    // Dispatch a custom event so forms/components can react immediately
-                    try {
-                        window.dispatchEvent(new CustomEvent("machineSelected", { detail: slug }));
-                    } catch (e) {
-                        // older browsers may not support CustomEvent constructor
-                        const ev = document.createEvent("CustomEvent");
-                        // @ts-ignore
-                        ev.initCustomEvent("machineSelected", true, true, slug);
-                        window.dispatchEvent(ev);
-                    }
-
-                    // Scroll to the contact form (prefer exact form id), then focus name input
-                    const contactForm = document.getElementById("contact-form") || document.getElementById("contact");
-                    if (contactForm) {
-                        contactForm.scrollIntoView({ behavior: "smooth", block: "start" });
-                        // focus after a short delay so the browser finishes scrolling
-                        setTimeout(() => {
-                            const input = document.querySelector('#contact-form input[name="name"]') as HTMLInputElement | null;
-                            input?.focus();
-                        }, 600);
-                    }
-                }}
+                onClick={() => (hasDetails ? onOpenDetails?.(machine) : requestMachine(machine))}
             >
                 Tell Me More
             </Button>

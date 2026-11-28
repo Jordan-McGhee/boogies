@@ -9,7 +9,7 @@ import type { Machine, MachinesCarouselProps } from "@/types";
 
 
 
-export default function MachinesCarousel({ machines }: MachinesCarouselProps) {
+export default function MachinesCarousel({ machines, onOpenDetails }: MachinesCarouselProps) {
     const [index, setIndex] = useState(0);
 
     // Mobile/tablet = carousel, md and up = static 3 cards
@@ -120,13 +120,7 @@ export default function MachinesCarousel({ machines }: MachinesCarouselProps) {
                                     animate={{ opacity: 1, y: 0 }}
                                     transition={{ duration: 0.35 }}
                                 >
-                                    <MachineCard
-                                        name={machine.name}
-                                        perk={machine.perk}
-                                        extra_info={machine.extra_info}
-                                        description={machine.description}
-                                        images={machine.images}
-                                    />
+                                    <MachineCard machine={machine} onOpenDetails={onOpenDetails} />
                                 </motion.div>
                             ))}
                         </div>

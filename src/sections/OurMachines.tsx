@@ -1,16 +1,49 @@
+import { useCallback, useEffect, useState } from "react";
 import MachinesCarousel from "@/components/MachineCard/MachineCardCarousel";
+import MachineDetailsDialog from "@/components/MachineCard/MachineDetailsDialog";
 import type { Machine, SectionProps } from "@/types";
 
-import { mini_market_machines, nicotine_machines, pickleball_machines } from "@/machines";
+import { allMachines, machineSlug, mini_market_machines, nicotine_machines, pickleball_machines } from "@/machines";
 
-export default function OurMachines({ currentIndustry }: SectionProps) {
+// The open pop-up is mirrored in ?details=<slug> so a machine's details can be shared as a link.
+const setDetailsParam = (slug: string | null) => {
+    const url = new URL(window.location.href);
+    if (slug) url.searchParams.set("details", slug);
+    else url.searchParams.delete("details");
+    window.history.replaceState({}, "", url.toString());
+};
 
-    // // decide which machines to show
+export default function OurMachines({ currentIndustry, setIndustry }: SectionProps) {
+
+    // decide which machines to show
     const machinesToShow: Machine[] = currentIndustry === "mini-market" ?
         mini_market_machines
         : currentIndustry === "nicotine"
             ? nicotine_machines
             : pickleball_machines;
+
+    // open from a shared link (?details=<slug>) on first load
+    const [openMachine, setOpenMachine] = useState<Machine | null>(() => {
+        const slug = new URLSearchParams(window.location.search).get("details");
+        return (slug && allMachines.find((m) => m.details && machineSlug(m) === slug)) || null;
+    });
+
+    // ...and switch to that machine's industry so the page behind it matches
+    useEffect(() => {
+        if (openMachine?.industry && openMachine.industry !== currentIndustry) setIndustry(openMachine.industry);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    const openDetails = useCallback((machine: Machine) => {
+        setOpenMachine(machine);
+        setDetailsParam(machineSlug(machine));
+    }, []);
+
+    const handleOpenChange = useCallback((open: boolean) => {
+        if (open) return;
+        setOpenMachine(null);
+        setDetailsParam(null);
+    }, []);
 
     return (
         <section id="products" className="py-10 text-center lg:text-left max-w-7xl mx-auto">
@@ -18,7 +51,9 @@ export default function OurMachines({ currentIndustry }: SectionProps) {
                 Our Machines
             </p>
 
-            <MachinesCarousel machines={machinesToShow} />
+            <MachinesCarousel machines={machinesToShow} onOpenDetails={openDetails} />
+
+            <MachineDetailsDialog machine={openMachine} onOpenChange={handleOpenChange} />
         </section>
     );
 }

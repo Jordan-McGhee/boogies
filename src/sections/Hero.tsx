@@ -8,7 +8,7 @@ import { PickleballIcon, SmokingIcon } from "@/icons/icons";
 
 // boogies imports
 import boogie from "@/assets/boogies/boogie.png";
-import boogie_vape from "@/assets/boogies/boogie-vape-lean.png";
+import boogie_nicotine from "@/assets/boogies/boogie-lean.png";
 import boogie_pickleball from "@/assets/boogies/boogie-pickleball.png";
 
 // component imports
@@ -91,7 +91,7 @@ export default function Hero({ currentIndustry, setIndustry }: SectionProps) {
                                 currentIndustry={currentIndustry}
                                 setIndustry={() => setIndustry("nicotine")}
                                 icon={<SmokingIcon className="text-[#f67ceb] size-7" />}
-                                label="Vape & Nicotine"
+                                label="Nicotine & Tobacco"
                             />
                             
 
@@ -112,7 +112,7 @@ export default function Hero({ currentIndustry, setIndustry }: SectionProps) {
                             currentIndustry === "mini-market"
                                 ? boogie
                                 : currentIndustry === "nicotine"
-                                    ? boogie_vape
+                                    ? boogie_nicotine
                                     : boogie_pickleball
                         }
                         alt="Boogie mascot"
