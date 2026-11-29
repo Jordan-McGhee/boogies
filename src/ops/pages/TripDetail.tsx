@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom"
 import { ChevronLeft, Camera, PencilLine, StickyNote, Refrigerator, CalendarClock, PackageX, CircleCheck, Undo2, FileText, Archive, ArchiveRestore } from "lucide-react"
 import { toast } from "sonner"
 import { LoadError } from "@/ops/Layout"
+import { KindBadge } from "@/ops/pages/MyTrips"
 import { TextLink } from "@/ops/components/TextLink"
 import { MachinePicker } from "@/ops/components/MachinePicker"
 import { DatePicker } from "@/ops/components/DatePicker"
@@ -34,7 +35,7 @@ export default function TripDetail() {
   const owner = member?.role === "owner"
   const trip = useData(() => getTrip(id), [id])
   const extras = useData(() => getTripExtras(id), [id])
-  const machines = useData(listMachines)
+  const machines = useData(() => listMachines("all"))
   const [editing, setEditing] = useState(false)
   const [paying, setPaying] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -82,6 +83,7 @@ export default function TripDetail() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold md:text-3xl">Trip · {longDate(t.trip_date)}</h1>
+          <div className="mt-2"><KindBadge kind={t.kind} /></div>
           {owner && t.member_name && <p className="mt-1 text-sm text-muted-foreground">{t.member_name}{t.source === "backfill" ? " · added from past records" : ""}</p>}
         </div>
         <div className="flex flex-wrap gap-2">
@@ -90,7 +92,7 @@ export default function TripDetail() {
               {archiving ? <Spinner /> : t.archived_at ? <ArchiveRestore /> : <Archive />}{t.archived_at ? "Unarchive" : "Archive"}
             </Button>
           )}
-          {owner && (
+          {owner && !t.owner_trip && (
             <Button variant="outline" disabled={paying} onClick={togglePaid}>
               {paying ? <Spinner /> : t.paid_at ? <Undo2 /> : <CircleCheck />}{t.paid_at ? "Mark unpaid" : "Mark paid"}
             </Button>
@@ -120,10 +122,10 @@ export default function TripDetail() {
               </div>
             </div>
             <div className="grid grid-cols-3 divide-x">
-              {([["Hours", String(t.hours), "× $20"], ["Miles", String(t.miles), "× $0.70"], ["Owed", money(t.owed), t.paid_at ? `Paid ${shortDate(tsDay(t.paid_at))}` : "Unpaid"]] as const).map(([k, v, sub]) => (
+              {([["Hours", String(t.hours), "× $20"], ["Miles", String(t.miles), "× $0.70"], [t.owner_trip ? "Tracked" : "Owed", money(t.owed), t.paid_at ? `Paid ${shortDate(tsDay(t.paid_at))}` : t.owner_trip ? "Owner trip · not paid out" : "Unpaid"]] as const).map(([k, v, sub]) => (
                 <div key={k} className="px-4 py-5 text-center sm:px-6">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{k}</p>
-                  <p className={`mt-1 font-heading text-2xl font-bold sm:text-3xl ${k === "Owed" ? "text-primary" : ""}`}>{v}</p>
+                  <p className={`mt-1 font-heading text-2xl font-bold sm:text-3xl ${k === "Owed" || k === "Tracked" ? "text-primary" : ""}`}>{v}</p>
                   <p className={`mt-0.5 text-xs ${k === "Owed" && t.paid_at ? "text-success" : "text-muted-foreground"}`}>{sub}</p>
                 </div>
               ))}
@@ -243,7 +245,7 @@ function EditDialog({ trip, machines, onClose, onSaved }: {
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
         <DialogHeader><DialogTitle className="font-heading uppercase tracking-wider">Edit trip</DialogTitle><DialogDescription>Changes are saved to the edit history.</DialogDescription></DialogHeader>
         <div className="space-y-5">
-          <MachinePicker machines={machines} value={ms} onChange={setMs} className="xl:grid-cols-2" />
+          <MachinePicker machines={machines.filter((m) => m.kind === trip.kind)} value={ms} onChange={setMs} className="xl:grid-cols-2" />
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             <div className="col-span-2 space-y-1.5 sm:col-span-1"><Label className="text-xs font-bold uppercase tracking-wider text-primary">Date</Label><DatePicker value={date} max={today()} label="Trip date" className="h-11 w-full" onChange={setDate} /></div>
             <div className="space-y-1.5"><Label className="text-xs font-bold uppercase tracking-wider text-primary">Hours</Label><Input inputMode="decimal" value={hours} onChange={(e) => setHours(e.target.value)} className="h-11" /></div>

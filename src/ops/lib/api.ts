@@ -5,15 +5,20 @@ import { PHOTO_BUCKET, supabase } from "@/ops/lib/supabase"
 // Remove a name here when that machine starts getting restocked.
 const COMING_SOON = new Set(["Facet"])
 
+export type TripKind = "mini_market" | "nicotine_tobacco"
+export const KIND_LABEL: Record<TripKind, string> = { mini_market: "Mini market", nicotine_tobacco: "Nicotine & Tobacco" }
+
 export type Machine = {
   id: string; name: string; type: string; city: string; haha_market_id: string | null
-  soon: boolean; last_restock_on: string | null
+  soon: boolean; last_restock_on: string | null; kind: TripKind
 }
 
-export async function listMachines(): Promise<Machine[]> {
+/** Mini markets by default; bar machines with "nicotine_tobacco"; both with "all". */
+export async function listMachines(kind: TripKind | "all" = "mini_market"): Promise<Machine[]> {
+  let q = supabase.from("machines").select("id, venue, machine_type, city, haha_market_id, status, vertical").eq("status", "active")
+  q = kind === "all" ? q.in("vertical", ["mini_market", "nicotine_tobacco"]) : q.eq("vertical", kind)
   const [{ data: ms, error }, { data: last }] = await Promise.all([
-    supabase.from("machines").select("id, venue, machine_type, city, haha_market_id, status")
-      .eq("vertical", "mini_market").eq("status", "active").order("venue"),
+    q.order("venue"),
     supabase.rpc("ops_last_restocks"),
   ])
   if (error) throw error
@@ -21,7 +26,7 @@ export async function listMachines(): Promise<Machine[]> {
   return (ms ?? [])
     .map((m) => ({
       id: m.id, name: m.venue, type: m.machine_type, city: m.city, haha_market_id: m.haha_market_id,
-      soon: COMING_SOON.has(m.venue), last_restock_on: lastBy.get(m.id) ?? null,
+      soon: COMING_SOON.has(m.venue), last_restock_on: lastBy.get(m.id) ?? null, kind: m.vertical as TripKind,
     }))
     .sort((a, b) => Number(a.soon) - Number(b.soon) || a.name.localeCompare(b.name))
 }
@@ -54,21 +59,24 @@ export async function listExpiring(until: string): Promise<StockItem[]> {
 
 export type Trip = {
   id: string; trip_date: string; hours: number; miles: number; owed: number; notes: string | null
-  source: "form" | "note" | "backfill"; paid_at: string | null; archived_at: string | null; member_id: string; created_at: string
+  source: "form" | "note" | "backfill"; paid_at: string | null; archived_at: string | null; member_id: string; created_at: string; kind: TripKind
   machine_ids: string[]; photo_count: number; edited: boolean; member_name: string | null
+  /** Logged by the owner: counted up for tracking, never paid out. */
+  owner_trip: boolean
 }
 
-const TRIP_SELECT = "id, trip_date, hours, miles, owed, notes, source, paid_at, archived_at, member_id, created_at, ops_trip_machines(machine_id), ops_photos(count), ops_edit_log(count), ops_members(display_name)"
+const TRIP_SELECT = "id, trip_date, hours, miles, owed, notes, source, paid_at, archived_at, member_id, created_at, kind, ops_trip_machines(machine_id), ops_photos(count), ops_edit_log(count), ops_members(display_name, role)"
 
-type TripRow = Omit<Trip, "machine_ids" | "photo_count" | "edited" | "member_name"> & {
+type TripRow = Omit<Trip, "machine_ids" | "photo_count" | "edited" | "member_name" | "owner_trip"> & {
   ops_trip_machines: { machine_id: string }[]; ops_photos: { count: number }[]; ops_edit_log: { count: number }[]
-  ops_members: { display_name: string } | null
+  ops_members: { display_name: string; role: string } | null
 }
 const toTrip = (r: TripRow): Trip => ({
   id: r.id, trip_date: r.trip_date, hours: Number(r.hours), miles: Number(r.miles), owed: Number(r.owed), notes: r.notes,
   source: r.source, paid_at: r.paid_at, archived_at: r.archived_at, member_id: r.member_id, created_at: r.created_at,
   machine_ids: r.ops_trip_machines.map((m) => m.machine_id), photo_count: r.ops_photos[0]?.count ?? 0,
   edited: (r.ops_edit_log[0]?.count ?? 0) > 0, member_name: r.ops_members?.display_name ?? null,
+  kind: r.kind ?? "mini_market", owner_trip: r.ops_members?.role === "owner",
 })
 
 /** Trips this person can see: their own, or everyone's for the owner. */
@@ -125,7 +133,7 @@ export async function uploadPhotos(tripId: string, files: File[]): Promise<numbe
 }
 
 export type NewTrip = {
-  member_id: string; trip_date: string; hours: number; miles: number; notes: string | null; raw_note?: string | null
+  kind?: TripKind; member_id: string; trip_date: string; hours: number; miles: number; notes: string | null; raw_note?: string | null
   source: "form" | "note"; machine_ids: string[]
   flags: { kind: "expiring" | "low"; item: string; machine_id?: string | null; expires_on?: string | null; product_id?: string | null }[]
 }

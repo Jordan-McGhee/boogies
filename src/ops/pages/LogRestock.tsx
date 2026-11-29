@@ -6,10 +6,10 @@ import { MachinePicker } from "@/ops/components/MachinePicker"
 import { DatePicker } from "@/ops/components/DatePicker"
 import { PhotoPicker } from "@/ops/components/PhotoPicker"
 import { TextLink } from "@/ops/components/TextLink"
-import { addNotices, createTrip, listExpiring, listMachines, listProducts, shortName, splitList, uploadPhotos, useData, type Machine, type NewTrip, type Product, type Suggestion, toSuggestions } from "@/ops/lib/api"
+import { KIND_LABEL, addNotices, createTrip, listExpiring, listMachines, type TripKind, listProducts, shortName, splitList, uploadPhotos, useData, type Machine, type NewTrip, type Product, type Suggestion, toSuggestions } from "@/ops/lib/api"
 import { NoticeSuggestions } from "@/ops/components/Notices"
 import { addDays, daysBetween, money, num, owedFor, shortDate, today, todayLong, when } from "@/ops/lib/format"
-import { useMember } from "@/ops/lib/auth"
+import { useMember, useRole } from "@/ops/lib/auth"
 import { callFunction } from "@/ops/lib/supabase"
 import { Popover, PopoverContent, PopoverTrigger } from "@/ops/ui/popover"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/ops/ui/command"
@@ -158,6 +158,71 @@ function LowCard({ low, lowText, onChange }: { low: string[]; lowText: string; o
   )
 }
 
+/** Restockers are owed for a trip; trips the owner logs are only tracked. */
+function OwedLine({ total }: { total: number }) {
+  return useRole() === "owner"
+    ? <>{money(total)} tracked on <TextLink to="/trips">Trips</TextLink>. Your own trips are never owed.</>
+    : <>{money(total)} added to what you're owed on <TextLink to="/trips">My trips</TextLink>.</>
+}
+
+/** Bar machine runs: machines, date, miles, hours and notes. No products, photos or HaHa. */
+function BarTripForm({ machines, onDone }: { machines: Machine[] | null; onDone: () => void }) {
+  const me = useMember()
+  const [sel, setSel] = useState<string[]>([])
+  const [date, setDate] = useState(today())
+  const [hours, setHours] = useState("")
+  const [miles, setMiles] = useState("")
+  const [notes, setNotes] = useState("")
+  const [sending, setSending] = useState(false)
+  const total = owedFor(num(hours), num(miles))
+  const ready = sel.length > 0 && (num(miles) > 0 || num(hours) > 0)
+
+  const send = async () => {
+    setSending(true)
+    try {
+      const id = await createTrip({
+        kind: "nicotine_tobacco", member_id: me.id, trip_date: date, hours: num(hours), miles: num(miles),
+        notes: notes.trim() || null, source: "form", machine_ids: sel, flags: [],
+      })
+      toast.success("Nicotine & Tobacco run saved", { description: <><OwedLine total={total} /> <TextLink to={`/trips/${id}`}>Open trip</TextLink></> })
+      setSel([]); setDate(today()); setHours(""); setMiles(""); setNotes(""); onDone()
+    } catch (e) {
+      toast.error("Couldn't submit", { description: e instanceof Error ? e.message : String(e) })
+    } finally { setSending(false) }
+  }
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-5">
+      <Card className="lg:col-span-3">
+        <CardContent className="space-y-7">
+          <Section title="Bar machines restocked">
+            <MachinePicker machines={machines} value={sel} onChange={setSel} className="xl:grid-cols-2" />
+          </Section>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+            <div className="col-span-2 sm:col-span-1"><Section title="Date"><DatePicker value={date} max={today()} label="Trip date" className="h-12 w-full" onChange={setDate} /></Section></div>
+            <Section title="Miles"><Input inputMode="decimal" placeholder="0" value={miles} onChange={(e) => setMiles(e.target.value)} className="h-12 text-lg" /></Section>
+            <Section title="Hours" hint="Optional"><Input inputMode="decimal" placeholder="0" value={hours} onChange={(e) => setHours(e.target.value)} className="h-12 text-lg" /></Section>
+          </div>
+          <div className="flex items-center justify-between rounded-xl bg-secondary px-4 py-3 text-sm text-secondary-foreground">
+            <span>{hours || 0} h × $20 + {miles || 0} mi × $0.70</span>
+            <span className="font-heading text-lg font-bold">{money(total)}</span>
+          </div>
+          <Section title="Notes" hint="Optional"><Textarea rows={3} placeholder="Anything Jordan should know" value={notes} onChange={(e) => setNotes(e.target.value)} /></Section>
+        </CardContent>
+      </Card>
+      <div className="space-y-6 lg:col-span-2">
+        <Button size="lg" className="h-14 w-full text-base" disabled={sending || !ready} onClick={send}>
+          {sending ? <><Spinner /> Submitting…</> : "Submit restock"}
+        </Button>
+        <p className="text-center text-xs text-muted-foreground">
+          {ready ? <>You can edit this later from <TextLink to="/trips">{me.role === "owner" ? "Trips" : "My trips"}</TextLink>.</> : "Pick at least one bar machine and enter your miles."}
+        </p>
+        <p className="text-center text-xs text-muted-foreground">Hit mini markets on the same run? Log those as a separate mini market trip.</p>
+      </div>
+    </div>
+  )
+}
+
 function useSubmit() {
   const me = useMember()
   return async (d: Draft, photos: File[], extra: Partial<NewTrip> = {}) => {
@@ -208,7 +273,7 @@ function FormTab({ machines, products, initial, onDone }: { machines: Machine[] 
     setSending(true)
     try {
       const { id, missed } = await submit(d, photos)
-      toast.success("Restock submitted", { description: <>{money(total)} added to what you're owed on <TextLink to="/trips">My trips</TextLink>. <TextLink to={`/trips/${id}`}>Open trip</TextLink></> })
+      toast.success("Restock submitted", { description: <><OwedLine total={total} /> <TextLink to={`/trips/${id}`}>Open trip</TextLink></> })
       if (missed) toast.warning(`${missed} photo${missed === 1 ? "" : "s"} didn't upload`, { description: "Open the trip and add them again." })
       setD(emptyDraft()); setPhotos([]); onDone()
     } catch (e) {
@@ -371,15 +436,26 @@ function NoteTab({ machines, products, onFix, onDone }: { machines: Machine[] | 
 
 export default function LogRestock() {
   const ms = useData(listMachines)
+  const bars = useData(() => listMachines("nicotine_tobacco"))
   const prods = useData(listProducts)
   const products = prods.data ?? []
+  const [kind, setKind] = useState<TripKind>("mini_market")
   const [tab, setTab] = useState("form")
   const [draft, setDraft] = useState<{ key: number; d: Draft }>({ key: 0, d: emptyDraft() })
   return (
     <>
       <PageTitle title="Log a restock" sub={todayLong()} />
-      {ms.error && <div className="mb-4"><LoadError message={ms.error} retry={ms.reload} /></div>}
-      <Tabs value={tab} onValueChange={setTab} className="gap-6">
+      {(ms.error || bars.error) && <div className="mb-4"><LoadError message={ms.error ?? bars.error ?? ""} retry={() => { ms.reload(); bars.reload() }} /></div>}
+      <div role="radiogroup" aria-label="Trip type" className="mb-6 grid w-full max-w-md grid-cols-2 gap-1 rounded-xl bg-muted p-1">
+        {(["mini_market", "nicotine_tobacco"] as const).map((k) => (
+          <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
+            className={`rounded-lg px-3 py-2.5 text-xs font-bold uppercase tracking-wider transition-colors ${kind === k ? "bg-card text-primary shadow-sm" : "text-muted-foreground hover:text-primary"}`}>
+            {KIND_LABEL[k]}
+          </button>
+        ))}
+      </div>
+      {kind === "nicotine_tobacco" && <BarTripForm machines={bars.data} onDone={bars.reload} />}
+      <Tabs value={tab} onValueChange={setTab} className="gap-6" hidden={kind !== "mini_market"}>
         <TabsList className="h-12 w-full max-w-sm">
           <TabsTrigger value="form" className="text-xs font-bold">Form</TabsTrigger>
           <TabsTrigger value="note" className="text-xs font-bold">Quick note</TabsTrigger>
