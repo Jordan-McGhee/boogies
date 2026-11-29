@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Link } from "react-router-dom"
 import { Plus, ChevronRight, Camera, PencilLine, StickyNote, Archive } from "lucide-react"
 import { LoadError, PageTitle } from "@/ops/Layout"
-import { listMachines, listMembers, listTrips, shortName, useData, type Trip } from "@/ops/lib/api"
+import { KIND_LABEL, listMachines, listMembers, listTrips, shortName, useData, type Trip, type TripKind } from "@/ops/lib/api"
 import { longDate, money, plural, shortDate, today, tsDay } from "@/ops/lib/format"
 import { useRole } from "@/ops/lib/auth"
 import { p } from "@/ops/lib/paths"
@@ -13,10 +13,17 @@ import { Skeleton } from "@/ops/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/ops/ui/tabs"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ops/ui/table"
 
-export function PaidBadge({ paid }: { paid: string | null }) {
+export function PaidBadge({ paid, ownerTrip }: { paid: string | null; ownerTrip?: boolean }) {
+  if (ownerTrip && !paid) return <Badge variant="outline" className="text-muted-foreground">Owner trip · not paid out</Badge>
   return paid
     ? <Badge className="bg-success/10 text-success hover:bg-success/10">Paid {shortDate(tsDay(paid))}</Badge>
     : <Badge className="bg-warning/10 text-warning hover:bg-warning/10">Unpaid</Badge>
+}
+
+export function KindBadge({ kind }: { kind: TripKind }) {
+  return kind === "nicotine_tobacco"
+    ? <Badge className="bg-pink-100 text-pink-800 hover:bg-pink-100">{KIND_LABEL[kind]}</Badge>
+    : <Badge className="bg-secondary text-primary hover:bg-secondary">{KIND_LABEL[kind]}</Badge>
 }
 
 function ArchivedBadge() {
@@ -26,15 +33,16 @@ function ArchivedBadge() {
 export default function MyTrips() {
   const owner = useRole() === "owner"
   const trips = useData(listTrips)
-  const machines = useData(listMachines)
+  const machines = useData(() => listMachines("all"))
   const members = useData(() => (owner ? listMembers() : Promise.resolve([])), [owner])
   const [filter, setFilter] = useState("all")
   const [person, setPerson] = useState("everyone")
-  const mine = (trips.data ?? []).filter((t) => person === "everyone" || t.member_id === person)
+  const [kind, setKind] = useState<"all" | TripKind>("all")
+  const mine = (trips.data ?? []).filter((t) => (person === "everyone" || t.member_id === person) && (kind === "all" || t.kind === kind))
   // Archived trips only show under their own tab and never count toward totals.
   const all = mine.filter((t) => !t.archived_at)
   const archived = owner ? mine.filter((t) => t.archived_at) : []
-  const shown = filter === "archived" ? archived : all.filter((t) => filter === "all" || (filter === "paid" ? t.paid_at : !t.paid_at))
+  const shown = filter === "archived" ? archived : all.filter((t) => filter === "all" || (filter === "paid" ? t.paid_at : !t.paid_at && !t.owner_trip))
   // Everyone on the team who could have trips, plus anyone with a trip who's since left.
   const people = [...new Map([
     ...(members.data ?? []).map((m) => [m.id, m.display_name] as const),
@@ -43,7 +51,13 @@ export default function MyTrips() {
   const personName = people.find(([id]) => id === person)?.[1]
   const names = (t: Trip) => t.machine_ids.map((id) => shortName(machines.data?.find((m) => m.id === id)?.name ?? "")).filter(Boolean).join(", ") || "—"
 
-  const unpaid = all.filter((t) => !t.paid_at)
+  // Trips the owner logs are counted for tracking but never owed.
+  const unpaid = all.filter((t) => !t.paid_at && !t.owner_trip)
+  const month = today().slice(0, 7)
+  const thisMonth = all.filter((t) => t.trip_date.startsWith(month))
+  const thisYear = all.filter((t) => t.trip_date.startsWith(today().slice(0, 4)))
+  const miles = (xs: Trip[]) => xs.reduce((s, t) => s + t.miles, 0)
+  const kindWord = kind === "nicotine_tobacco" ? "Bar" : kind === "mini_market" ? "Mini market" : "All"
   const year = today().slice(0, 4)
   const paidThisYear = all.filter((t) => t.paid_at && tsDay(t.paid_at).startsWith(year))
   const payDays = [...new Set(paidThisYear.map((t) => tsDay(t.paid_at!)))].sort()
@@ -63,6 +77,14 @@ export default function MyTrips() {
           ))}
         </div>
       )}
+      <div className="-mt-1 mb-5 flex flex-wrap gap-2" role="group" aria-label="Trip type">
+        {([["all", "All types"], ["mini_market", KIND_LABEL.mini_market], ["nicotine_tobacco", KIND_LABEL.nicotine_tobacco]] as const).map(([k, label]) => (
+          <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}
+            className={`rounded-full border px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider transition-colors ${kind === k ? "border-brand-pink bg-brand-pink text-[#1d1626]" : "bg-card text-primary hover:border-primary"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
       {trips.error && <div className="mb-4"><LoadError message={trips.error} retry={trips.reload} /></div>}
 
       <div className="grid gap-4 md:grid-cols-2 md:gap-6">
@@ -74,8 +96,18 @@ export default function MyTrips() {
         <Card className="justify-center gap-1 rounded-2xl px-6 py-5 md:min-h-56 md:px-9">
           <span className="text-xs font-bold uppercase tracking-[0.12em] text-primary">{owner ? (personName ? `Owed to ${personName}` : "Owed") : "Owed to you"}</span>
           {loading ? <Skeleton className="shimmer h-10 w-36" /> : <span className="font-heading text-3xl font-bold leading-none text-primary md:text-6xl">{money(sum(unpaid))}</span>}
-          <span className="text-sm text-muted-foreground">{plural(unpaid.length, "unpaid trip")}</span>
+          <span className="text-sm text-muted-foreground">{plural(unpaid.length, "unpaid trip")}{owner && all.some((t) => t.owner_trip) ? ` · ${money(sum(all.filter((t) => t.owner_trip && t.trip_date.startsWith(today().slice(0, 4)))))} tracked on your own trips this year` : ""}</span>
         </Card>
+      </div>
+
+      <div className="mt-4 grid grid-cols-3 gap-3 md:mt-6">
+        {([[`${kindWord} runs`, String(thisMonth.length), "This month"], [`${kindWord} miles`, String(Math.round(miles(thisMonth) * 10) / 10), `This month · ${money(miles(thisMonth) * 0.7)} at $0.70`], [`${kindWord} miles`, String(Math.round(miles(thisYear) * 10) / 10), "This year"]] as const).map(([k, v, sub], i) => (
+          <div key={i} className="rounded-xl bg-muted px-4 py-3">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-primary">{k}</p>
+            {loading ? <Skeleton className="shimmer mt-1 h-6 w-12" /> : <p className="font-heading text-xl font-bold tabular-nums">{v}</p>}
+            <p className="text-[11px] text-muted-foreground">{sub}</p>
+          </div>
+        ))}
       </div>
 
       <Button asChild size="lg" className="mt-4 h-14 w-full text-base md:mt-6">
@@ -105,7 +137,7 @@ export default function MyTrips() {
               <div className="flex items-center justify-between"><span className="font-semibold">{longDate(t.trip_date)}</span><span className="font-heading font-bold">{money(t.owed)}</span></div>
               <span className="text-sm text-muted-foreground">{owner && t.member_name ? `${t.member_name} · ` : ""}{names(t)} · {t.hours} h · {t.miles} mi</span>
               {t.notes && <p className="flex gap-2 rounded-lg bg-muted px-3 py-2 text-sm"><StickyNote className="mt-0.5 size-3.5 shrink-0 text-primary" />{t.notes}</p>}
-              <div className="flex items-center gap-2"><PaidBadge paid={t.paid_at} />{t.archived_at && <ArchivedBadge />}{t.edited && <Badge variant="outline" className="gap-1"><PencilLine className="size-3" />Edited</Badge>}<ChevronRight className="ml-auto size-4 text-muted-foreground" /></div>
+              <div className="flex flex-wrap items-center gap-2"><KindBadge kind={t.kind} /><PaidBadge paid={t.paid_at} ownerTrip={t.owner_trip} />{t.archived_at && <ArchivedBadge />}{t.edited && <Badge variant="outline" className="gap-1"><PencilLine className="size-3" />Edited</Badge>}<ChevronRight className="ml-auto size-4 text-muted-foreground" /></div>
             </Card>
           </Link>
         ))}
@@ -132,7 +164,7 @@ export default function MyTrips() {
                     <TableCell className="px-5"><span className="inline-flex items-center gap-1 text-muted-foreground"><Camera className="size-3.5" />{t.photo_count}</span></TableCell>
                     <TableCell className="max-w-72 whitespace-normal px-5 text-sm text-muted-foreground">{t.notes ?? "—"}</TableCell>
                     <TableCell className="px-5 font-heading font-bold">{money(t.owed)}</TableCell>
-                    <TableCell className="px-5"><div className="flex gap-1.5"><PaidBadge paid={t.paid_at} />{t.archived_at && <ArchivedBadge />}</div></TableCell>
+                    <TableCell className="px-5"><div className="flex flex-wrap gap-1.5"><KindBadge kind={t.kind} /><PaidBadge paid={t.paid_at} ownerTrip={t.owner_trip} />{t.archived_at && <ArchivedBadge />}</div></TableCell>
                   </TableRow>
                 ))}
               </TableBody>

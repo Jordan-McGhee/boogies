@@ -22,13 +22,13 @@ export default function OwnerHome() {
   const t = today()
   const trips = useData(listTrips)
   const expiring = useData(() => listExpiring(addDays(t, 14)))
-  const machines = useData(listMachines)
+  const machines = useData(() => listMachines("all"))
   const [sel, setSel] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const editNote = useNotifs().find((n) => n.kind === "edit" && !n.read_at)
 
   const all = (trips.data ?? []).filter((x) => !x.archived_at)
-  const unpaid = all.filter((x) => !x.paid_at)
+  const unpaid = all.filter((x) => !x.paid_at && !x.owner_trip)
   const total = unpaid.reduce((s, x) => s + x.owed, 0)
   const recentPaid = all.filter((x) => x.paid_at).sort((a, b) => b.paid_at!.localeCompare(a.paid_at!)).slice(0, 3)
   const where = (s: { location: string; machine_id: string | null; qty: number }) =>
