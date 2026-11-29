@@ -1,8 +1,8 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
-import { Plus, ChevronRight, Camera, PencilLine, StickyNote } from "lucide-react"
+import { Plus, ChevronRight, Camera, PencilLine, StickyNote, Archive } from "lucide-react"
 import { LoadError, PageTitle } from "@/ops/Layout"
-import { listMachines, listTrips, shortName, useData, type Trip } from "@/ops/lib/api"
+import { listMachines, listMembers, listTrips, shortName, useData, type Trip } from "@/ops/lib/api"
 import { longDate, money, plural, shortDate, today, tsDay } from "@/ops/lib/format"
 import { useRole } from "@/ops/lib/auth"
 import { p } from "@/ops/lib/paths"
@@ -19,13 +19,28 @@ export function PaidBadge({ paid }: { paid: string | null }) {
     : <Badge className="bg-warning/10 text-warning hover:bg-warning/10">Unpaid</Badge>
 }
 
+function ArchivedBadge() {
+  return <Badge variant="outline" className="gap-1 text-muted-foreground"><Archive className="size-3" />Archived</Badge>
+}
+
 export default function MyTrips() {
   const owner = useRole() === "owner"
   const trips = useData(listTrips)
   const machines = useData(listMachines)
+  const members = useData(() => (owner ? listMembers() : Promise.resolve([])), [owner])
   const [filter, setFilter] = useState("all")
-  const all = trips.data ?? []
-  const shown = all.filter((t) => filter === "all" || (filter === "paid" ? t.paid_at : !t.paid_at))
+  const [person, setPerson] = useState("everyone")
+  const mine = (trips.data ?? []).filter((t) => person === "everyone" || t.member_id === person)
+  // Archived trips only show under their own tab and never count toward totals.
+  const all = mine.filter((t) => !t.archived_at)
+  const archived = owner ? mine.filter((t) => t.archived_at) : []
+  const shown = filter === "archived" ? archived : all.filter((t) => filter === "all" || (filter === "paid" ? t.paid_at : !t.paid_at))
+  // Everyone on the team who could have trips, plus anyone with a trip who's since left.
+  const people = [...new Map([
+    ...(members.data ?? []).map((m) => [m.id, m.display_name] as const),
+    ...(trips.data ?? []).map((t) => [t.member_id, t.member_name ?? "Former helper"] as const),
+  ]).entries()].sort((a, b) => a[1].localeCompare(b[1]))
+  const personName = people.find(([id]) => id === person)?.[1]
   const names = (t: Trip) => t.machine_ids.map((id) => shortName(machines.data?.find((m) => m.id === id)?.name ?? "")).filter(Boolean).join(", ") || "—"
 
   const unpaid = all.filter((t) => !t.paid_at)
@@ -37,17 +52,27 @@ export default function MyTrips() {
 
   return (
     <>
-      <PageTitle title={owner ? "All trips" : "My trips"} />
+      <PageTitle title={owner ? (personName ? `${personName}'s trips` : "All trips") : "My trips"} />
+      {owner && people.length > 1 && (
+        <div className="-mt-2 mb-5 flex flex-wrap gap-2" role="group" aria-label="Show trips for">
+          {[["everyone", "Everyone"] as const, ...people].map(([id, name]) => (
+            <button key={id} type="button" aria-pressed={person === id} onClick={() => setPerson(id)}
+              className={`rounded-full border px-4 py-1.5 text-xs font-bold uppercase tracking-wider transition-colors ${person === id ? "border-primary bg-primary text-primary-foreground" : "bg-card text-primary hover:border-primary"}`}>
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
       {trips.error && <div className="mb-4"><LoadError message={trips.error} retry={trips.reload} /></div>}
 
       <div className="grid gap-4 md:grid-cols-2 md:gap-6">
         <section className="starburst relative flex min-h-48 flex-col justify-center gap-2 overflow-hidden rounded-2xl p-7 text-white shadow-xl shadow-primary/20 md:min-h-56 md:p-9">
-          <span className="text-xs font-bold uppercase tracking-[0.12em] text-white/85">{owner ? "Paid out" : "Paid to you"}</span>
+          <span className="text-xs font-bold uppercase tracking-[0.12em] text-white/85">{owner ? (personName ? `Paid to ${personName}` : "Paid out") : "Paid to you"}</span>
           {loading ? <Skeleton className="h-12 w-40 bg-white/20" /> : <span className="font-heading text-5xl font-bold leading-none md:text-6xl">{money(sum(paidThisYear))}</span>}
           <span className="text-sm text-white/85">This year · {plural(payDays.length, "payment")}{payDays.length ? ` · last on ${shortDate(payDays[payDays.length - 1])}` : ""}</span>
         </section>
         <Card className="justify-center gap-1 rounded-2xl px-6 py-5 md:min-h-56 md:px-9">
-          <span className="text-xs font-bold uppercase tracking-[0.12em] text-primary">{owner ? "Owed" : "Owed to you"}</span>
+          <span className="text-xs font-bold uppercase tracking-[0.12em] text-primary">{owner ? (personName ? `Owed to ${personName}` : "Owed") : "Owed to you"}</span>
           {loading ? <Skeleton className="shimmer h-10 w-36" /> : <span className="font-heading text-3xl font-bold leading-none text-primary md:text-6xl">{money(sum(unpaid))}</span>}
           <span className="text-sm text-muted-foreground">{plural(unpaid.length, "unpaid trip")}</span>
         </Card>
@@ -64,12 +89,13 @@ export default function MyTrips() {
             <TabsTrigger value="all" className="text-[11px] font-bold">All</TabsTrigger>
             <TabsTrigger value="unpaid" className="text-[11px] font-bold">Unpaid</TabsTrigger>
             <TabsTrigger value="paid" className="text-[11px] font-bold">{owner ? "Paid" : "Paid to you"}</TabsTrigger>
+            {owner && <TabsTrigger value="archived" className="text-[11px] font-bold">Archived{archived.length ? ` (${archived.length})` : ""}</TabsTrigger>}
           </TabsList>
         </Tabs>
       </div>
 
       {loading && <div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="shimmer h-20 rounded-xl" />)}</div>}
-      {!loading && !shown.length && <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">No trips here yet.</p>}
+      {!loading && !shown.length && <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">{filter === "archived" ? "No archived trips. Archive a trip from its page to hide it from the list and totals." : "No trips here yet."}</p>}
 
       {/* Phone: cards */}
       <div className="space-y-3 md:hidden">
@@ -79,7 +105,7 @@ export default function MyTrips() {
               <div className="flex items-center justify-between"><span className="font-semibold">{longDate(t.trip_date)}</span><span className="font-heading font-bold">{money(t.owed)}</span></div>
               <span className="text-sm text-muted-foreground">{owner && t.member_name ? `${t.member_name} · ` : ""}{names(t)} · {t.hours} h · {t.miles} mi</span>
               {t.notes && <p className="flex gap-2 rounded-lg bg-muted px-3 py-2 text-sm"><StickyNote className="mt-0.5 size-3.5 shrink-0 text-primary" />{t.notes}</p>}
-              <div className="flex items-center gap-2"><PaidBadge paid={t.paid_at} />{t.edited && <Badge variant="outline" className="gap-1"><PencilLine className="size-3" />Edited</Badge>}<ChevronRight className="ml-auto size-4 text-muted-foreground" /></div>
+              <div className="flex items-center gap-2"><PaidBadge paid={t.paid_at} />{t.archived_at && <ArchivedBadge />}{t.edited && <Badge variant="outline" className="gap-1"><PencilLine className="size-3" />Edited</Badge>}<ChevronRight className="ml-auto size-4 text-muted-foreground" /></div>
             </Card>
           </Link>
         ))}
@@ -106,7 +132,7 @@ export default function MyTrips() {
                     <TableCell className="px-5"><span className="inline-flex items-center gap-1 text-muted-foreground"><Camera className="size-3.5" />{t.photo_count}</span></TableCell>
                     <TableCell className="max-w-72 whitespace-normal px-5 text-sm text-muted-foreground">{t.notes ?? "—"}</TableCell>
                     <TableCell className="px-5 font-heading font-bold">{money(t.owed)}</TableCell>
-                    <TableCell className="px-5"><PaidBadge paid={t.paid_at} /></TableCell>
+                    <TableCell className="px-5"><div className="flex gap-1.5"><PaidBadge paid={t.paid_at} />{t.archived_at && <ArchivedBadge />}</div></TableCell>
                   </TableRow>
                 ))}
               </TableBody>
@@ -114,7 +140,7 @@ export default function MyTrips() {
           </CardContent>
         </Card>
       )}
-      <p className="mt-3 text-xs text-muted-foreground">{owner ? "Every trip from every helper." : "You can see only your own trips."}</p>
+      <p className="mt-3 text-xs text-muted-foreground">{owner ? (personName ? `Only ${personName}'s trips. Tap Everyone to see all.` : "Every trip from every helper.") : "You can see only your own trips."}</p>
     </>
   )
 }
