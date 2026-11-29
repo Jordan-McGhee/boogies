@@ -14,7 +14,7 @@ import { Alert, AlertDescription } from "@/ops/ui/alert"
 
 function Shell({ title, blurb, children }: { title: string; blurb: string; children: React.ReactNode }) {
   return (
-    <div className="flex min-h-svh flex-col items-center justify-center bg-primary px-4 py-10">
+    <div className="starburst-page flex min-h-svh flex-col items-center justify-center px-4 py-10">
       <div className="mb-8"><Logo big /></div>
       <Card className="w-full max-w-sm">
         <CardHeader className="text-center">
@@ -77,7 +77,7 @@ export default function Login() {
         </div>
         <Button type="submit" size="lg" className="h-12 w-full text-base" disabled={busy || !pw}>{busy ? <><Spinner /> Signing in…</> : "Sign in"}</Button>
       </form>
-      <p className="mt-5 text-center text-xs text-muted-foreground">Stays signed in on this phone for 30 days.</p>
+      <p className="mt-5 text-center text-xs text-muted-foreground">Stay signed in on this device for 30 days</p>
     </Shell>
   )
 }
