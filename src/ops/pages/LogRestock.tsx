@@ -6,7 +6,8 @@ import { MachinePicker } from "@/ops/components/MachinePicker"
 import { DatePicker } from "@/ops/components/DatePicker"
 import { PhotoPicker } from "@/ops/components/PhotoPicker"
 import { TextLink } from "@/ops/components/TextLink"
-import { createTrip, listExpiring, listMachines, shortName, splitList, uploadPhotos, useData, type Machine, type NewTrip } from "@/ops/lib/api"
+import { addNotices, createTrip, listExpiring, listMachines, listProducts, shortName, splitList, uploadPhotos, useData, type Machine, type NewTrip, type Product, type Suggestion, toSuggestions } from "@/ops/lib/api"
+import { NoticeSuggestions } from "@/ops/components/Notices"
 import { addDays, daysBetween, money, num, owedFor, shortDate, today, todayLong, when } from "@/ops/lib/format"
 import { useMember } from "@/ops/lib/auth"
 import { callFunction } from "@/ops/lib/supabase"
@@ -36,8 +37,8 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 }
 
 export type Exp = { name: string; machine: string; date: string; product_id?: string | null }
-type Draft = { trip_date: string; machines: string[]; hours: string; miles: string; notes: string; expiring: Exp[]; low: string[]; lowText: string }
-const emptyDraft = (): Draft => ({ trip_date: today(), machines: [], hours: "", miles: "", notes: "", expiring: [], low: [], lowText: "" })
+type Draft = { trip_date: string; machines: string[]; hours: string; miles: string; notes: string; expiring: Exp[]; low: string[]; lowText: string; notices: Suggestion[] }
+const emptyDraft = (): Draft => ({ trip_date: today(), machines: [], hours: "", miles: "", notes: "", expiring: [], low: [], lowText: "", notices: [] })
 
 function ExpiringCard({ machines, selected, items, onChange }: { machines: Machine[]; selected: string[]; items: Exp[]; onChange: (x: Exp[]) => void }) {
   const t = today()
@@ -170,12 +171,15 @@ function useSubmit() {
       ],
       ...extra,
     })
+    const kept = d.notices.filter((n) => n.keep)
+    try { await addNotices(kept.map(({ machine_id, body, product_ids }) => ({ machine_id, body, product_ids, trip_id: id }))) }
+    catch (e) { toast.warning("Trip saved, but the machine notice didn't", { description: e instanceof Error ? e.message : String(e) }) }
     const uploaded = photos.length ? await uploadPhotos(id, photos) : 0
     return { id, missed: photos.length - uploaded }
   }
 }
 
-function FormTab({ machines, initial, onDone }: { machines: Machine[] | null; initial: Draft; onDone: () => void }) {
+function FormTab({ machines, products, initial, onDone }: { machines: Machine[] | null; products: Product[]; initial: Draft; onDone: () => void }) {
   const [d, setD] = useState<Draft>(initial)
   const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }))
   const [photos, setPhotos] = useState<File[]>([])
@@ -183,6 +187,22 @@ function FormTab({ machines, initial, onDone }: { machines: Machine[] | null; in
   const submit = useSubmit()
   const total = owedFor(num(d.hours), num(d.miles))
   const ready = d.machines.length > 0 && num(d.hours) > 0
+  const [checked, setChecked] = useState(initial.notes.trim())
+  const [checking, setChecking] = useState(false)
+
+  // When the notes box loses focus, look for anything that should stay on a machine's pack list.
+  const checkNotes = async () => {
+    const text = d.notes.trim()
+    if (text.length < 8 || text === checked || !machines) return
+    setChecked(text); setChecking(true)
+    try {
+      const r = await callFunction<{ notices: { machine_id: string; body: string; products: string[] }[] }>("ops-ai", {
+        mode: "notices", text, machines: machines.map((m) => ({ id: m.id, name: m.name })), products: products.map((p) => p.name),
+      })
+      setD((x) => ({ ...x, notices: [...x.notices.filter((n) => n.keep !== null), ...toSuggestions(r.notices, products)] }))
+    } catch { /* suggestions are optional */ }
+    finally { setChecking(false) }
+  }
 
   const send = async () => {
     setSending(true)
@@ -213,7 +233,10 @@ function FormTab({ machines, initial, onDone }: { machines: Machine[] | null; in
             <span className="font-heading text-lg font-bold">{money(total)}</span>
           </div>
           <Section title="Photos" hint="No tagging needed"><PhotoPicker files={photos} onChange={setPhotos} disabled={sending} /></Section>
-          <Section title="Notes"><Textarea rows={3} placeholder="Anything Jordan should know" value={d.notes} onChange={(e) => set({ notes: e.target.value })} /></Section>
+          <Section title="Notes" hint={checking ? "Checking for machine notices…" : undefined}>
+            <Textarea rows={3} placeholder="Anything Jordan should know" value={d.notes} onChange={(e) => set({ notes: e.target.value })} onBlur={checkNotes} />
+            <NoticeSuggestions items={d.notices} onChange={(v) => set({ notices: v })} machines={machines} products={products} />
+          </Section>
         </CardContent>
       </Card>
 
@@ -234,15 +257,17 @@ function FormTab({ machines, initial, onDone }: { machines: Machine[] | null; in
 type Parsed = {
   trip_date: string | null; machine_ids: string[]; hours: number | null; miles: number | null; hours_detail: string | null; miles_detail: string | null
   expiring: { item: string; machine_id: string | null; expires_on: string }[]; low: string[]; notes: string | null
+  notices?: { machine_id: string; body: string; products: string[] }[]
 }
 const NOTE_KEY = "boogies-ops-note"
 
-function NoteTab({ machines, onFix, onDone }: { machines: Machine[] | null; onFix: (d: Draft) => void; onDone: () => void }) {
+function NoteTab({ machines, products, onFix, onDone }: { machines: Machine[] | null; products: Product[]; onFix: (d: Draft) => void; onDone: () => void }) {
   const [text, setText] = useState(() => { try { return JSON.parse(localStorage.getItem(NOTE_KEY) || "{}").text ?? "" } catch { return "" } })
   const [savedAt, setSavedAt] = useState<string | null>(() => { try { return JSON.parse(localStorage.getItem(NOTE_KEY) || "{}").at ?? null } catch { return null } })
   const [photos, setPhotos] = useState<File[]>([])
   const [state, setState] = useState<"idle" | "reading" | "done" | "saving">("idle")
   const [parsed, setParsed] = useState<Parsed | null>(null)
+  const [notices, setNotices] = useState<Suggestion[]>([])
   const submit = useSubmit()
 
   useEffect(() => {
@@ -260,13 +285,14 @@ function NoteTab({ machines, onFix, onDone }: { machines: Machine[] | null; onFi
     trip_date: r.trip_date && r.trip_date <= today() ? r.trip_date : today(), machines: r.machine_ids,
     hours: r.hours != null ? String(r.hours) : "", miles: r.miles != null ? String(r.miles) : "", notes: r.notes ?? "",
     expiring: r.expiring.map((e) => ({ name: e.item, machine: e.machine_id ?? "", date: e.expires_on })), low: r.low, lowText: "",
+    notices,
   })
 
   const read = async () => {
     setState("reading")
     try {
-      const r = await callFunction<Parsed>("ops-ai", { mode: "note", text, today: today(), machines: (machines ?? []).filter((m) => !m.soon).map((m) => ({ id: m.id, name: m.name })) })
-      setParsed(r); setState("done")
+      const r = await callFunction<Parsed>("ops-ai", { mode: "note", text, today: today(), machines: (machines ?? []).filter((m) => !m.soon).map((m) => ({ id: m.id, name: m.name })), products: products.map((p) => p.name) })
+      setParsed(r); setNotices(toSuggestions(r.notices, products)); setState("done")
     } catch (e) {
       setState("idle"); toast.error("Couldn't read the note", { description: e instanceof Error ? e.message : String(e) })
     }
@@ -279,7 +305,7 @@ function NoteTab({ machines, onFix, onDone }: { machines: Machine[] | null; onFi
       toast.success("Trip saved", { description: <><TextLink to={`/trips/${id}`}>Open trip</TextLink></> })
       if (missed) toast.warning(`${missed} photo${missed === 1 ? "" : "s"} didn't upload`, { description: "Open the trip and add them again." })
       try { localStorage.removeItem(NOTE_KEY) } catch { /* ignore */ }
-      setText(""); setPhotos([]); setParsed(null); setState("idle"); onDone()
+      setText(""); setPhotos([]); setParsed(null); setNotices([]); setState("idle"); onDone()
     } catch (e) {
       setState("done"); toast.error("Couldn't save", { description: e instanceof Error ? e.message : String(e) })
     }
@@ -328,6 +354,8 @@ function NoteTab({ machines, onFix, onDone }: { machines: Machine[] | null; onFi
             <Separator />
             <div className="flex justify-between"><span className="text-muted-foreground">Owed</span><span className="font-heading text-lg font-bold">{money(owedFor(parsed.hours ?? 0, parsed.miles ?? 0))}</span></div>
             {!complete && <p className="text-xs text-warning">Machines or hours are missing. Tap Fix something to fill them in.</p>}
+            {notices.length > 0 && <><Separator /><NoticeSuggestions items={notices} onChange={setNotices} machines={machines} products={products} />
+              {notices.some((n) => n.keep === null) && <p className="text-xs text-muted-foreground">A notice is only saved if you tap Keep.</p>}</>}
           </>}
         </CardContent>
         {parsed && (state === "done" || state === "saving") && (
@@ -343,6 +371,8 @@ function NoteTab({ machines, onFix, onDone }: { machines: Machine[] | null; onFi
 
 export default function LogRestock() {
   const ms = useData(listMachines)
+  const prods = useData(listProducts)
+  const products = prods.data ?? []
   const [tab, setTab] = useState("form")
   const [draft, setDraft] = useState<{ key: number; d: Draft }>({ key: 0, d: emptyDraft() })
   return (
@@ -355,10 +385,10 @@ export default function LogRestock() {
           <TabsTrigger value="note" className="text-xs font-bold">Quick note</TabsTrigger>
         </TabsList>
         <TabsContent value="form" forceMount hidden={tab !== "form"}>
-          <FormTab key={draft.key} machines={ms.data} initial={draft.d} onDone={ms.reload} />
+          <FormTab key={draft.key} machines={ms.data} products={products} initial={draft.d} onDone={ms.reload} />
         </TabsContent>
         <TabsContent value="note" forceMount hidden={tab !== "note"}>
-          <NoteTab machines={ms.data} onDone={ms.reload}
+          <NoteTab machines={ms.data} products={products} onDone={ms.reload}
             onFix={(d) => { setDraft((x) => ({ key: x.key + 1, d })); setTab("form"); toast("Moved to the form", { description: "Fix anything, then submit." }) }} />
         </TabsContent>
       </Tabs>

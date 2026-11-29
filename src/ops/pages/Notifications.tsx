@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
-import { Bell, BellOff, PencilLine, Route, PackageX, CalendarClock, X, CheckCheck, MessageSquare } from "lucide-react"
+import { Bell, BellOff, PencilLine, Route, PackageX, CalendarClock, X, CheckCheck, MessageSquare, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
 import { PageTitle } from "@/ops/Layout"
 import { notifs, useNotifs, useNotifsLoaded, type Notif } from "@/ops/lib/notifs"
@@ -14,8 +14,8 @@ import { Skeleton } from "@/ops/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/ops/ui/tabs"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger, SheetFooter, SheetClose } from "@/ops/ui/sheet"
 
-const ICON = { edit: PencilLine, trip: Route, low: PackageX, expiry: CalendarClock, request: MessageSquare }
-const TINT = { edit: "bg-amber-100 text-amber-800", trip: "bg-secondary text-primary", low: "bg-rose-100 text-rose-800", expiry: "bg-orange-100 text-orange-800", request: "bg-sky-100 text-sky-800" }
+const ICON = { edit: PencilLine, trip: Route, low: PackageX, expiry: CalendarClock, request: MessageSquare, notice: TriangleAlert }
+const TINT = { edit: "bg-amber-100 text-amber-800", trip: "bg-secondary text-primary", low: "bg-rose-100 text-rose-800", expiry: "bg-orange-100 text-orange-800", request: "bg-sky-100 text-sky-800", notice: "bg-pink-100 text-pink-800" }
 
 function clearWithUndo(n: Notif) {
   notifs.dismiss(n.id)

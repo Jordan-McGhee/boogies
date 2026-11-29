@@ -178,6 +178,44 @@ export async function listMembers(): Promise<Member[]> {
   return data as Member[]
 }
 
+export type Notice = {
+  id: string; machine_id: string; body: string; product_ids: string[]; trip_id: string | null
+  created_at: string; author: string | null
+}
+/** A notice the AI suggested from a trip note, before anyone keeps it. */
+export type NoticeDraft = { machine_id: string; body: string; product_ids: string[] }
+
+export type Suggestion = NoticeDraft & { keep: boolean | null }
+
+/** The AI hands back product names; turn them into ids. */
+export const toSuggestions = (list: { machine_id: string; body: string; products: string[] }[] | undefined, products: Product[]): Suggestion[] =>
+  (list ?? []).map((n) => ({
+    machine_id: n.machine_id, body: n.body, keep: null,
+    product_ids: n.products.map((name) => products.find((p) => p.name === name)?.id).filter((x): x is string => !!x),
+  }))
+
+export async function listNotices(): Promise<Notice[]> {
+  const { data, error } = await supabase.from("ops_machine_notices")
+    .select("id, machine_id, body, product_ids, trip_id, created_at, author:ops_members!ops_machine_notices_created_by_fkey(display_name)")
+    .is("cleared_at", null).order("created_at", { ascending: false })
+  if (error) throw error
+  return (data as unknown as (Omit<Notice, "author"> & { author: { display_name: string } | null })[])
+    .map((n) => ({ ...n, author: n.author?.display_name ?? null }))
+}
+
+export async function addNotices(rows: (NoticeDraft & { trip_id?: string | null })[]) {
+  if (!rows.length) return
+  const { error } = await supabase.from("ops_machine_notices").insert(rows)
+  if (error) throw error
+}
+
+export async function updateNotice(id: string, patch: { body?: string; product_ids?: string[]; cleared?: boolean }) {
+  const { cleared, ...rest } = patch
+  const row = { ...rest, ...(cleared === undefined ? {} : { cleared_at: cleared ? new Date().toISOString() : null }) }
+  const { error } = await supabase.from("ops_machine_notices").update(row).eq("id", id)
+  if (error) throw error
+}
+
 /** Turns "low on cokes, red bull and maybe takis" into ["cokes", "red bull", "takis"]. */
 export function splitList(text: string): string[] {
   return text.split(/,|;|\n|\band\b|&|\+/i)
