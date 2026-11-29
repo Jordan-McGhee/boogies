@@ -27,7 +27,7 @@ export default function OwnerHome() {
   const [busy, setBusy] = useState(false)
   const editNote = useNotifs().find((n) => n.kind === "edit" && !n.read_at)
 
-  const all = trips.data ?? []
+  const all = (trips.data ?? []).filter((x) => !x.archived_at)
   const unpaid = all.filter((x) => !x.paid_at)
   const total = unpaid.reduce((s, x) => s + x.owed, 0)
   const recentPaid = all.filter((x) => x.paid_at).sort((a, b) => b.paid_at!.localeCompare(a.paid_at!)).slice(0, 3)

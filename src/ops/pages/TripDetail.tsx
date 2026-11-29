@@ -1,12 +1,12 @@
 import { useState } from "react"
 import { Link, useParams } from "react-router-dom"
-import { ChevronLeft, Camera, PencilLine, StickyNote, Refrigerator, CalendarClock, PackageX, CircleCheck, Undo2, FileText } from "lucide-react"
+import { ChevronLeft, Camera, PencilLine, StickyNote, Refrigerator, CalendarClock, PackageX, CircleCheck, Undo2, FileText, Archive, ArchiveRestore } from "lucide-react"
 import { toast } from "sonner"
 import { LoadError } from "@/ops/Layout"
 import { TextLink } from "@/ops/components/TextLink"
 import { MachinePicker } from "@/ops/components/MachinePicker"
 import { DatePicker } from "@/ops/components/DatePicker"
-import { getTrip, getTripExtras, listMachines, markPaid, updateTrip, uploadPhotos, useData, type Edit } from "@/ops/lib/api"
+import { archiveTrips, getTrip, getTripExtras, listMachines, markPaid, updateTrip, uploadPhotos, useData, type Edit } from "@/ops/lib/api"
 import { fullDate, longDate, money, num, owedFor, shortDate, today, tsDay, when } from "@/ops/lib/format"
 import { useAuth } from "@/ops/lib/auth"
 import { p } from "@/ops/lib/paths"
@@ -20,11 +20,11 @@ import { Skeleton } from "@/ops/ui/skeleton"
 import { Spinner } from "@/ops/ui/spinner"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/ops/ui/dialog"
 
-const FIELD: Record<string, string> = { trip_date: "Date", hours: "Hours", miles: "Miles", notes: "Notes", paid_at: "Paid" }
+const FIELD: Record<string, string> = { trip_date: "Date", hours: "Hours", miles: "Miles", notes: "Notes", paid_at: "Paid", archived_at: "Archived" }
 const show = (k: string, v: unknown) => {
   if (v === null || v === undefined || v === "") return "none"
   if (k === "trip_date") return shortDate(String(v))
-  if (k === "paid_at") return shortDate(tsDay(String(v)))
+  if (k === "paid_at" || k === "archived_at") return shortDate(tsDay(String(v)))
   return String(v)
 }
 
@@ -38,10 +38,11 @@ export default function TripDetail() {
   const [editing, setEditing] = useState(false)
   const [paying, setPaying] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [archiving, setArchiving] = useState(false)
 
   const t = trip.data
   const reload = () => { trip.reload(); extras.reload() }
-  const locked = !!t?.paid_at && !owner
+  const locked = (!!t?.paid_at || !!t?.archived_at) && !owner
   const mName = (mid: string | null) => machines.data?.find((m) => m.id === mid)?.name ?? ""
 
   if (trip.error) return <LoadError message={trip.error} retry={trip.reload} />
@@ -56,6 +57,12 @@ export default function TripDetail() {
     try { await markPaid([t.id], !t.paid_at); toast.success(t.paid_at ? "Marked unpaid" : "Marked paid"); reload() }
     catch (e) { toast.error("Couldn't save", { description: e instanceof Error ? e.message : String(e) }) }
     finally { setPaying(false) }
+  }
+  const toggleArchived = async () => {
+    setArchiving(true)
+    try { await archiveTrips([t.id], !t.archived_at); toast.success(t.archived_at ? "Trip unarchived" : "Trip archived", { description: t.archived_at ? "It's back in the trip list and totals." : "It's out of the trip list and totals. Find it under Archived." }); reload() }
+    catch (e) { toast.error("Couldn't save", { description: e instanceof Error ? e.message : String(e) }) }
+    finally { setArchiving(false) }
   }
   const addPhotos = async (files: File[]) => {
     if (!files.length) return
@@ -77,7 +84,12 @@ export default function TripDetail() {
           <h1 className="text-2xl font-bold md:text-3xl">Trip · {longDate(t.trip_date)}</h1>
           {owner && t.member_name && <p className="mt-1 text-sm text-muted-foreground">{t.member_name}{t.source === "backfill" ? " · added from past records" : ""}</p>}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {owner && (
+            <Button variant="outline" disabled={archiving} onClick={toggleArchived}>
+              {archiving ? <Spinner /> : t.archived_at ? <ArchiveRestore /> : <Archive />}{t.archived_at ? "Unarchive" : "Archive"}
+            </Button>
+          )}
           {owner && (
             <Button variant="outline" disabled={paying} onClick={togglePaid}>
               {paying ? <Spinner /> : t.paid_at ? <Undo2 /> : <CircleCheck />}{t.paid_at ? "Mark unpaid" : "Mark paid"}
@@ -86,7 +98,12 @@ export default function TripDetail() {
           <Button disabled={locked} onClick={() => setEditing(true)}><PencilLine /> Edit this trip</Button>
         </div>
       </div>
-      {locked && <p className="-mt-3 mb-5 text-xs text-muted-foreground">This trip is paid, so it can't be changed. Ask Jordan if something's off.</p>}
+      {t.archived_at && (
+        <p className="-mt-3 mb-5 flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
+          <Archive className="size-4 shrink-0" />Archived {shortDate(tsDay(t.archived_at))}. It doesn't count toward owed totals or last restock dates.
+        </p>
+      )}
+      {locked && !t.archived_at && <p className="-mt-3 mb-5 text-xs text-muted-foreground">This trip is paid, so it can't be changed. Ask Jordan if something's off.</p>}
 
       <div className="grid items-start gap-6 lg:grid-cols-5">
         <div className="space-y-6 lg:col-span-3">

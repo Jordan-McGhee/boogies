@@ -54,11 +54,11 @@ export async function listExpiring(until: string): Promise<StockItem[]> {
 
 export type Trip = {
   id: string; trip_date: string; hours: number; miles: number; owed: number; notes: string | null
-  source: "form" | "note" | "backfill"; paid_at: string | null; member_id: string; created_at: string
+  source: "form" | "note" | "backfill"; paid_at: string | null; archived_at: string | null; member_id: string; created_at: string
   machine_ids: string[]; photo_count: number; edited: boolean; member_name: string | null
 }
 
-const TRIP_SELECT = "id, trip_date, hours, miles, owed, notes, source, paid_at, member_id, created_at, ops_trip_machines(machine_id), ops_photos(count), ops_edit_log(count), ops_members(display_name)"
+const TRIP_SELECT = "id, trip_date, hours, miles, owed, notes, source, paid_at, archived_at, member_id, created_at, ops_trip_machines(machine_id), ops_photos(count), ops_edit_log(count), ops_members(display_name)"
 
 type TripRow = Omit<Trip, "machine_ids" | "photo_count" | "edited" | "member_name"> & {
   ops_trip_machines: { machine_id: string }[]; ops_photos: { count: number }[]; ops_edit_log: { count: number }[]
@@ -66,7 +66,7 @@ type TripRow = Omit<Trip, "machine_ids" | "photo_count" | "edited" | "member_nam
 }
 const toTrip = (r: TripRow): Trip => ({
   id: r.id, trip_date: r.trip_date, hours: Number(r.hours), miles: Number(r.miles), owed: Number(r.owed), notes: r.notes,
-  source: r.source, paid_at: r.paid_at, member_id: r.member_id, created_at: r.created_at,
+  source: r.source, paid_at: r.paid_at, archived_at: r.archived_at, member_id: r.member_id, created_at: r.created_at,
   machine_ids: r.ops_trip_machines.map((m) => m.machine_id), photo_count: r.ops_photos[0]?.count ?? 0,
   edited: (r.ops_edit_log[0]?.count ?? 0) > 0, member_name: r.ops_members?.display_name ?? null,
 })
@@ -162,6 +162,20 @@ export async function updateTrip(id: string, patch: { trip_date?: string; hours?
 export async function markPaid(ids: string[], paid: boolean) {
   const { error } = await supabase.from("ops_trips").update({ paid_at: paid ? new Date().toISOString() : null }).in("id", ids)
   if (error) throw error
+}
+
+/** Owner only. Archived trips leave the main lists and totals but are kept. */
+export async function archiveTrips(ids: string[], archived: boolean) {
+  const { error } = await supabase.from("ops_trips").update({ archived_at: archived ? new Date().toISOString() : null }).in("id", ids)
+  if (error) throw error
+}
+
+export type Member = { id: string; display_name: string; role: string }
+
+export async function listMembers(): Promise<Member[]> {
+  const { data, error } = await supabase.from("ops_members").select("id, display_name, role").order("display_name")
+  if (error) throw error
+  return data as Member[]
 }
 
 /** Turns "low on cokes, red bull and maybe takis" into ["cokes", "red bull", "takis"]. */
