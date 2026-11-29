@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react"
-import { ChevronDown, Printer, RefreshCw, ListChecks, MapPin, Refrigerator, LayoutGrid } from "lucide-react"
+import { ChevronDown, Printer, RefreshCw, ListChecks, MapPin, Refrigerator, LayoutGrid, Plus } from "lucide-react"
 import { toast } from "sonner"
 import { LoadError, PageTitle } from "@/ops/Layout"
 import { MachinePicker } from "@/ops/components/MachinePicker"
 import { DatePicker } from "@/ops/components/DatePicker"
-import { listMachines, useData, type Category, type Machine } from "@/ops/lib/api"
+import { listMachines, listNotices, listProducts, useData, type Category, type Machine, type Notice } from "@/ops/lib/api"
+import { NoticeBanner, NoticeDialog, PulseDot } from "@/ops/components/Notices"
 import { addDays, daysBetween, plural, shortDate, today } from "@/ops/lib/format"
 import { callFunction, supabase } from "@/ops/lib/supabase"
 import { useRole } from "@/ops/lib/auth"
@@ -22,7 +23,14 @@ type Result = { machines: Record<string, Sales> }
 
 const fetchSales = (windows: { machine_id: string; since: string }[]) => callFunction<Result>("haha-sales", { windows })
 
-function Groups({ items, owner, onCategory }: { items: Item[]; owner: boolean; onCategory: (it: Item, c: Category) => void }) {
+/** product id -> the notice text, for items a notice names. */
+const flagsFor = (notices: Notice[]) => {
+  const out = new Map<string, string>()
+  for (const n of notices) for (const id of n.product_ids) out.set(id, out.has(id) ? `${out.get(id)} · ${n.body}` : n.body)
+  return out
+}
+
+function Groups({ items, owner, onCategory, flags }: { items: Item[]; owner: boolean; onCategory: (it: Item, c: Category) => void; flags: Map<string, string> }) {
   const groups: [string, Item[]][] = [
     ["Drinks", items.filter((i) => i.category === "drink")],
     ["Snacks", items.filter((i) => i.category === "snack")],
@@ -34,7 +42,7 @@ function Groups({ items, owner, onCategory }: { items: Item[]; owner: boolean; o
       {list.map((it) => (
         <label key={it.name} className="flex min-h-11 cursor-pointer items-center gap-3 px-5 text-sm hover:bg-muted/50 has-[[data-state=checked]]:text-muted-foreground has-[[data-state=checked]]:line-through">
           <span className="w-7 font-heading text-base font-bold text-foreground">{it.qty}</span>
-          <span className="flex-1">{it.name}</span>
+          <span className="flex flex-1 items-center gap-2">{it.name}{it.product_id && flags.has(it.product_id) && <PulseDot label={`Notice: ${flags.get(it.product_id)}`} />}</span>
           {owner && !it.category && it.product_id && (
             <span className="no-print flex gap-1">
               {(["drink", "snack"] as const).map((c) => (
@@ -54,8 +62,9 @@ function ListSkeleton() {
   return <div className="space-y-3 px-5 py-2">{[100, 90, 95, 70, 85].map((w, i) => <Skeleton key={i} className="shimmer h-6" style={{ width: `${w}%` }} />)}</div>
 }
 
-function MachineCard({ m, since, sales, loading, onSince, owner, onCategory }: {
+function MachineCard({ m, since, sales, loading, onSince, owner, onCategory, notices, onAddNotice, onEditNotice, onNoticesChanged }: {
   m: Machine; since: string; sales: Sales | undefined; loading: boolean; onSince: (v: string) => void; owner: boolean; onCategory: (it: Item, c: Category) => void
+  notices: Notice[]; onAddNotice: () => void; onEditNotice: (n: Notice) => void; onNoticesChanged: () => void
 }) {
   const [open, setOpen] = useState(true)
   const d = daysBetween(since, today())
@@ -86,11 +95,13 @@ function MachineCard({ m, since, sales, loading, onSince, owner, onCategory }: {
           <p className="hidden text-xs text-muted-foreground print:block">Since {shortDate(since)}, 12 AM</p>
         </CardHeader>
         <CollapsibleContent>
-          <CardContent className="px-0 pb-3">
+          <NoticeBanner notices={notices} onEdit={onEditNotice} onCleared={onNoticesChanged} />
+          <CardContent className="px-0 pb-1 pt-3">
             {loading ? <ListSkeleton /> : !sales ? <p className="px-5 py-4 text-sm text-muted-foreground">Tap Pull sales from HaHa.</p>
               : sales.items.length === 0 ? <p className="px-5 py-4 text-sm text-muted-foreground">No sales since {shortDate(since)}.</p>
-                : <Groups items={sales.items} owner={owner} onCategory={onCategory} />}
+                : <Groups items={sales.items} owner={owner} onCategory={onCategory} flags={flagsFor(notices)} />}
           </CardContent>
+          <div className="no-print flex justify-end px-3 pb-3"><Button variant="ghost" size="sm" onClick={onAddNotice}><Plus /> Add notice</Button></div>
         </CollapsibleContent>
       </Card>
     </Collapsible>
@@ -106,6 +117,10 @@ export default function PackPlanner() {
   const [loadingIds, setLoadingIds] = useState<string[]>([])
   const [combined, setCombined] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const notices = useData(listNotices)
+  const products = useData(listProducts)
+  const [dialog, setDialog] = useState<{ key: number; machineId?: string; notice?: Notice } | null>(null)
+  const noticesFor = (id: string) => (notices.data ?? []).filter((n) => n.machine_id === id)
   const usable = (ms.data ?? []).filter((m) => !m.soon)
 
   const pull = async (ids: string[], dates: Record<string, string>) => {
@@ -171,16 +186,24 @@ export default function PackPlanner() {
             <span className="font-heading text-2xl font-bold uppercase tracking-wide text-primary">All machines <span className="text-xl text-[#8a8494]">{merged.reduce((s, i) => s + i.qty, 0)}</span></span>
             <p className="text-xs text-muted-foreground">{shown.map((m) => `${m.name} since ${shortDate(since[m.id] ?? today())}`).join(" · ")}</p>
           </CardHeader>
-          <CardContent className="px-0 pb-3">{anyLoading ? <ListSkeleton /> : <Groups items={merged} owner={owner} onCategory={setCategory} />}</CardContent>
+          <NoticeBanner notices={shown.flatMap((m) => noticesFor(m.id))} prefix={(n) => shown.find((m) => m.id === n.machine_id)?.name ?? ""}
+            onEdit={(n) => setDialog({ key: Date.now(), notice: n })} onCleared={notices.reload} />
+          <CardContent className="px-0 pb-3 pt-3">{anyLoading ? <ListSkeleton /> : <Groups items={merged} owner={owner} onCategory={setCategory} flags={flagsFor(shown.flatMap((m) => noticesFor(m.id)))} />}</CardContent>
         </Card>
       ) : (
         <div className="grid items-start gap-5 md:grid-cols-2 xl:grid-cols-3">
           {!ms.data && [0, 1, 2].map((i) => <Card key={i} className="gap-3 p-5"><Skeleton className="shimmer h-6 w-32" /><Skeleton className="shimmer h-4 w-44" />{[100, 92, 96].map((w, j) => <Skeleton key={j} className="shimmer h-6" style={{ width: `${w}%` }} />)}</Card>)}
           {shown.map((m) => (
             <MachineCard key={m.id} m={m} since={since[m.id] ?? today()} sales={sales[m.id]} loading={loadingIds.includes(m.id)}
-              onSince={(v) => changeSince(m.id, v)} owner={owner} onCategory={setCategory} />
+              onSince={(v) => changeSince(m.id, v)} owner={owner} onCategory={setCategory}
+              notices={noticesFor(m.id)} onNoticesChanged={notices.reload}
+              onAddNotice={() => setDialog({ key: Date.now(), machineId: m.id })} onEditNotice={(n) => setDialog({ key: Date.now(), notice: n })} />
           ))}
         </div>
+      )}
+      {dialog && ms.data && (
+        <NoticeDialog key={dialog.key} open onOpenChange={(v) => { if (!v) setDialog(null) }} machines={ms.data} products={products.data ?? []}
+          machineId={dialog.machineId} notice={dialog.notice} onSaved={notices.reload} />
       )}
     </>
   )

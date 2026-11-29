@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore } from "react"
 import { supabase } from "@/ops/lib/supabase"
 
 export type Notif = {
-  id: string; kind: "edit" | "trip" | "expiry" | "low" | "request"; title: string; body: string | null
+  id: string; kind: "edit" | "trip" | "expiry" | "low" | "request" | "notice"; title: string; body: string | null
   link: string | null; trip_id: string | null; created_at: string; read_at: string | null
 }
 
