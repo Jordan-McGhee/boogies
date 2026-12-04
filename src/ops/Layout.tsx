@@ -1,9 +1,10 @@
 import { NavLink, Outlet } from "react-router-dom"
-import { Home, PackageSearch, ClipboardPlus, Receipt, Route, Boxes, Bell, LogOut } from "lucide-react"
+import { Home, PackageSearch, ClipboardPlus, Receipt, Route, Boxes, Bell, LogOut, MessageSquareHeart } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { NotifBell } from "@/ops/pages/Notifications"
 import { useAuth, useMember } from "@/ops/lib/auth"
 import { useNotifs } from "@/ops/lib/notifs"
+import { newCount, useRequests } from "@/ops/lib/requests"
 import { p } from "@/ops/lib/paths"
 import mascot from "@/ops/assets/mascot.png"
 import wordmark from "@/ops/assets/wordmark.png"
@@ -18,6 +19,7 @@ const OWNER = [
   { to: "/pack", label: "Pack", icon: PackageSearch },
   { to: "/stock", label: "Stock", icon: Boxes },
   { to: "/trips", label: "Trips", icon: Receipt },
+  { to: "/requests", label: "Requests", icon: MessageSquareHeart },
 ]
 
 export default function Layout() {
@@ -26,6 +28,7 @@ export default function Layout() {
   const owner = me.role === "owner"
   const nav = owner ? OWNER : RESTOCKER
   const unread = useNotifs(owner).filter((n) => !n.read_at).length
+  const newReqs = newCount(useRequests(owner).list)
 
   return (
     <div className="min-h-svh md:flex">
@@ -38,6 +41,7 @@ export default function Layout() {
               "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold uppercase tracking-wider transition-colors",
               isActive ? "bg-white text-primary shadow-sm" : "text-white/85 hover:bg-white/10 hover:text-white")}>
               <Icon className="size-4" />{label}
+              {to === "/requests" && newReqs > 0 && <span className="ml-auto rounded-full bg-brand-pink px-2 text-[11px] font-bold text-[#1d1626]">{newReqs}</span>}
             </NavLink>
           ))}
         </nav>
@@ -78,7 +82,8 @@ export default function Layout() {
             "flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold uppercase tracking-wider",
             isActive ? "text-primary" : "text-muted-foreground")}>
             {({ isActive }) => (<>
-              <span className={cn("flex h-7 w-12 items-center justify-center rounded-full transition-colors", isActive && "bg-secondary")}><Icon className="size-5" /></span>
+              <span className={cn("relative flex h-7 w-12 items-center justify-center rounded-full transition-colors", isActive && "bg-secondary")}><Icon className="size-5" />
+                {to === "/requests" && newReqs > 0 && <span className="absolute -right-0.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-pink px-1 text-[9px] font-bold text-[#1d1626]" aria-label={`${newReqs} new`}>{newReqs}</span>}</span>
               {label}
             </>)}
           </NavLink>
