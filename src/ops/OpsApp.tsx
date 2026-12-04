@@ -14,6 +14,7 @@ const MyTrips = lazy(() => import("@/ops/pages/MyTrips"))
 const TripDetail = lazy(() => import("@/ops/pages/TripDetail"))
 const OwnerHome = lazy(() => import("@/ops/pages/OwnerHome"))
 const LogStock = lazy(() => import("@/ops/pages/LogStock"))
+const Requests = lazy(() => import("@/ops/pages/Requests"))
 import Notifications from "@/ops/pages/Notifications"
 
 function Loading() {
@@ -41,6 +42,7 @@ function Gate() {
           <Route path="home" element={ownerOnly(<OwnerHome />)} />
           <Route path="stock" element={ownerOnly(<LogStock />)} />
           <Route path="alerts" element={ownerOnly(<Notifications />)} />
+          <Route path="requests" element={ownerOnly(<Requests />)} />
         </Route>
         <Route path="*" element={<Navigate to={home} replace />} />
       </Routes>
