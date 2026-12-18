@@ -96,7 +96,16 @@ async function expiry() {
   const today = todayEastern();
   const { data: claimed } = await db.from("ops_alert_log").upsert({ kind: "expiry_steps", day: today }, { onConflict: "kind,day", ignoreDuplicates: true }).select("kind");
   if (!claimed?.length) return { sent: 0, skipped: "already ran today" };
+  try {
+    return await expirySteps(today);
+  } catch (e) {
+    // Let a later call today try again.
+    await db.from("ops_alert_log").delete().eq("kind", "expiry_steps").eq("day", today);
+    throw e;
+  }
+}
 
+async function expirySteps(today: string) {
   const { data, error } = await db.from("ops_stock_items")
     .select("id, qty, expires_on, expiry_is_estimate, location, ops_products(name), machines(venue), ops_expiry_alerts(step, expires_on)")
     .is("removed_at", null).not("expires_on", "is", null).gte("expires_on", today).lte("expires_on", addDays(today, STEPS[0])).order("expires_on");
@@ -132,7 +141,6 @@ async function expiry() {
     await send(subject, wrap("Expiring soon", list, `${OPS_URL}/home`, "Open Home"));
   } catch (e) {
     for (const s of stamps) await db.from("ops_expiry_alerts").delete().match(s);
-    await db.from("ops_alert_log").delete().eq("kind", "expiry_steps").eq("day", today);
     throw e;
   }
   await db.from("ops_notifications").insert({
