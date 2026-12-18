@@ -1,13 +1,14 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
-import { PencilLine, Plus, CircleCheck, X } from "lucide-react"
+import { FileClock, PencilLine, Plus, CircleCheck, X } from "lucide-react"
 import { toast } from "sonner"
 import { LoadError, PageTitle } from "@/ops/Layout"
 import { notifs, useNotifs } from "@/ops/lib/notifs"
-import { listExpiring, listMachines, listTrips, markPaid, useData } from "@/ops/lib/api"
-import { addDays, daysBetween, longDate, money, shortDate, today, todayLong, tsDay, when } from "@/ops/lib/format"
+import { listExpiring, listMachines, listOtherDrafts, listTrips, markPaid, useData, type TripDraft } from "@/ops/lib/api"
+import { EXPIRY_WINDOW_DAYS, addDays, daysBetween, longDate, money, shortDate, today, todayLong, tsDay, when } from "@/ops/lib/format"
 import { appPath, dbLink, p } from "@/ops/lib/paths"
 import { TextLink } from "@/ops/components/TextLink"
+import { useMember } from "@/ops/lib/auth"
 import { cn } from "@/lib/utils"
 import { Alert, AlertDescription, AlertTitle } from "@/ops/ui/alert"
 import { Button } from "@/ops/ui/button"
@@ -18,14 +19,13 @@ import { Separator } from "@/ops/ui/separator"
 import { Skeleton } from "@/ops/ui/skeleton"
 import { Spinner } from "@/ops/ui/spinner"
 
-/** Matches the first expiry email in supabase/functions/ops-alerts (30, 14, 7 and 0 days before). */
-const EXPIRY_WINDOW_DAYS = 30
-
 export default function OwnerHome() {
   const t = today()
   const trips = useData(listTrips)
   const expiring = useData(() => listExpiring(addDays(t, EXPIRY_WINDOW_DAYS)))
   const machines = useData(() => listMachines("all"))
+  const me = useMember()
+  const drafts = useData(() => listOtherDrafts(me.id), [me.id])
   const [sel, setSel] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const editNote = useNotifs().find((n) => n.kind === "edit" && !n.read_at)
@@ -73,6 +73,8 @@ export default function OwnerHome() {
             }}><X className="size-4" /></Button>
         </Alert>
       )}
+
+      {!!drafts.data?.length && <InProgress drafts={drafts.data} venue={(id) => machines.data?.find((m) => m.id === id)?.name ?? ""} />}
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <Card>
@@ -143,5 +145,32 @@ export default function OwnerHome() {
         </Card>
       </div>
     </>
+  )
+}
+
+/** Drafts the team hasn't submitted yet. View only: they count for nothing until submitted. */
+function InProgress({ drafts, venue }: { drafts: TripDraft[]; venue: (id: string) => string }) {
+  return (
+    <Card className="mb-6 gap-3 border-dashed border-primary/40">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-sm"><FileClock className="size-4 text-primary" /> In progress</CardTitle>
+        <CardDescription>Drafts your team hasn't submitted yet. View only, not counted in owed.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        {drafts.map((d) => {
+          const p = d.payload as { machines?: string[]; hours?: string; miles?: string; machineNotes?: Record<string, string> }
+          const names = (p.machines ?? []).map(venue).filter(Boolean).join(", ") || "No machines yet"
+          const notes = Object.values(p.machineNotes ?? {}).filter((n) => n?.trim()).length
+          const bits = [`Started ${longDate(tsDay(d.created_at))}`, `last saved ${when(d.updated_at)}`, p.hours && `${p.hours} h`, p.miles && `${p.miles} mi`,
+            d.photo_paths.length && `${d.photo_paths.length} photo${d.photo_paths.length === 1 ? "" : "s"}`, notes && `${notes} machine note${notes === 1 ? "" : "s"}`].filter(Boolean).join(" · ")
+          return (
+            <div key={d.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-secondary/60 px-4 py-3 text-sm">
+              <div><p className="font-semibold">{d.member_name ?? "Restocker"} · {names}</p><p className="text-xs text-muted-foreground">{bits}</p></div>
+              <Badge variant="outline" className="border-primary/30 text-primary">Draft</Badge>
+            </div>
+          )
+        })}
+      </CardContent>
+    </Card>
   )
 }

@@ -1,14 +1,14 @@
-import { useEffect, useMemo, useState } from "react"
-import { Plus, X, Sparkles, CheckCircle2, CloudOff, CalendarClock, PackagePlus } from "lucide-react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Plus, X, Sparkles, CheckCircle2, CloudOff, CalendarClock, PackagePlus, Pin, Save, FileClock, Play, Trash2, CloudCheck } from "lucide-react"
 import { toast } from "sonner"
 import { LoadError, PageTitle } from "@/ops/Layout"
 import { MachinePicker } from "@/ops/components/MachinePicker"
 import { DatePicker } from "@/ops/components/DatePicker"
 import { PhotoPicker } from "@/ops/components/PhotoPicker"
 import { TextLink } from "@/ops/components/TextLink"
-import { KIND_LABEL, addNotices, createTrip, listExpiring, listMachines, type TripKind, listProducts, shortName, splitList, uploadPhotos, useData, type Machine, type NewTrip, type Product, type Suggestion, toSuggestions } from "@/ops/lib/api"
-import { NoticeSuggestions } from "@/ops/components/Notices"
-import { addDays, daysBetween, money, num, owedFor, shortDate, today, todayLong, when } from "@/ops/lib/format"
+import { KIND_LABEL, addNotices, createTrip, deleteDraft, getMyDraft, lastVisitNotes, removePhotos, saveDraft, signedPhotoUrls, uploadDraftPhotos, type LastVisit, type TripDraft, listExpiring, listMachines, type TripKind, listProducts, shortName, splitList, uploadPhotos, useData, type Machine, type NewTrip, type Product, type Suggestion, toSuggestions } from "@/ops/lib/api"
+import { LastVisitLine, NoticeSuggestions } from "@/ops/components/Notices"
+import { addDays, daysBetween, longDate, money, num, owedFor, plural, shortDate, today, todayLong, tsDay, when } from "@/ops/lib/format"
 import { useMember, useRole } from "@/ops/lib/auth"
 import { callFunction } from "@/ops/lib/supabase"
 import { Popover, PopoverContent, PopoverTrigger } from "@/ops/ui/popover"
@@ -23,6 +23,9 @@ import { Badge } from "@/ops/ui/badge"
 import { Separator } from "@/ops/ui/separator"
 import { Skeleton } from "@/ops/ui/skeleton"
 import { Spinner } from "@/ops/ui/spinner"
+import { Toggle } from "@/ops/ui/toggle"
+import { Alert, AlertDescription, AlertTitle } from "@/ops/ui/alert"
+import { cn } from "@/lib/utils"
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -37,8 +40,16 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 }
 
 export type Exp = { name: string; machine: string; date: string; product_id?: string | null }
-type Draft = { trip_date: string; machines: string[]; hours: string; miles: string; notes: string; expiring: Exp[]; low: string[]; lowText: string; notices: Suggestion[] }
-const emptyDraft = (): Draft => ({ trip_date: today(), machines: [], hours: "", miles: "", notes: "", expiring: [], low: [], lowText: "", notices: [] })
+type Draft = {
+  trip_date: string; machines: string[]; hours: string; miles: string; notes: string; expiring: Exp[]; low: string[]; lowText: string; notices: Suggestion[]
+  /** machine id -> this trip's note for it. Pinned ones also become machine notices. */
+  machineNotes: Record<string, string>; pins: string[]
+}
+const emptyDraft = (): Draft => ({ trip_date: today(), machines: [], hours: "", miles: "", notes: "", expiring: [], low: [], lowText: "", notices: [], machineNotes: {}, pins: [] })
+/** A saved draft back into the form, filling anything older drafts didn't have. */
+const fromSaved = (payload: Record<string, unknown>): Draft => ({ ...emptyDraft(), ...(payload as Partial<Draft>) })
+const isBlank = (d: Draft) => JSON.stringify({ ...d, trip_date: "" }) === JSON.stringify({ ...emptyDraft(), trip_date: "" })
+const STALE_DAYS = 3
 
 function ExpiringCard({ machines, selected, items, onChange }: { machines: Machine[]; selected: string[]; items: Exp[]; onChange: (x: Exp[]) => void }) {
   const t = today()
@@ -226,34 +237,132 @@ function BarTripForm({ machines, onDone }: { machines: Machine[] | null; onDone:
 function useSubmit() {
   const me = useMember()
   return async (d: Draft, photos: File[], extra: Partial<NewTrip> = {}) => {
+    const machineNotes = Object.fromEntries(d.machines.map((m) => [m, d.machineNotes[m]?.trim() ?? ""]).filter(([, n]) => n))
     const low = [...d.low, ...splitList(d.lowText)].filter((x, i, a) => a.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i)
     const id = await createTrip({
       member_id: me.id, trip_date: d.trip_date, hours: num(d.hours), miles: num(d.miles), notes: d.notes.trim() || null,
-      source: "form", machine_ids: d.machines,
+      source: "form", machine_ids: d.machines, machine_notes: machineNotes,
       flags: [
         ...d.expiring.map((e) => ({ kind: "expiring" as const, item: e.name, machine_id: e.machine || null, expires_on: e.date, product_id: e.product_id ?? null })),
         ...low.map((item) => ({ kind: "low" as const, item })),
       ],
       ...extra,
     })
-    const kept = d.notices.filter((n) => n.keep)
-    try { await addNotices(kept.map(({ machine_id, body, product_ids }) => ({ machine_id, body, product_ids, trip_id: id }))) }
+    const kept = [
+      ...d.notices.filter((n) => n.keep).map(({ machine_id, body, product_ids }) => ({ machine_id, body, product_ids })),
+      ...d.pins.filter((m) => machineNotes[m]).map((m) => ({ machine_id: m, body: machineNotes[m], product_ids: [] as string[] })),
+    ]
+    try { await addNotices(kept.map((n) => ({ ...n, trip_id: id }))) }
     catch (e) { toast.warning("Trip saved, but the machine notice didn't", { description: e instanceof Error ? e.message : String(e) }) }
     const uploaded = photos.length ? await uploadPhotos(id, photos) : 0
     return { id, missed: photos.length - uploaded }
   }
 }
 
-function FormTab({ machines, products, initial, onDone }: { machines: Machine[] | null; products: Product[]; initial: Draft; onDone: () => void }) {
+function MachineNotes({ machines, picked, notes, pins, onChange }: {
+  machines: Machine[] | null; picked: string[]; notes: Record<string, string>; pins: string[]
+  onChange: (patch: Partial<Draft>) => void
+}) {
+  const last = useData(lastVisitNotes)
+  if (!picked.length) return <p className="text-sm text-muted-foreground">Pick a machine above and it gets its own note box here.</p>
+  return (
+    <div className="space-y-3">
+      {picked.map((id) => {
+        const m = machines?.find((x) => x.id === id)
+        const lv: LastVisit | undefined = last.data?.get(id)
+        const pinned = pins.includes(id)
+        return (
+          <div key={id} className="space-y-2.5 rounded-xl border p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-heading text-base font-bold uppercase tracking-wide text-primary">{m?.name ?? "Machine"}</span>
+              <Toggle size="sm" variant="outline" pressed={pinned} aria-label={`Pin the ${m?.name ?? "machine"} note`}
+                onPressedChange={(v) => onChange({ pins: v ? [...pins, id] : pins.filter((x) => x !== id) })}
+                className="h-8 gap-1.5 text-[11px] font-bold uppercase tracking-wider data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">
+                <Pin className="size-3.5" /> {pinned ? "Pinned" : "Pin"}
+              </Toggle>
+            </div>
+            {lv && <LastVisitLine lv={lv} />}
+            <Textarea rows={2} maxLength={1000} value={notes[id] ?? ""} placeholder={`Anything the next person should know about ${m?.name ?? "this machine"}`}
+              onChange={(e) => onChange({ machineNotes: { ...notes, [id]: e.target.value } })} />
+            {pinned && <p className="text-xs text-muted-foreground">Pinned notes stay on Pack until someone clears them, even after the next trip.</p>}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+const clock = (ts: string) => new Date(ts).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+
+function FormTab({ machines, products, initial, initialPhotos, onDone }: {
+  machines: Machine[] | null; products: Product[]; initial: Draft; initialPhotos: string[]; onDone: () => void
+}) {
+  const me = useMember()
   const [d, setD] = useState<Draft>(initial)
   const set = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }))
   const [photos, setPhotos] = useState<File[]>([])
+  const [saved, setSaved] = useState<{ path: string; url: string }[]>([])
+  const [uploading, setUploading] = useState(false)
   const [sending, setSending] = useState(false)
+  const [savingNow, setSavingNow] = useState(false)
+  const [savedAt, setSavedAt] = useState<string | null>(null)
+  const [saveErr, setSaveErr] = useState(false)
   const submit = useSubmit()
   const total = owedFor(num(d.hours), num(d.miles))
   const ready = d.machines.length > 0 && num(d.hours) > 0
   const [checked, setChecked] = useState(initial.notes.trim())
   const [checking, setChecking] = useState(false)
+  // Once submitted, stop autosaving so a late save can't bring the draft back.
+  const closed = useRef(false)
+  const paths = saved.map((x) => x.path)
+
+  useEffect(() => {
+    if (!initialPhotos.length) return
+    signedPhotoUrls(initialPhotos).then((urls) => setSaved(initialPhotos.map((path, i) => ({ path, url: urls[i] }))))
+  }, [initialPhotos])
+
+  const inflight = useRef<Promise<void> | null>(null)
+  const persist = useCallback(async (draft: Draft, photoPaths: string[]) => {
+    if (closed.current) return
+    if (isBlank(draft) && !photoPaths.length) return
+    const run = (async () => {
+      try { setSavedAt(await saveDraft(me.id, draft as unknown as Record<string, unknown>, photoPaths)); setSaveErr(false) }
+      catch { setSaveErr(true) }
+    })()
+    inflight.current = run
+    await run
+  }, [me.id])
+
+  // Autosave a few seconds after the last change.
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) { first.current = false; return }
+    const t = setTimeout(() => persist(d, paths), 3000)
+    return () => clearTimeout(t)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [d, paths.join("|"), persist])
+
+  // Photos upload as soon as they're added, so they're safe with the draft.
+  const addPhotos = async (files: File[]) => {
+    const fresh = files.slice(photos.length)
+    setPhotos(files)
+    if (!fresh.length) return
+    setUploading(true)
+    try {
+      const up = await uploadDraftPhotos(fresh)
+      const urls = await signedPhotoUrls(up)
+      setSaved((x) => [...x, ...up.map((path, i) => ({ path, url: urls[i] }))])
+      setPhotos((x) => x.filter((f) => !fresh.includes(f)))
+      if (up.length < fresh.length) toast.warning(`${fresh.length - up.length} photo${fresh.length - up.length === 1 ? "" : "s"} didn't upload`, { description: "Try adding them again." })
+    } finally { setUploading(false) }
+  }
+
+  const saveNow = async () => {
+    setSavingNow(true)
+    await persist(d, paths)
+    setSavingNow(false)
+    toast.success("Draft saved", { description: "Pick up where you left off from Log, on any device." })
+  }
 
   // When the notes box loses focus, look for anything that should stay on a machine's pack list.
   const checkNotes = async () => {
@@ -271,51 +380,99 @@ function FormTab({ machines, products, initial, onDone }: { machines: Machine[] 
 
   const send = async () => {
     setSending(true)
+    closed.current = true
+    await inflight.current  // a save still on its way would bring the draft back after we delete it
     try {
-      const { id, missed } = await submit(d, photos)
+      const { id, missed } = await submit(d, photos, { photo_paths: paths })
+      try { await deleteDraft(me.id, paths, true) } catch { /* the trip is saved; a leftover draft can be discarded */ }
       toast.success("Restock submitted", { description: <><OwedLine total={total} /> <TextLink to={`/trips/${id}`}>Open trip</TextLink></> })
       if (missed) toast.warning(`${missed} photo${missed === 1 ? "" : "s"} didn't upload`, { description: "Open the trip and add them again." })
-      setD(emptyDraft()); setPhotos([]); onDone()
+      setD(emptyDraft()); setPhotos([]); setSaved([]); setSavedAt(null); onDone()
+      closed.current = false; first.current = true
     } catch (e) {
+      closed.current = false
       toast.error("Couldn't submit", { description: e instanceof Error ? e.message : String(e) })
     } finally { setSending(false) }
   }
 
+  const busy = sending || uploading
   return (
-    <div className="grid gap-6 lg:grid-cols-5">
-      <Card className="lg:col-span-3">
-        <CardContent className="space-y-7">
-          <Section title="Machines restocked">
-            <MachinePicker machines={machines} value={d.machines} onChange={(v) => set({ machines: v })} className="xl:grid-cols-2" />
-          </Section>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-            <div className="col-span-2 sm:col-span-1"><Section title="Date"><DatePicker value={d.trip_date} max={today()} label="Trip date" className="h-12 w-full" onChange={(v) => set({ trip_date: v })} /></Section></div>
-            <Section title="Hours"><Input inputMode="decimal" placeholder="0" value={d.hours} onChange={(e) => set({ hours: e.target.value })} className="h-12 text-lg" /></Section>
-            <Section title="Miles"><Input inputMode="decimal" placeholder="0" value={d.miles} onChange={(e) => set({ miles: e.target.value })} className="h-12 text-lg" /></Section>
-          </div>
-          <div className="flex items-center justify-between rounded-xl bg-secondary px-4 py-3 text-sm text-secondary-foreground">
-            <span>{d.hours || 0} h × $20 + {d.miles || 0} mi × $0.70</span>
-            <span className="font-heading text-lg font-bold">{money(total)}</span>
-          </div>
-          <Section title="Photos" hint="No tagging needed"><PhotoPicker files={photos} onChange={setPhotos} disabled={sending} /></Section>
-          <Section title="Notes" hint={checking ? "Checking for machine notices…" : undefined}>
-            <Textarea rows={3} placeholder="Anything Jordan should know" value={d.notes} onChange={(e) => set({ notes: e.target.value })} onBlur={checkNotes} />
-            <NoticeSuggestions items={d.notices} onChange={(v) => set({ notices: v })} machines={machines} products={products} />
-          </Section>
-        </CardContent>
-      </Card>
+    <>
+      <p className="mb-4 flex items-center gap-1.5 text-xs text-muted-foreground">
+        {saveErr ? <><CloudOff className="size-3.5 text-warning" /> Couldn't save the draft. It will try again on your next change.</>
+          : savedAt ? <><CloudCheck className="size-3.5 text-success" /> Draft saved · {clock(savedAt)}</>
+          : <><CloudCheck className="size-3.5" /> Saves as a draft as you go</>}
+      </p>
+      <div className="grid gap-6 lg:grid-cols-5">
+        <Card className="lg:col-span-3">
+          <CardContent className="space-y-7">
+            <Section title="Machines restocked">
+              <MachinePicker machines={machines} value={d.machines} onChange={(v) => set({ machines: v })} className="xl:grid-cols-2" />
+            </Section>
+            <Section title="Machine notes" hint="One per machine · shows on the next trip">
+              <MachineNotes machines={machines} picked={d.machines} notes={d.machineNotes} pins={d.pins} onChange={set} />
+            </Section>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+              <div className="col-span-2 sm:col-span-1"><Section title="Date"><DatePicker value={d.trip_date} max={today()} label="Trip date" className="h-12 w-full" onChange={(v) => set({ trip_date: v })} /></Section></div>
+              <Section title="Hours"><Input inputMode="decimal" placeholder="0" value={d.hours} onChange={(e) => set({ hours: e.target.value })} className="h-12 text-lg" /></Section>
+              <Section title="Miles"><Input inputMode="decimal" placeholder="0" value={d.miles} onChange={(e) => set({ miles: e.target.value })} className="h-12 text-lg" /></Section>
+            </div>
+            <div className="flex items-center justify-between rounded-xl bg-secondary px-4 py-3 text-sm text-secondary-foreground">
+              <span>{d.hours || 0} h × $20 + {d.miles || 0} mi × $0.70</span>
+              <span className="font-heading text-lg font-bold">{money(total)}</span>
+            </div>
+            <Section title="Photos" hint={uploading ? "Uploading…" : "Uploads as you add them"}>
+              <PhotoPicker files={photos} onChange={addPhotos} disabled={busy} saved={saved}
+                onRemoveSaved={(path) => { setSaved((x) => x.filter((y) => y.path !== path)); removePhotos([path]) }} />
+            </Section>
+            <Section title="Trip notes" hint={checking ? "Checking for machine notices…" : "Not about one machine"}>
+              <Textarea rows={3} placeholder="Traffic, storage unit, anything for Jordan" value={d.notes} onChange={(e) => set({ notes: e.target.value })} onBlur={checkNotes} />
+              <NoticeSuggestions items={d.notices} onChange={(v) => set({ notices: v })} machines={machines} products={products} />
+            </Section>
+          </CardContent>
+        </Card>
 
-      <div className="space-y-6 lg:col-span-2">
-        {machines && <ExpiringCard machines={machines} selected={d.machines} items={d.expiring} onChange={(x) => set({ expiring: x })} />}
-        <LowCard low={d.low} lowText={d.lowText} onChange={set} />
-        <Button size="lg" className="h-14 w-full text-base" disabled={sending || !ready} onClick={send}>
-          {sending ? <><Spinner /> Submitting…</> : "Submit restock"}
-        </Button>
-        <p className="text-center text-xs text-muted-foreground">
-          {ready ? <>You can edit this later from <TextLink to="/trips">My trips</TextLink>.</> : "Pick at least one machine and enter your hours."}
-        </p>
+        <div className="space-y-6 lg:col-span-2">
+          {machines && <ExpiringCard machines={machines} selected={d.machines} items={d.expiring} onChange={(x) => set({ expiring: x })} />}
+          <LowCard low={d.low} lowText={d.lowText} onChange={set} />
+          <div className="grid grid-cols-5 gap-2">
+            <Button size="lg" variant="outline" className="col-span-2 h-14 border-2 border-primary text-sm font-bold text-primary" disabled={busy || savingNow || isBlank(d) && !saved.length} onClick={saveNow}>
+              {savingNow ? <><Spinner /> Saving…</> : <><Save /> Save draft</>}
+            </Button>
+            <Button size="lg" className="col-span-3 h-14 text-base" disabled={busy || !ready} onClick={send}>
+              {sending ? <><Spinner /> Submitting…</> : "Submit restock"}
+            </Button>
+          </div>
+          <p className="text-center text-xs text-muted-foreground">
+            {ready ? <>You can edit this later from <TextLink to="/trips">My trips</TextLink>.</> : "Pick at least one machine and enter your hours."}
+          </p>
+          <p className="text-center text-xs text-muted-foreground">Drafts save on their own every few seconds. Only you and Jordan can see a draft, and it doesn't count toward pay until you submit.</p>
+        </div>
       </div>
-    </div>
+    </>
+  )
+}
+
+function DraftBanner({ draft, machines, onContinue, onDiscard }: { draft: TripDraft; machines: Machine[] | null; onContinue: () => void; onDiscard: () => void }) {
+  const d = fromSaved(draft.payload)
+  const stale = daysBetween(tsDay(draft.updated_at), today()) >= STALE_DAYS
+  const names = d.machines.map((id) => machines?.find((m) => m.id === id)?.name).filter(Boolean).join(", ") || "No machines yet"
+  const notes = d.machines.filter((m) => d.machineNotes[m]?.trim()).length
+  const bits = [names, d.hours && `${d.hours} h`, d.miles && `${d.miles} mi`, draft.photo_paths.length && plural(draft.photo_paths.length, "photo"), notes && plural(notes, "machine note")].filter(Boolean).join(" · ")
+  return (
+    <Alert className={cn("mb-6", stale ? "border-amber-300 bg-amber-50 text-amber-950" : "border-primary/30 bg-secondary/60")}>
+      <FileClock />
+      <AlertTitle className="uppercase tracking-wider">
+        {stale ? `You still have a draft from ${longDate(tsDay(draft.updated_at))}` : `You have a draft from ${longDate(tsDay(draft.updated_at))} · ${clock(draft.updated_at)}`}
+      </AlertTitle>
+      <AlertDescription className={stale ? "text-amber-900" : ""}>
+        <p>{bits}{stale ? ". Submit it so it counts toward what you're owed." : ""}</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button size="sm" onClick={onContinue}><Play /> Continue draft</Button>
+          <Button size="sm" variant="outline" className="bg-white" onClick={onDiscard}><Trash2 /> Discard</Button>
+        </div>
+      </AlertDescription>
+    </Alert>
   )
 }
 
@@ -350,7 +507,7 @@ function NoteTab({ machines, products, onFix, onDone }: { machines: Machine[] | 
     trip_date: r.trip_date && r.trip_date <= today() ? r.trip_date : today(), machines: r.machine_ids,
     hours: r.hours != null ? String(r.hours) : "", miles: r.miles != null ? String(r.miles) : "", notes: r.notes ?? "",
     expiring: r.expiring.map((e) => ({ name: e.item, machine: e.machine_id ?? "", date: e.expires_on })), low: r.low, lowText: "",
-    notices,
+    notices, machineNotes: {}, pins: [],
   })
 
   const read = async () => {
@@ -441,7 +598,22 @@ export default function LogRestock() {
   const products = prods.data ?? []
   const [kind, setKind] = useState<TripKind>("mini_market")
   const [tab, setTab] = useState("form")
-  const [draft, setDraft] = useState<{ key: number; d: Draft }>({ key: 0, d: emptyDraft() })
+  const me = useMember()
+  const [draft, setDraft] = useState<{ key: number; d: Draft; photos: string[] }>({ key: 0, d: emptyDraft(), photos: [] })
+  const saved = useData(() => getMyDraft(me.id), [me.id])
+  // "ask" until they pick Continue or Discard on a saved draft.
+  const [choice, setChoice] = useState<"ask" | "done">("ask")
+  const asking = choice === "ask" && !!saved.data
+  const waiting = choice === "ask" && saved.loading && !saved.data
+  const discard = async () => {
+    const dr = saved.data
+    if (!dr) return
+    try {
+      await deleteDraft(me.id, dr.photo_paths)
+      setChoice("done"); setDraft((x) => ({ key: x.key + 1, d: emptyDraft(), photos: [] }))
+      toast("Draft discarded")
+    } catch (e) { toast.error("Couldn't discard", { description: e instanceof Error ? e.message : String(e) }) }
+  }
   return (
     <>
       <PageTitle title="Log a restock" sub={todayLong()} />
@@ -455,17 +627,21 @@ export default function LogRestock() {
         ))}
       </div>
       {kind === "nicotine_tobacco" && <BarTripForm machines={bars.data} onDone={bars.reload} />}
-      <Tabs value={tab} onValueChange={setTab} className="gap-6" hidden={kind !== "mini_market"}>
+      {kind === "mini_market" && asking && saved.data && (
+        <DraftBanner draft={saved.data} machines={ms.data} onDiscard={discard}
+          onContinue={() => { setChoice("done"); setTab("form"); setDraft((x) => ({ key: x.key + 1, d: fromSaved(saved.data!.payload), photos: saved.data!.photo_paths })) }} />
+      )}
+      <Tabs value={tab} onValueChange={setTab} className={cn("gap-6", (asking || waiting) && "pointer-events-none opacity-40")} hidden={kind !== "mini_market"} inert={asking || waiting}>
         <TabsList className="h-12 w-full max-w-sm">
           <TabsTrigger value="form" className="text-xs font-bold">Form</TabsTrigger>
           <TabsTrigger value="note" className="text-xs font-bold">Quick note</TabsTrigger>
         </TabsList>
         <TabsContent value="form" forceMount hidden={tab !== "form"}>
-          <FormTab key={draft.key} machines={ms.data} products={products} initial={draft.d} onDone={ms.reload} />
+          {!waiting && <FormTab key={draft.key} machines={ms.data} products={products} initial={draft.d} initialPhotos={draft.photos} onDone={ms.reload} />}
         </TabsContent>
         <TabsContent value="note" forceMount hidden={tab !== "note"}>
           <NoteTab machines={ms.data} products={products} onDone={ms.reload}
-            onFix={(d) => { setDraft((x) => ({ key: x.key + 1, d })); setTab("form"); toast("Moved to the form", { description: "Fix anything, then submit." }) }} />
+            onFix={(d) => { setDraft((x) => ({ key: x.key + 1, d: { ...emptyDraft(), ...d }, photos: [] })); setTab("form"); toast("Moved to the form", { description: "Fix anything, then submit." }) }} />
         </TabsContent>
       </Tabs>
     </>

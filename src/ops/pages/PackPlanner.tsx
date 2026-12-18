@@ -4,8 +4,9 @@ import { toast } from "sonner"
 import { LoadError, PageTitle } from "@/ops/Layout"
 import { MachinePicker } from "@/ops/components/MachinePicker"
 import { DatePicker } from "@/ops/components/DatePicker"
-import { listMachines, listNotices, listProducts, useData, type Category, type Machine, type Notice } from "@/ops/lib/api"
-import { NoticeBanner, NoticeDialog, PulseDot } from "@/ops/components/Notices"
+import { lastVisitNotes, listMachines, listNotices, listProducts, useData, type Category, type LastVisit, type Machine, type Notice } from "@/ops/lib/api"
+import { LastVisitLine, NoticeBanner, NoticeDialog, PulseDot } from "@/ops/components/Notices"
+import { ExpiringSoon } from "@/ops/components/ExpiringSoon"
 import { addDays, daysBetween, plural, shortDate, today } from "@/ops/lib/format"
 import { callFunction, supabase } from "@/ops/lib/supabase"
 import { useRole } from "@/ops/lib/auth"
@@ -62,8 +63,8 @@ function ListSkeleton() {
   return <div className="space-y-3 px-5 py-2">{[100, 90, 95, 70, 85].map((w, i) => <Skeleton key={i} className="shimmer h-6" style={{ width: `${w}%` }} />)}</div>
 }
 
-function MachineCard({ m, since, sales, loading, onSince, owner, onCategory, notices, onAddNotice, onEditNotice, onNoticesChanged }: {
-  m: Machine; since: string; sales: Sales | undefined; loading: boolean; onSince: (v: string) => void; owner: boolean; onCategory: (it: Item, c: Category) => void
+function MachineCard({ m, since, sales, loading, onSince, owner, onCategory, notices, onAddNotice, onEditNotice, onNoticesChanged, lastVisit }: {
+  lastVisit: LastVisit | undefined; m: Machine; since: string; sales: Sales | undefined; loading: boolean; onSince: (v: string) => void; owner: boolean; onCategory: (it: Item, c: Category) => void
   notices: Notice[]; onAddNotice: () => void; onEditNotice: (n: Notice) => void; onNoticesChanged: () => void
 }) {
   const [open, setOpen] = useState(true)
@@ -93,6 +94,7 @@ function MachineCard({ m, since, sales, loading, onSince, owner, onCategory, not
             <span className="whitespace-nowrap">12 AM · {plural(d, "day")}</span>
           </div>
           <p className="hidden text-xs text-muted-foreground print:block">Since {shortDate(since)}, 12 AM</p>
+          {lastVisit && <LastVisitLine lv={lastVisit} className="mt-3 border border-primary/20 bg-white" />}
         </CardHeader>
         <CollapsibleContent>
           <NoticeBanner notices={notices} onEdit={onEditNotice} onCleared={onNoticesChanged} />
@@ -118,6 +120,7 @@ export default function PackPlanner() {
   const [combined, setCombined] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const notices = useData(listNotices)
+  const last = useData(lastVisitNotes)
   const products = useData(listProducts)
   const [dialog, setDialog] = useState<{ key: number; machineId?: string; notice?: Notice } | null>(null)
   const noticesFor = (id: string) => (notices.data ?? []).filter((n) => n.machine_id === id)
@@ -168,6 +171,7 @@ export default function PackPlanner() {
         </div>
       </PageTitle>
       {ms.error && <div className="mb-4"><LoadError message={ms.error} retry={ms.reload} /></div>}
+      <ExpiringSoon className="no-print mb-6" venue={(id) => ms.data?.find((m) => m.id === id)?.name ?? ""} />
 
       <Card className="no-print mb-6">
         <CardContent className="flex flex-col gap-5">
@@ -196,7 +200,7 @@ export default function PackPlanner() {
           {shown.map((m) => (
             <MachineCard key={m.id} m={m} since={since[m.id] ?? today()} sales={sales[m.id]} loading={loadingIds.includes(m.id)}
               onSince={(v) => changeSince(m.id, v)} owner={owner} onCategory={setCategory}
-              notices={noticesFor(m.id)} onNoticesChanged={notices.reload}
+              notices={noticesFor(m.id)} onNoticesChanged={notices.reload} lastVisit={last.data?.get(m.id)}
               onAddNotice={() => setDialog({ key: Date.now(), machineId: m.id })} onEditNotice={(n) => setDialog({ key: Date.now(), notice: n })} />
           ))}
         </div>

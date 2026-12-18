@@ -37,3 +37,6 @@ export const num = (v: string) => {
   return Number.isFinite(n) && n >= 0 ? n : 0
 }
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`
+
+/** Expiring stock shows this far ahead; matches the first expiry email (supabase/functions/ops-alerts). */
+export const EXPIRY_WINDOW_DAYS = 30
