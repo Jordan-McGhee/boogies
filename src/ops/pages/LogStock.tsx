@@ -115,7 +115,7 @@ export default function LogStock() {
       }
       const { error } = await supabase.from("ops_stock_items").insert(stock)
       if (error) throw error
-      toast.success(`${plural(stock.length, "item")} saved to stock`, { description: <>Expiring items will show on <TextLink to="/home">Home</TextLink> 14 days ahead.</> })
+      toast.success(`${plural(stock.length, "item")} saved to stock`, { description: <>Expiring items will show on <TextLink to="/home">Home</TextLink> 30 days ahead.</> })
       setItems([]); setReceipt(null); setDateShots([]); setState("empty"); products.reload()
     } catch (e) {
       toast.error("Couldn't save stock", { description: e instanceof Error ? e.message : String(e) })

@@ -18,10 +18,13 @@ import { Separator } from "@/ops/ui/separator"
 import { Skeleton } from "@/ops/ui/skeleton"
 import { Spinner } from "@/ops/ui/spinner"
 
+/** Matches the first expiry email in supabase/functions/ops-alerts (30, 14, 7 and 0 days before). */
+const EXPIRY_WINDOW_DAYS = 30
+
 export default function OwnerHome() {
   const t = today()
   const trips = useData(listTrips)
-  const expiring = useData(() => listExpiring(addDays(t, 14)))
+  const expiring = useData(() => listExpiring(addDays(t, EXPIRY_WINDOW_DAYS)))
   const machines = useData(() => listMachines("all"))
   const [sel, setSel] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
@@ -75,13 +78,13 @@ export default function OwnerHome() {
         <Card>
           <CardHeader>
             <CardTitle>Expiring soon</CardTitle>
-            <CardDescription>Next 14 days</CardDescription>
+            <CardDescription>Next {EXPIRY_WINDOW_DAYS} days</CardDescription>
             <CardAction><Button asChild size="sm"><Link to={p("/stock")}><Plus /> Log new stock</Link></Button></CardAction>
           </CardHeader>
           <CardContent className="divide-y">
             {expiring.error && <LoadError message={expiring.error} retry={expiring.reload} />}
             {expiring.loading && !expiring.data && [0, 1, 2].map((i) => <div key={i} className="py-3"><Skeleton className="shimmer h-10" /></div>)}
-            {expiring.data?.length === 0 && <p className="flex items-center gap-2 py-4 text-sm text-muted-foreground"><CircleCheck className="size-4 text-success" /> Nothing logged expires in the next 2 weeks.</p>}
+            {expiring.data?.length === 0 && <p className="flex items-center gap-2 py-4 text-sm text-muted-foreground"><CircleCheck className="size-4 text-success" /> Nothing logged expires in the next {EXPIRY_WINDOW_DAYS} days.</p>}
             {expiring.data?.map((e) => {
               const d = daysBetween(t, e.expires_on!)
               return (
@@ -89,7 +92,7 @@ export default function OwnerHome() {
                   <div><p className="text-sm font-medium">{e.product?.name ?? "Item"}</p><p className="text-xs text-muted-foreground">{where(e)}{e.expiry_is_estimate ? " · estimated date" : ""}</p></div>
                   <div className="flex items-center gap-2 whitespace-nowrap text-sm">
                     {shortDate(e.expires_on!)}
-                    <Badge className={cn(d <= 10 ? "bg-warning/10 text-warning" : "bg-muted text-muted-foreground")}>{d < 0 ? "expired" : d === 0 ? "today" : `${d} days`}</Badge>
+                    <Badge className={cn(d <= 7 ? "bg-warning/10 text-warning" : "bg-muted text-muted-foreground")}>{d < 0 ? "expired" : d === 0 ? "today" : `${d} days`}</Badge>
                   </div>
                 </div>
               )

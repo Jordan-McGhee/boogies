@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { PHOTO_BUCKET, supabase } from "@/ops/lib/supabase"
 
 // Mini markets not in service yet. They show as "coming soon" and can't be picked.
-// Remove a name here when that machine starts getting restocked.
-const COMING_SOON = new Set(["Facet"])
+// Add a venue name here before a new machine starts getting restocked; remove it once it does.
+const COMING_SOON = new Set<string>([])
 
 export type TripKind = "mini_market" | "nicotine_tobacco"
 export const KIND_LABEL: Record<TripKind, string> = { mini_market: "Mini market", nicotine_tobacco: "Nicotine & Tobacco" }
