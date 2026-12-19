@@ -9,7 +9,7 @@ import { TextLink } from "@/ops/components/TextLink"
 import { KIND_LABEL, addNotices, createTrip, deleteDraft, getMyDraft, lastVisitNotes, removePhotos, saveDraft, signedPhotoUrls, uploadDraftPhotos, type LastVisit, type TripDraft, listExpiring, listMachines, type TripKind, listProducts, shortName, splitList, uploadPhotos, useData, type Machine, type NewTrip, type Product, type Suggestion, toSuggestions } from "@/ops/lib/api"
 import { LastVisitLine, NoticeSuggestions } from "@/ops/components/Notices"
 import { addDays, daysBetween, longDate, money, num, owedFor, plural, shortDate, today, todayLong, tsDay, when } from "@/ops/lib/format"
-import { useMember, useRole } from "@/ops/lib/auth"
+import { useMember } from "@/ops/lib/auth"
 import { callFunction } from "@/ops/lib/supabase"
 import { Popover, PopoverContent, PopoverTrigger } from "@/ops/ui/popover"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/ops/ui/command"
@@ -169,9 +169,10 @@ function LowCard({ low, lowText, onChange }: { low: string[]; lowText: string; o
   )
 }
 
-/** Restockers are owed for a trip; trips the owner logs are only tracked. */
-function OwedLine({ total }: { total: number }) {
-  return useRole() === "owner"
+/** Restockers are owed for a trip; trips the owner logs are only tracked.
+ *  Takes `owner` as a prop: it renders inside a toast, outside the page's providers, so it can't use hooks. */
+function OwedLine({ total, owner }: { total: number; owner: boolean }) {
+  return owner
     ? <>{money(total)} tracked on <TextLink to="/trips">Trips</TextLink>. Your own trips are never owed.</>
     : <>{money(total)} added to what you're owed on <TextLink to="/trips">My trips</TextLink>.</>
 }
@@ -195,7 +196,7 @@ function BarTripForm({ machines, onDone }: { machines: Machine[] | null; onDone:
         kind: "nicotine_tobacco", member_id: me.id, trip_date: date, hours: num(hours), miles: num(miles),
         notes: notes.trim() || null, source: "form", machine_ids: sel, flags: [],
       })
-      toast.success("Nicotine & Tobacco run saved", { description: <><OwedLine total={total} /> <TextLink to={`/trips/${id}`}>Open trip</TextLink></> })
+      toast.success("Nicotine & Tobacco run saved", { description: <><OwedLine total={total} owner={me.role === "owner"} /> <TextLink to={`/trips/${id}`}>Open trip</TextLink></> })
       setSel([]); setDate(today()); setHours(""); setMiles(""); setNotes(""); onDone()
     } catch (e) {
       toast.error("Couldn't submit", { description: e instanceof Error ? e.message : String(e) })
@@ -385,7 +386,7 @@ function FormTab({ machines, products, initial, initialPhotos, onDone }: {
     try {
       const { id, missed } = await submit(d, photos, { photo_paths: paths })
       try { await deleteDraft(me.id, paths, true) } catch { /* the trip is saved; a leftover draft can be discarded */ }
-      toast.success("Restock submitted", { description: <><OwedLine total={total} /> <TextLink to={`/trips/${id}`}>Open trip</TextLink></> })
+      toast.success("Restock submitted", { description: <><OwedLine total={total} owner={me.role === "owner"} /> <TextLink to={`/trips/${id}`}>Open trip</TextLink></> })
       if (missed) toast.warning(`${missed} photo${missed === 1 ? "" : "s"} didn't upload`, { description: "Open the trip and add them again." })
       setD(emptyDraft()); setPhotos([]); setSaved([]); setSavedAt(null); onDone()
       closed.current = false; first.current = true
