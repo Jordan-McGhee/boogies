@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from "@/ops/lib/auth"
 import { p } from "@/ops/lib/paths"
 import Layout from "@/ops/Layout"
 import Login, { NotOnTeam, SetPassword } from "@/ops/pages/Login"
+import { ErrorBoundary } from "@/ops/components/ErrorBoundary"
 
 const LogRestock = lazy(() => import("@/ops/pages/LogRestock"))
 const PackPlanner = lazy(() => import("@/ops/pages/PackPlanner"))
@@ -55,9 +56,12 @@ export default function OpsApp() {
   return (
     <div className="ops-root min-h-svh bg-background font-sans text-foreground">
       <AuthProvider>
-        <Gate />
+        <ErrorBoundary>
+          <Gate />
+        </ErrorBoundary>
+        {/* Inside AuthProvider: toast contents can use the signed-in member. */}
+        <Toaster position="top-center" richColors />
       </AuthProvider>
-      <Toaster position="top-center" richColors />
     </div>
   )
 }
