@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from "react-router-dom"
-import { Home, PackageSearch, ClipboardPlus, Receipt, Route, Boxes, Bell, LogOut, MessageSquareHeart } from "lucide-react"
+import { Home, PackageSearch, ClipboardPlus, Receipt, Route, Boxes, Bell, LogOut, MessageSquareHeart, Gauge } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { NotifBell } from "@/ops/pages/Notifications"
 import { useAuth, useMember } from "@/ops/lib/auth"
@@ -10,12 +10,14 @@ import mascot from "@/ops/assets/gold-mascot.webp"
 
 const RESTOCKER = [
   { to: "/pack", label: "Pack", icon: PackageSearch },
+  { to: "/par", label: "Par", icon: Gauge },
   { to: "/log", label: "Log", icon: ClipboardPlus },
   { to: "/trips", label: "My trips", icon: Route },
 ]
 const OWNER = [
   { to: "/home", label: "Home", icon: Home },
   { to: "/pack", label: "Pack", icon: PackageSearch },
+  { to: "/par", label: "Par", icon: Gauge },
   { to: "/stock", label: "Stock", icon: Boxes },
   { to: "/trips", label: "Trips", icon: Receipt },
   { to: "/requests", label: "Requests", icon: MessageSquareHeart },
