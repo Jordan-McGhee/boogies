@@ -7,7 +7,7 @@ import { KindBadge } from "@/ops/pages/MyTrips"
 import { TextLink } from "@/ops/components/TextLink"
 import { MachinePicker } from "@/ops/components/MachinePicker"
 import { DatePicker } from "@/ops/components/DatePicker"
-import { archiveTrips, getTrip, getTripExtras, listMachines, markPaid, updateTrip, uploadPhotos, useData, type Edit } from "@/ops/lib/api"
+import { archiveTrips, getMachineNotes, getTrip, getTripExtras, updateMachineNotes, listMachines, markPaid, updateTrip, uploadPhotos, useData, type Edit } from "@/ops/lib/api"
 import { fullDate, longDate, money, num, owedFor, shortDate, today, tsDay, when } from "@/ops/lib/format"
 import { useAuth } from "@/ops/lib/auth"
 import { p } from "@/ops/lib/paths"
@@ -36,13 +36,14 @@ export default function TripDetail() {
   const trip = useData(() => getTrip(id), [id])
   const extras = useData(() => getTripExtras(id), [id])
   const machines = useData(() => listMachines("all"))
+  const mnotes = useData(() => getMachineNotes(id), [id])
   const [editing, setEditing] = useState(false)
   const [paying, setPaying] = useState(false)
   const [adding, setAdding] = useState(false)
   const [archiving, setArchiving] = useState(false)
 
   const t = trip.data
-  const reload = () => { trip.reload(); extras.reload() }
+  const reload = () => { trip.reload(); extras.reload(); mnotes.reload() }
   const locked = (!!t?.paid_at || !!t?.archived_at) && !owner
   const mName = (mid: string | null) => machines.data?.find((m) => m.id === mid)?.name ?? ""
 
@@ -132,6 +133,20 @@ export default function TripDetail() {
             </div>
           </Card>
 
+          {Object.keys(mnotes.data ?? {}).length > 0 && (
+            <Card className="gap-3">
+              <CardHeader><CardTitle className="flex items-center gap-2 text-sm"><StickyNote className="size-4 text-primary" /> Machine notes</CardTitle></CardHeader>
+              <CardContent className="divide-y">
+                {t.machine_ids.filter((m) => mnotes.data?.[m]).map((m) => (
+                  <div key={m} className="py-2.5">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-primary">{mName(m) || "Machine"}</p>
+                    <p className="mt-0.5 whitespace-pre-line text-sm">{mnotes.data![m]}</p>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
+
           {t.notes && (
             <Card className="gap-3 border-l-4 border-l-brand-pink">
               <CardHeader><CardTitle className="flex items-center gap-2 text-sm"><StickyNote className="size-4 text-primary" /> Restocker's note</CardTitle></CardHeader>
@@ -190,7 +205,7 @@ export default function TripDetail() {
                   <div className="flex justify-between gap-3 text-xs text-muted-foreground"><span className="font-semibold text-foreground">{who(e)}</span>{when(e.changed_at)}</div>
                   <ul className="mt-1 space-y-0.5 text-sm">
                     {Object.entries(e.changes).map(([k, [a, b]]) => (
-                      <li key={k}>{FIELD[k] ?? k} {k === "notes" ? "changed" : <><s className="text-muted-foreground">{show(k, a)}</s> → <b>{show(k, b)}</b></>}</li>
+                      <li key={k}>{k.startsWith("machine_note:") ? `${k.slice(13)} note` : FIELD[k] ?? k} {k === "notes" || k.startsWith("machine_note:") ? "changed" : <><s className="text-muted-foreground">{show(k, a)}</s> → <b>{show(k, b)}</b></>}</li>
                     ))}
                   </ul>
                 </li>
@@ -209,13 +224,14 @@ export default function TripDetail() {
       </div>
 
       {editing && machines.data && (
-        <EditDialog trip={t} machines={machines.data} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload() }} />
+        <EditDialog trip={t} machines={machines.data} notes={mnotes.data ?? {}} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload() }} />
       )}
     </>
   )
 }
 
-function EditDialog({ trip, machines, onClose, onSaved }: {
+function EditDialog({ trip, machines, notes: initialNotes, onClose, onSaved }: {
+  notes: Record<string, string>
   trip: NonNullable<Awaited<ReturnType<typeof getTrip>>>; machines: Awaited<ReturnType<typeof listMachines>>; onClose: () => void; onSaved: () => void
 }) {
   const [date, setDate] = useState(trip.trip_date)
@@ -223,6 +239,7 @@ function EditDialog({ trip, machines, onClose, onSaved }: {
   const [hours, setHours] = useState(String(trip.hours))
   const [miles, setMiles] = useState(String(trip.miles))
   const [notes, setNotes] = useState(trip.notes ?? "")
+  const [mn, setMn] = useState<Record<string, string>>(initialNotes)
   const [busy, setBusy] = useState(false)
   const save = async () => {
     setBusy(true)
@@ -234,6 +251,8 @@ function EditDialog({ trip, machines, onClose, onSaved }: {
       if ((notes.trim() || null) !== trip.notes) patch.notes = notes.trim() || null
       const sameMachines = ms.length === trip.machine_ids.length && ms.every((m) => trip.machine_ids.includes(m))
       await updateTrip(trip.id, patch, sameMachines ? undefined : ms)
+      const changed = Object.fromEntries(ms.filter((m) => (mn[m]?.trim() || "") !== (initialNotes[m] ?? "")).map((m) => [m, mn[m] ?? null]))
+      await updateMachineNotes(trip.id, changed)
       toast.success("Trip updated")
       onSaved()
     } catch (e) {
@@ -252,7 +271,13 @@ function EditDialog({ trip, machines, onClose, onSaved }: {
             <div className="space-y-1.5"><Label className="text-xs font-bold uppercase tracking-wider text-primary">Miles</Label><Input inputMode="decimal" value={miles} onChange={(e) => setMiles(e.target.value)} className="h-11" /></div>
           </div>
           <p className="rounded-lg bg-secondary px-3 py-2 text-sm text-secondary-foreground">Owed: <b>{money(owedFor(num(hours), num(miles)))}</b></p>
-          <div className="space-y-1.5"><Label className="text-xs font-bold uppercase tracking-wider text-primary">Notes</Label><Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
+          {ms.map((m) => (
+            <div key={m} className="space-y-1.5">
+              <Label className="text-xs font-bold uppercase tracking-wider text-primary">{machines.find((x) => x.id === m)?.name ?? "Machine"} note</Label>
+              <Textarea rows={2} maxLength={1000} value={mn[m] ?? ""} onChange={(e) => setMn({ ...mn, [m]: e.target.value })} />
+            </div>
+          ))}
+          <div className="space-y-1.5"><Label className="text-xs font-bold uppercase tracking-wider text-primary">Trip notes</Label><Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} /></div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={busy}>Cancel</Button>

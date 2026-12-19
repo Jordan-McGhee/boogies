@@ -47,7 +47,7 @@ const wrap = (title: string, body: string, link: string, label: string) => `
 async function trips() {
   const cutoff = new Date(Date.now() - 60_000).toISOString();
   const { data, error } = await db.from("ops_trips")
-    .select("id, trip_date, hours, miles, owed, notes, source, created_at, ops_members(display_name), ops_trip_machines(machines(venue)), ops_trip_flags(kind, item, expires_on, machines(venue))")
+    .select("id, trip_date, hours, miles, owed, notes, source, created_at, ops_members(display_name), ops_trip_machines(note, machines(venue)), ops_trip_flags(kind, item, expires_on, machines(venue))")
     .is("emailed_at", null).neq("source", "backfill").lte("created_at", cutoff).order("created_at").limit(20);
   if (error) throw error;
   let sent = 0;
@@ -64,6 +64,8 @@ async function trips() {
       ...(r.notes ? [["Notes", r.notes] as [string, string]] : []),
     ];
     let body = `<table style="border-collapse:collapse">${rows.map(([k, v]) => `<tr><td style="padding:4px 16px 4px 0;color:#645a72">${esc(k)}</td><td style="padding:4px 0;font-weight:600">${esc(v)}</td></tr>`).join("")}</table>`;
+    const mnotes = (r.ops_trip_machines ?? []).filter((m: { note: string | null }) => m.note?.trim()) as { note: string; machines: { venue: string } | null }[];
+    if (mnotes.length) body += `<h3 style="margin:18px 0 6px">Machine notes</h3><ul>${mnotes.map((m) => `<li><b>${esc(m.machines?.venue ?? "Machine")}</b> · ${esc(m.note)}</li>`).join("")}</ul>`;
     if (expiring.length) body += `<h3 style="margin:18px 0 6px">Expiring soon</h3><ul>${expiring.map((f) => `<li>${esc(f.item)}${f.machines ? ` · ${esc(f.machines.venue)}` : ""}${f.expires_on ? ` · ${esc(day(f.expires_on))}` : ""}</li>`).join("")}</ul>`;
     if (low.length) body += `<h3 style="margin:18px 0 6px">Storage unit low</h3><ul>${low.map((f) => `<li>${esc(f.item)}</li>`).join("")}</ul>`;
     const subject = `New trip: ${day(r.trip_date)} · ${who} · ${money(r.owed)}${low.length ? " · low stock" : ""}${expiring.length ? " · expiring" : ""}`;

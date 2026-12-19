@@ -1,8 +1,8 @@
 import { useState } from "react"
-import { Check, ChevronsUpDown, TriangleAlert, X } from "lucide-react"
+import { Check, ChevronsUpDown, History, TriangleAlert, X } from "lucide-react"
 import { toast } from "sonner"
 import { MachinePicker } from "@/ops/components/MachinePicker"
-import { addNotices, updateNotice, type Machine, type Notice, type Product, type Suggestion } from "@/ops/lib/api"
+import { addNotices, updateNotice, type LastVisit, type Machine, type Notice, type Product, type Suggestion } from "@/ops/lib/api"
 import { shortDate, tsDay } from "@/ops/lib/format"
 import { cn } from "@/lib/utils"
 import { Button } from "@/ops/ui/button"
@@ -172,6 +172,16 @@ export function NoticeSuggestions({ items, onChange, machines, products }: {
           </div>
         </div>
       ))}
+    </div>
+  )
+}
+
+/** The note a machine got on its last trip. Shows until the next trip there. */
+export function LastVisitLine({ lv, className }: { lv: LastVisit; className?: string }) {
+  return (
+    <div className={cn("flex gap-2 rounded-lg bg-secondary/70 px-3 py-2 text-xs text-secondary-foreground", className)}>
+      <History className="mt-0.5 size-3.5 shrink-0 text-primary" />
+      <p className="whitespace-pre-line"><span className="font-semibold">Last visit · {shortDate(lv.trip_date)}{lv.author ? ` · ${lv.author}` : ""}:</span> {lv.note}</p>
     </div>
   )
 }

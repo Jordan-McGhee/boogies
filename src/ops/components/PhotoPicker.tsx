@@ -3,12 +3,25 @@ import { Camera, X } from "lucide-react"
 import { Button } from "@/ops/ui/button"
 
 /** Photo grid with an Add tile. Opens the camera or photo library on phones. */
-export function PhotoPicker({ files, onChange, disabled }: { files: File[]; onChange: (f: File[]) => void; disabled?: boolean }) {
+export function PhotoPicker({ files, onChange, disabled, saved = [], onRemoveSaved }: {
+  files: File[]; onChange: (f: File[]) => void; disabled?: boolean
+  /** Photos already uploaded (with a draft), shown before the new ones. */
+  saved?: { path: string; url: string }[]; onRemoveSaved?: (path: string) => void
+}) {
   const input = useRef<HTMLInputElement>(null)
   const urls = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files])
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls])
   return (
     <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+      {saved.map((ph, i) => (
+        <div key={ph.path} className="relative aspect-square overflow-hidden rounded-lg bg-muted">
+          {ph.url && <img src={ph.url} alt={`Saved photo ${i + 1}`} className="size-full object-cover" />}
+          {!disabled && onRemoveSaved && (
+            <button type="button" aria-label={`Remove saved photo ${i + 1}`} onClick={() => onRemoveSaved(ph.path)}
+              className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white"><X className="size-3.5" /></button>
+          )}
+        </div>
+      ))}
       {urls.map((u, i) => (
         <div key={u} className="relative aspect-square overflow-hidden rounded-lg bg-muted">
           <img src={u} alt={`Photo ${i + 1}`} className="size-full object-cover" />

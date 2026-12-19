@@ -135,16 +135,25 @@ export async function uploadPhotos(tripId: string, files: File[]): Promise<numbe
 export type NewTrip = {
   kind?: TripKind; member_id: string; trip_date: string; hours: number; miles: number; notes: string | null; raw_note?: string | null
   source: "form" | "note"; machine_ids: string[]
+  /** machine id -> this trip's note for that machine. */
+  machine_notes?: Record<string, string>
+  /** Photos already uploaded with a draft, linked to the trip as it's created. */
+  photo_paths?: string[]
   flags: { kind: "expiring" | "low"; item: string; machine_id?: string | null; expires_on?: string | null; product_id?: string | null }[]
 }
 
 export async function createTrip(t: NewTrip): Promise<string> {
-  const { machine_ids, flags, ...row } = t
+  const { machine_ids, flags, machine_notes = {}, photo_paths = [], ...row } = t
   const { data, error } = await supabase.from("ops_trips").insert(row).select("id").single()
   if (error) throw error
   const id = data.id as string
   if (machine_ids.length) {
-    const r = await supabase.from("ops_trip_machines").insert(machine_ids.map((m) => ({ trip_id: id, machine_id: m })))
+    const r = await supabase.from("ops_trip_machines").insert(machine_ids.map((m) => ({ trip_id: id, machine_id: m, note: machine_notes[m]?.trim() || null })))
+    if (r.error) throw r.error
+  }
+  if (photo_paths.length) {
+    const { data: u } = await supabase.auth.getUser()
+    const r = await supabase.from("ops_photos").insert(photo_paths.map((path) => ({ trip_id: id, storage_path: path, kind: "machine", uploaded_by: u.user?.id })))
     if (r.error) throw r.error
   }
   if (flags.length) {
@@ -158,13 +167,105 @@ export async function updateTrip(id: string, patch: { trip_date?: string; hours?
   const { error } = await supabase.from("ops_trips").update(patch).eq("id", id)
   if (error) throw error
   if (machine_ids) {
-    const del = await supabase.from("ops_trip_machines").delete().eq("trip_id", id)
-    if (del.error) throw del.error
-    if (machine_ids.length) {
-      const ins = await supabase.from("ops_trip_machines").insert(machine_ids.map((m) => ({ trip_id: id, machine_id: m })))
+    // Only touch the machines that changed, so the others keep their notes.
+    const { data: cur, error: e } = await supabase.from("ops_trip_machines").select("machine_id").eq("trip_id", id)
+    if (e) throw e
+    const had = (cur ?? []).map((r) => r.machine_id as string)
+    const gone = had.filter((m) => !machine_ids.includes(m))
+    const added = machine_ids.filter((m) => !had.includes(m))
+    if (gone.length) {
+      const del = await supabase.from("ops_trip_machines").delete().eq("trip_id", id).in("machine_id", gone)
+      if (del.error) throw del.error
+    }
+    if (added.length) {
+      const ins = await supabase.from("ops_trip_machines").insert(added.map((m) => ({ trip_id: id, machine_id: m })))
       if (ins.error) throw ins.error
     }
   }
+}
+
+/** Machine notes on one trip: machine id -> note. */
+export async function getMachineNotes(tripId: string): Promise<Record<string, string>> {
+  const { data, error } = await supabase.from("ops_trip_machines").select("machine_id, note").eq("trip_id", tripId)
+  if (error) throw error
+  return Object.fromEntries((data ?? []).filter((r) => r.note).map((r) => [r.machine_id, r.note as string]))
+}
+
+/** Saves changed machine notes on a trip. Each change lands in the edit history. */
+export async function updateMachineNotes(tripId: string, notes: Record<string, string | null>) {
+  for (const [machine_id, note] of Object.entries(notes)) {
+    const { error } = await supabase.from("ops_trip_machines").update({ note: note?.trim() || null }).eq("trip_id", tripId).eq("machine_id", machine_id)
+    if (error) throw error
+  }
+}
+
+export type LastVisit = { machine_id: string; trip_id: string; trip_date: string; note: string; author: string | null }
+
+/** Each machine's note from its latest trip, if that trip left one. */
+export async function lastVisitNotes(): Promise<Map<string, LastVisit>> {
+  const { data, error } = await supabase.rpc("ops_last_machine_notes")
+  if (error) throw error
+  return new Map((data as (Omit<LastVisit, "note"> & { note: string | null })[] ?? [])
+    .filter((r): r is LastVisit => !!r.note?.trim()).map((r) => [r.machine_id, r]))
+}
+
+// ───────────── Trip drafts: one per person, saved as they work ─────────────
+
+export type TripDraft = { id: string; member_id: string; payload: Record<string, unknown>; photo_paths: string[]; created_at: string; updated_at: string; member_name: string | null }
+const DRAFT_SELECT = "id, member_id, payload, photo_paths, created_at, updated_at, ops_members(display_name)"
+type DraftRow = Omit<TripDraft, "member_name"> & { ops_members: { display_name: string } | null }
+const toDraft = (r: DraftRow): TripDraft => ({ ...r, member_name: r.ops_members?.display_name ?? null })
+
+export async function getMyDraft(memberId: string): Promise<TripDraft | null> {
+  const { data, error } = await supabase.from("ops_trip_drafts").select(DRAFT_SELECT).eq("member_id", memberId).maybeSingle()
+  if (error) throw error
+  return data ? toDraft(data as unknown as DraftRow) : null
+}
+
+/** Owner only: everyone else's drafts, newest first. */
+export async function listOtherDrafts(memberId: string): Promise<TripDraft[]> {
+  const { data, error } = await supabase.from("ops_trip_drafts").select(DRAFT_SELECT).neq("member_id", memberId).order("updated_at", { ascending: false })
+  if (error) throw error
+  return (data as unknown as DraftRow[]).map(toDraft)
+}
+
+export async function saveDraft(memberId: string, payload: Record<string, unknown>, photo_paths: string[]): Promise<string> {
+  const { data, error } = await supabase.from("ops_trip_drafts")
+    .upsert({ member_id: memberId, payload, photo_paths }, { onConflict: "member_id" }).select("updated_at").single()
+  if (error) throw error
+  return data.updated_at as string
+}
+
+/** Removes the draft. Pass `keepPhotos` once its photos belong to a submitted trip. */
+export async function deleteDraft(memberId: string, photo_paths: string[], keepPhotos = false) {
+  const { error } = await supabase.from("ops_trip_drafts").delete().eq("member_id", memberId)
+  if (error) throw error
+  if (!keepPhotos && photo_paths.length) await supabase.storage.from(PHOTO_BUCKET).remove(photo_paths)
+}
+
+/** Uploads photos for a draft into the user's own drafts folder. Returns the paths that made it. */
+export async function uploadDraftPhotos(files: File[]): Promise<string[]> {
+  const { data: u } = await supabase.auth.getUser()
+  if (!u.user) throw new Error("Not signed in")
+  const paths: string[] = []
+  for (const f of files) {
+    const ext = (f.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "") || "jpg"
+    const path = `${u.user.id}/drafts/${crypto.randomUUID()}.${ext}`
+    const up = await supabase.storage.from(PHOTO_BUCKET).upload(path, f, { contentType: f.type || "image/jpeg" })
+    if (!up.error) paths.push(path)
+  }
+  return paths
+}
+
+/** Best effort: removes draft photos someone took back out. */
+export async function removePhotos(paths: string[]) {
+  if (paths.length) await supabase.storage.from(PHOTO_BUCKET).remove(paths)
+}
+
+export async function signedPhotoUrls(paths: string[]): Promise<string[]> {
+  if (!paths.length) return []
+  const { data } = await supabase.storage.from(PHOTO_BUCKET).createSignedUrls(paths, 3600)
+  return paths.map((_, i) => data?.[i]?.signedUrl ?? "")
 }
 
 export async function markPaid(ids: string[], paid: boolean) {
