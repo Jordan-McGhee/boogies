@@ -8,6 +8,8 @@ import { PhotoPicker } from "@/ops/components/PhotoPicker"
 import { TextLink } from "@/ops/components/TextLink"
 import { KIND_LABEL, addNotices, createTrip, deleteDraft, getMyDraft, lastVisitNotes, removePhotos, saveDraft, signedPhotoUrls, uploadDraftPhotos, type LastVisit, type TripDraft, listExpiring, listMachines, type TripKind, listProducts, shortName, splitList, uploadPhotos, useData, type Machine, type NewTrip, type Product, type Suggestion, toSuggestions } from "@/ops/lib/api"
 import { LastVisitLine, NoticeSuggestions } from "@/ops/components/Notices"
+import { UsualMilesHint } from "@/ops/components/UsualMiles"
+import { useUsualMiles } from "@/ops/lib/usualMiles"
 import { addDays, daysBetween, longDate, money, num, owedFor, plural, shortDate, today, todayLong, tsDay, when } from "@/ops/lib/format"
 import { useMember } from "@/ops/lib/auth"
 import { callFunction } from "@/ops/lib/supabase"
@@ -188,6 +190,7 @@ function BarTripForm({ machines, onDone }: { machines: Machine[] | null; onDone:
   const [sending, setSending] = useState(false)
   const total = owedFor(num(hours), num(miles))
   const ready = sel.length > 0 && (num(miles) > 0 || num(hours) > 0)
+  const usual = useUsualMiles(sel, miles, setMiles)
 
   const send = async () => {
     setSending(true)
@@ -212,7 +215,7 @@ function BarTripForm({ machines, onDone }: { machines: Machine[] | null; onDone:
           </Section>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             <div className="col-span-2 sm:col-span-1"><Section title="Date"><DatePicker value={date} max={today()} label="Trip date" className="h-12 w-full" onChange={setDate} /></Section></div>
-            <Section title="Miles"><Input inputMode="decimal" placeholder="0" value={miles} onChange={(e) => setMiles(e.target.value)} className="h-12 text-lg" /></Section>
+            <Section title="Miles"><Input inputMode="decimal" placeholder="0" value={miles} onChange={(e) => setMiles(e.target.value)} className="h-12 text-lg" /><UsualMilesHint {...usual} onUse={() => setMiles(String(usual.usual))} /></Section>
             <Section title="Hours" hint="Optional"><Input inputMode="decimal" placeholder="0" value={hours} onChange={(e) => setHours(e.target.value)} className="h-12 text-lg" /></Section>
           </div>
           <div className="flex items-center justify-between rounded-xl bg-secondary px-4 py-3 text-sm text-secondary-foreground">
@@ -311,6 +314,8 @@ function FormTab({ machines, products, initial, initialPhotos, onDone }: {
   const submit = useSubmit()
   const total = owedFor(num(d.hours), num(d.miles))
   const ready = d.machines.length > 0 && num(d.hours) > 0
+  const setMiles = useCallback((miles: string) => setD((x) => ({ ...x, miles })), [])
+  const usual = useUsualMiles(d.machines, d.miles, setMiles)
   const [checked, setChecked] = useState(initial.notes.trim())
   const [checking, setChecking] = useState(false)
   // Once submitted, stop autosaving so a late save can't bring the draft back.
@@ -416,7 +421,7 @@ function FormTab({ machines, products, initial, initialPhotos, onDone }: {
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
               <div className="col-span-2 sm:col-span-1"><Section title="Date"><DatePicker value={d.trip_date} max={today()} label="Trip date" className="h-12 w-full" onChange={(v) => set({ trip_date: v })} /></Section></div>
               <Section title="Hours"><Input inputMode="decimal" placeholder="0" value={d.hours} onChange={(e) => set({ hours: e.target.value })} className="h-12 text-lg" /></Section>
-              <Section title="Miles"><Input inputMode="decimal" placeholder="0" value={d.miles} onChange={(e) => set({ miles: e.target.value })} className="h-12 text-lg" /></Section>
+              <Section title="Miles"><Input inputMode="decimal" placeholder="0" value={d.miles} onChange={(e) => set({ miles: e.target.value })} className="h-12 text-lg" /><UsualMilesHint {...usual} onUse={() => setMiles(String(usual.usual))} /></Section>
             </div>
             <div className="flex items-center justify-between rounded-xl bg-secondary px-4 py-3 text-sm text-secondary-foreground">
               <span>{d.hours || 0} h × $20 + {d.miles || 0} mi × $0.70</span>

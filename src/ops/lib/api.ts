@@ -209,6 +209,21 @@ export async function lastVisitNotes(): Promise<Map<string, LastVisit>> {
     .filter((r): r is LastVisit => !!r.note?.trim()).map((r) => [r.machine_id, r]))
 }
 
+// ───────────── Usual miles from home ─────────────
+
+/** Key for an exact set of machines, order ignored. */
+export const machineSetKey = (ids: string[]) => [...ids].sort().join(",")
+
+/**
+ * Usual round-trip miles per exact machine set, from the first trip logged for that set by
+ * anyone who leaves from the same place (ops_members.home_group). Empty if the RPC isn't there yet.
+ */
+export async function usualMiles(): Promise<Map<string, number>> {
+  const { data, error } = await supabase.rpc("ops_usual_miles")
+  if (error) return new Map()
+  return new Map(((data as { machine_ids: string[]; miles: number }[]) ?? []).map((r) => [machineSetKey(r.machine_ids), Number(r.miles)]))
+}
+
 // ───────────── Trip drafts: one per person, saved as they work ─────────────
 
 export type TripDraft = { id: string; member_id: string; payload: Record<string, unknown>; photo_paths: string[]; created_at: string; updated_at: string; member_name: string | null }
