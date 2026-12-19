@@ -3,8 +3,9 @@
 //   { "mode": "trips" }   every 5 minutes: one email per new trip, with its expiring and
 //                         low-stock flags. Waits a minute after a trip is saved so its
 //                         flags are in. Also adds an in-app notice for low stock.
-//   { "mode": "digest" }  each morning: stock expiring in the next 14 days, by email and
-//                         as an in-app notice. At most once per day.
+//   { "mode": "expiry" }  each morning (the cron job sends "digest", the old name): stock
+//                         reaching 30, 14, 7 or 0 days before its date. One email per item
+//                         per step, batched by day, plus an in-app notice. No step due, no email.
 //
 // Like request-alerts, it only sends what's due and stamps it, so an extra call can't
 // send anything twice. Edits never email: they show up in the app only.
@@ -86,44 +87,77 @@ async function trips() {
   return { sent };
 }
 
-async function digest() {
+// Each dated stock item gets at most one email per step, and items reaching a step on
+// the same morning share one email. A step is stamped in ops_expiry_alerts together with
+// the date it warned about, so changing an item's date starts its steps over.
+const STEPS = [30, 14, 7, 0] as const;
+
+async function expiry() {
   const today = todayEastern();
-  const { data: claimed } = await db.from("ops_alert_log").upsert({ kind: "expiry_digest", day: today }, { onConflict: "kind,day", ignoreDuplicates: true }).select("kind");
-  if (!claimed?.length) return { sent: 0, skipped: "already sent today" };
-
-  const { data, error } = await db.from("ops_stock_items")
-    .select("qty, expires_on, expiry_is_estimate, location, ops_products(name), machines(venue)")
-    .is("removed_at", null).not("expires_on", "is", null).gte("expires_on", today).lte("expires_on", addDays(today, 14)).order("expires_on");
-  if (error) throw error;
-  if (!data?.length) return { sent: 0, skipped: "nothing expiring" };
-
-  // deno-lint-ignore no-explicit-any
-  const items = (data as any[]).map((s) => ({
-    name: s.ops_products?.name ?? "Item", where: s.location === "machine" ? s.machines?.venue ?? "Machine" : "Storage unit",
-    qty: s.qty, date: s.expires_on as string, est: s.expiry_is_estimate as boolean,
-  }));
-  const soonest = items[0];
-  const list = `<ul>${items.map((i) => `<li><b>${esc(i.name)}</b> · ${esc(i.where)} · ${i.qty} units · ${esc(day(i.date))} (${daysUntil(i.date)} days${i.est ? ", estimated" : ""})</li>`).join("")}</ul>`;
+  const { data: claimed } = await db.from("ops_alert_log").upsert({ kind: "expiry_steps", day: today }, { onConflict: "kind,day", ignoreDuplicates: true }).select("kind");
+  if (!claimed?.length) return { sent: 0, skipped: "already ran today" };
   try {
-    await send(`${items.length} item${items.length === 1 ? "" : "s"} expiring in the next 2 weeks`, wrap("Expiring soon", list, `${OPS_URL}/home`, "Open Home"));
+    return await expirySteps(today);
   } catch (e) {
-    await db.from("ops_alert_log").delete().eq("kind", "expiry_digest").eq("day", today);
+    // Let a later call today try again.
+    await db.from("ops_alert_log").delete().eq("kind", "expiry_steps").eq("day", today);
+    throw e;
+  }
+}
+
+async function expirySteps(today: string) {
+  const { data, error } = await db.from("ops_stock_items")
+    .select("id, qty, expires_on, expiry_is_estimate, location, ops_products(name), machines(venue), ops_expiry_alerts(step, expires_on)")
+    .is("removed_at", null).not("expires_on", "is", null).gte("expires_on", today).lte("expires_on", addDays(today, STEPS[0])).order("expires_on");
+  if (error) throw error;
+
+  // The step an item is in today: the smallest step that is still >= its days left.
+  // Logged late (say 10 days out) it starts at the 14-day step and skips the 30.
+  // deno-lint-ignore no-explicit-any
+  const due = (data as any[]).flatMap((s) => {
+    const left = daysUntil(s.expires_on);
+    const step = [...STEPS].reverse().find((x) => x >= left)!;
+    const done = (s.ops_expiry_alerts ?? []).some((a: { step: number; expires_on: string }) => a.step === step && a.expires_on === s.expires_on);
+    return done ? [] : [{
+      id: s.id as string, step, left, date: s.expires_on as string, est: s.expiry_is_estimate as boolean, qty: s.qty,
+      name: s.ops_products?.name ?? "Item", where: s.location === "machine" ? s.machines?.venue ?? "Machine" : "Storage unit",
+    }];
+  });
+  if (!due.length) return { sent: 0, skipped: "no new steps today" };
+
+  // Stamp first so a retry can't send the same step twice; undo the stamps if the email fails.
+  const stamps = due.map((i) => ({ stock_item_id: i.id, step: i.step, expires_on: i.date }));
+  const { error: stampErr } = await db.from("ops_expiry_alerts").upsert(stamps, { onConflict: "stock_item_id,step,expires_on", ignoreDuplicates: true });
+  if (stampErr) throw stampErr;
+
+  const groups = STEPS.map((step) => ({ step, items: due.filter((i) => i.step === step) })).filter((g) => g.items.length);
+  const list = groups.map((g) => `<h3 style="margin:18px 0 6px">${esc(g.step === 0 ? "Expires today" : `Within ${g.step} days`)}</h3><ul>${g.items.map((i) =>
+    `<li><b>${esc(i.name)}</b> · ${esc(i.where)} · ${i.qty} units · ${esc(day(i.date))}${i.left > 0 ? ` (${i.left} days${i.est ? ", estimated" : ""})` : i.est ? " (estimated)" : ""}</li>`).join("")}</ul>`).join("");
+  const today0 = due.filter((i) => i.step === 0).length;
+  const subject = today0
+    ? `${today0} item${today0 === 1 ? "" : "s"} expire${today0 === 1 ? "s" : ""} today${due.length > today0 ? ` · ${due.length - today0} more coming up` : ""}`
+    : `${due.length} item${due.length === 1 ? "" : "s"} expiring soon · first on ${day(due[0].date)}`;
+  try {
+    await send(subject, wrap("Expiring soon", list, `${OPS_URL}/home`, "Open Home"));
+  } catch (e) {
+    for (const s of stamps) await db.from("ops_expiry_alerts").delete().match(s);
     throw e;
   }
   await db.from("ops_notifications").insert({
     kind: "expiry",
-    title: items.length === 1 ? `${soonest.name} expires in ${daysUntil(soonest.date)} days` : `${items.length} items expire in the next 2 weeks`,
-    body: items.slice(0, 4).map((i) => `${i.name} · ${day(i.date)}`).join(" · ") + (items.length > 4 ? " · …" : ""),
+    title: due.length === 1 ? (due[0].left === 0 ? `${due[0].name} expires today` : `${due[0].name} expires in ${due[0].left} days`) : subject,
+    body: due.slice(0, 4).map((i) => `${i.name} · ${day(i.date)}`).join(" · ") + (due.length > 4 ? " · …" : ""),
     link: "/ops/home",
   });
-  return { sent: 1, items: items.length };
+  return { sent: 1, items: due.length };
 }
 
 Deno.serve(async (req) => {
   let mode = "trips";
   try { mode = (await req.json()).mode ?? "trips"; } catch { /* default */ }
   try {
-    const out = mode === "digest" ? await digest() : await trips();
+    // "digest" is the old name the morning cron job still sends.
+    const out = mode === "expiry" || mode === "digest" ? await expiry() : await trips();
     return new Response(JSON.stringify(out), { headers: { "Content-Type": "application/json" } });
   } catch (e) {
     console.error(e);
