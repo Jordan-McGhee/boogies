@@ -257,6 +257,20 @@ export async function uploadDraftPhotos(files: File[]): Promise<string[]> {
   return paths
 }
 
+/** Removes photos from a trip: the rows, then the files. */
+export async function deleteTripPhotos(photos: { id: string; storage_path: string }[]) {
+  if (!photos.length) return
+  const { error } = await supabase.from("ops_photos").delete().in("id", photos.map((x) => x.id))
+  if (error) throw error
+  await supabase.storage.from(PHOTO_BUCKET).remove(photos.map((x) => x.storage_path))
+}
+
+/** Records photo changes in the trip's edit history. Best effort: the photos are already saved. */
+export async function logPhotoChanges(tripId: string, added: number, removed: number) {
+  if (!added && !removed) return
+  await supabase.rpc("ops_log_photo_changes", { p_trip: tripId, p_added: added, p_removed: removed })
+}
+
 /** Best effort: removes draft photos someone took back out. */
 export async function removePhotos(paths: string[]) {
   if (paths.length) await supabase.storage.from(PHOTO_BUCKET).remove(paths)

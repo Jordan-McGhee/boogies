@@ -1,13 +1,13 @@
-import { useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useParams } from "react-router-dom"
-import { ChevronLeft, Camera, PencilLine, StickyNote, Refrigerator, CalendarClock, PackageX, CircleCheck, Undo2, FileText, Archive, ArchiveRestore } from "lucide-react"
+import { ChevronLeft, X, Camera, PencilLine, StickyNote, Refrigerator, CalendarClock, PackageX, CircleCheck, Undo2, FileText, Archive, ArchiveRestore } from "lucide-react"
 import { toast } from "sonner"
 import { LoadError } from "@/ops/Layout"
 import { KindBadge } from "@/ops/pages/MyTrips"
 import { TextLink } from "@/ops/components/TextLink"
 import { MachinePicker } from "@/ops/components/MachinePicker"
 import { DatePicker } from "@/ops/components/DatePicker"
-import { archiveTrips, getMachineNotes, getTrip, getTripExtras, updateMachineNotes, listMachines, markPaid, updateTrip, uploadPhotos, useData, type Edit } from "@/ops/lib/api"
+import { archiveTrips, deleteTripPhotos, logPhotoChanges, type Photo, getMachineNotes, getTrip, getTripExtras, updateMachineNotes, listMachines, markPaid, updateTrip, uploadPhotos, useData, type Edit } from "@/ops/lib/api"
 import { fullDate, longDate, money, num, owedFor, shortDate, today, tsDay, when } from "@/ops/lib/format"
 import { useAuth } from "@/ops/lib/auth"
 import { p } from "@/ops/lib/paths"
@@ -205,7 +205,7 @@ export default function TripDetail() {
                   <div className="flex justify-between gap-3 text-xs text-muted-foreground"><span className="font-semibold text-foreground">{who(e)}</span>{when(e.changed_at)}</div>
                   <ul className="mt-1 space-y-0.5 text-sm">
                     {Object.entries(e.changes).map(([k, [a, b]]) => (
-                      <li key={k}>{k.startsWith("machine_note:") ? `${k.slice(13)} note` : FIELD[k] ?? k} {k === "notes" || k.startsWith("machine_note:") ? "changed" : <><s className="text-muted-foreground">{show(k, a)}</s> → <b>{show(k, b)}</b></>}</li>
+                      <li key={k}>{k === "photos" ? `Photos: ${[Number(a) && `${a} added`, Number(b) && `${b} removed`].filter(Boolean).join(", ")}` : <>{k.startsWith("machine_note:") ? `${k.slice(13)} note` : FIELD[k] ?? k} {k === "notes" || k.startsWith("machine_note:") ? "changed" : <><s className="text-muted-foreground">{show(k, a)}</s> → <b>{show(k, b)}</b></>}</>}</li>
                     ))}
                   </ul>
                 </li>
@@ -224,14 +224,63 @@ export default function TripDetail() {
       </div>
 
       {editing && machines.data && (
-        <EditDialog trip={t} machines={machines.data} notes={mnotes.data ?? {}} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload() }} />
+        <EditDialog trip={t} machines={machines.data} notes={mnotes.data ?? {}} photos={extras.data?.photos ?? []} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); reload() }} />
       )}
     </>
   )
 }
 
-function EditDialog({ trip, machines, notes: initialNotes, onClose, onSaved }: {
-  notes: Record<string, string>
+/** Photo grid for Edit trip: X marks a photo for removal (with Undo), Add queues new ones. Nothing changes until save. */
+function PhotoEditor({ photos, removed, onRemoved, files, onFiles, disabled }: {
+  photos: Photo[]; removed: string[]; onRemoved: (ids: string[]) => void; files: File[]; onFiles: (f: File[]) => void; disabled: boolean
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  const urls = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files])
+  useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls])
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+        {photos.map((ph, i) => {
+          const gone = removed.includes(ph.id)
+          return (
+            <div key={ph.id} className="relative aspect-square overflow-hidden rounded-lg bg-muted">
+              {ph.url && <img src={ph.url} alt={`Photo ${i + 1}`} className="size-full object-cover" />}
+              {gone ? (
+                <button type="button" disabled={disabled} onClick={() => onRemoved(removed.filter((x) => x !== ph.id))}
+                  className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-white/80 text-[10px] font-bold uppercase tracking-wider text-primary">
+                  <Undo2 className="size-4" /> Undo
+                </button>
+              ) : (
+                <button type="button" aria-label={`Remove photo ${i + 1}`} disabled={disabled} onClick={() => onRemoved([...removed, ph.id])}
+                  className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white"><X className="size-3.5" /></button>
+              )}
+            </div>
+          )
+        })}
+        {urls.map((u, i) => (
+          <div key={u} className="relative aspect-square overflow-hidden rounded-lg bg-muted">
+            <img src={u} alt={`New photo ${i + 1}`} className="size-full object-cover" />
+            <Badge className="absolute left-1 top-1 bg-brand-pink text-[10px] text-[#1d1626]">New</Badge>
+            <button type="button" aria-label={`Remove new photo ${i + 1}`} disabled={disabled} onClick={() => onFiles(files.filter((_, j) => j !== i))}
+              className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white"><X className="size-3.5" /></button>
+          </div>
+        ))}
+        <Button type="button" variant="outline" disabled={disabled} onClick={() => input.current?.click()}
+          className="aspect-square h-auto flex-col gap-1 border-dashed border-primary/40 text-primary">
+          <Camera className="size-5" /><span className="text-[10px]">Add</span>
+        </Button>
+        <input ref={input} type="file" accept="image/*" multiple hidden onChange={(e) => { onFiles([...files, ...Array.from(e.target.files ?? [])]); e.target.value = "" }} />
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {files.length || removed.length ? <>On save: {[files.length && `${files.length} added`, removed.length && `${removed.length} removed`].filter(Boolean).join(", ")}. </> : null}
+        Nothing changes until you tap Save changes.
+      </p>
+    </div>
+  )
+}
+
+function EditDialog({ trip, machines, notes: initialNotes, photos, onClose, onSaved }: {
+  notes: Record<string, string>; photos: Photo[]
   trip: NonNullable<Awaited<ReturnType<typeof getTrip>>>; machines: Awaited<ReturnType<typeof listMachines>>; onClose: () => void; onSaved: () => void
 }) {
   const [date, setDate] = useState(trip.trip_date)
@@ -240,6 +289,8 @@ function EditDialog({ trip, machines, notes: initialNotes, onClose, onSaved }: {
   const [miles, setMiles] = useState(String(trip.miles))
   const [notes, setNotes] = useState(trip.notes ?? "")
   const [mn, setMn] = useState<Record<string, string>>(initialNotes)
+  const [removed, setRemoved] = useState<string[]>([])
+  const [files, setFiles] = useState<File[]>([])
   const [busy, setBusy] = useState(false)
   const save = async () => {
     setBusy(true)
@@ -253,6 +304,14 @@ function EditDialog({ trip, machines, notes: initialNotes, onClose, onSaved }: {
       await updateTrip(trip.id, patch, sameMachines ? undefined : ms)
       const changed = Object.fromEntries(ms.filter((m) => (mn[m]?.trim() || "") !== (initialNotes[m] ?? "")).map((m) => [m, mn[m] ?? null]))
       await updateMachineNotes(trip.id, changed)
+      let added = 0
+      if (files.length) {
+        added = await uploadPhotos(trip.id, files)
+        if (added < files.length) toast.warning(`${files.length - added} photo${files.length - added === 1 ? "" : "s"} didn't upload`)
+      }
+      const gone = photos.filter((x) => removed.includes(x.id))
+      await deleteTripPhotos(gone)
+      await logPhotoChanges(trip.id, added, gone.length)
       toast.success("Trip updated")
       onSaved()
     } catch (e) {
@@ -271,6 +330,10 @@ function EditDialog({ trip, machines, notes: initialNotes, onClose, onSaved }: {
             <div className="space-y-1.5"><Label className="text-xs font-bold uppercase tracking-wider text-primary">Miles</Label><Input inputMode="decimal" value={miles} onChange={(e) => setMiles(e.target.value)} className="h-11" /></div>
           </div>
           <p className="rounded-lg bg-secondary px-3 py-2 text-sm text-secondary-foreground">Owed: <b>{money(owedFor(num(hours), num(miles)))}</b></p>
+          <div className="space-y-1.5">
+            <Label className="text-xs font-bold uppercase tracking-wider text-primary">Photos</Label>
+            <PhotoEditor photos={photos} removed={removed} onRemoved={setRemoved} files={files} onFiles={setFiles} disabled={busy} />
+          </div>
           {ms.map((m) => (
             <div key={m} className="space-y-1.5">
               <Label className="text-xs font-bold uppercase tracking-wider text-primary">{machines.find((x) => x.id === m)?.name ?? "Machine"} note</Label>
