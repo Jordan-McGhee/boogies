@@ -8,25 +8,21 @@ import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Alert as UiAlert, AlertDescription } from "@/components/ui/alert";
 
-import bg from "@/assets/bg.png";
-import wordmark from "@/assets/boogies/wordmark.png";
+import goldBoogie from "@/assets/boogies/gold-boogie-sm.webp";
 
-export const PINK = "#ff4fd0";
-export const PURPLE = "#3e1e65";
-export const DEEP = "#2a1347";
-export const INK = "#1f0b36";
-export const MUTED = "#e4d6f7";
+export const PINK = "#fad458";
+export const PURPLE = "#1c1c1c";
+export const DEEP = "#161616";
+export const INK = "#121212";
+export const MUTED = "#bdb5a2";
 
-const display = { fontFamily: "'Luckiest Guy', cursive" } as const;
+const display = { fontFamily: "var(--font-display)", fontWeight: 800, textTransform: "uppercase" } as const;
 
-/** Full-height page with the starburst background under a 50% dark purple overlay. */
+/** Full-height page on the black-and-gold starburst. */
 export function Page({ children, className }: { children: ReactNode; className?: string }) {
     return (
         <div
-            className="min-h-dvh w-full text-white font-body bg-[#2a1347] bg-cover bg-center"
-            style={{
-                backgroundImage: `linear-gradient(rgba(42,19,71,0.5), rgba(42,19,71,0.5)), url(${bg})`,
-            }}
+            className="min-h-dvh w-full text-white font-body bg-rays"
         >
             <div className={cn("mx-auto flex min-h-dvh w-full max-w-[440px] flex-col gap-5 px-6 pt-7 pb-8", className)}>
                 {children}
@@ -37,8 +33,12 @@ export function Page({ children, className }: { children: ReactNode; className?:
 
 export function Wordmark() {
     return (
-        <div className="flex justify-center">
-            <img src={wordmark} alt="Boogie's" className="h-auto w-[150px]" />
+        <div className="flex items-center justify-center gap-2.5" aria-label="Boogie's Mini Markets" role="img">
+            <img src={goldBoogie} alt="" className="h-12 w-auto" />
+            <span className="flex flex-col font-display font-extrabold uppercase leading-[0.9]">
+                <span className="text-gold text-[30px]">Boogie’s</span>
+                <span className="text-gold text-[15px] tracking-[0.02em]">Mini Markets</span>
+            </span>
         </div>
     );
 }
@@ -68,15 +68,15 @@ export function LocationChip({ venue, code }: { venue: string; code: string }) {
 
 type ButtonProps = ComponentProps<typeof Button>;
 
-/** Pink pill button in Luckiest Guy. The 5px top padding optically centres the font. */
+/** Gold pill button in the display face. */
 export const PrimaryButton = forwardRef<HTMLButtonElement, ButtonProps>(({ className, children, ...props }, ref) => (
     <Button
         ref={ref}
         {...props}
         className={cn(
-            "h-14 w-full shrink-0 rounded-full bg-[#ff4fd0] pt-[5px] text-[22px] font-normal tracking-[0.5px] text-[#1f0b36] shadow-none",
-            "hover:bg-[#ff4fd0] hover:text-[#1f0b36] hover:brightness-105 disabled:opacity-60",
-            "focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#2a1347]",
+            "h-14 w-full shrink-0 rounded-full bg-gold-gradient text-[22px] font-normal tracking-[0.5px] text-[#121212] shadow-none",
+            "hover:bg-gold-gradient hover:text-[#121212] hover:brightness-105 disabled:opacity-60",
+            "focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#161616]",
             className,
         )}
         style={display}
@@ -109,7 +109,7 @@ export function BackButton({ onClick }: { onClick: () => void }) {
             size="icon"
             onClick={onClick}
             aria-label="Back"
-            className="size-11 shrink-0 rounded-full bg-[#3e1e65] text-white shadow-none hover:bg-[#4d2780] hover:text-white [&_svg]:size-5"
+            className="size-11 shrink-0 rounded-full bg-[#1c1c1c] text-white shadow-none hover:bg-[#262626] hover:text-white [&_svg]:size-5"
         >
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M15 6l-6 6 6 6" />
@@ -172,7 +172,7 @@ export function ChoiceChips<T extends string>({
                         className={cn(
                             "h-auto min-h-11 rounded-full border-2 border-white/30 bg-transparent px-4 text-[14px] font-semibold whitespace-normal text-white",
                             "hover:bg-white/10 hover:text-white",
-                            "data-[state=on]:border-[#ff4fd0] data-[state=on]:bg-[#ff4fd0] data-[state=on]:font-bold data-[state=on]:text-[#1f0b36]",
+                            "data-[state=on]:border-[#fad458] data-[state=on]:bg-[#fad458] data-[state=on]:font-bold data-[state=on]:text-[#121212]",
                         )}
                     >
                         {opt}
@@ -214,7 +214,7 @@ export function Field({
 }
 
 const inputBase =
-    "w-full rounded-xl border bg-[#2a1347] px-3.5 text-base md:text-base text-white shadow-none placeholder:text-white/40 focus-visible:ring-2 focus-visible:ring-[#ff4fd0]/50 focus-visible:border-[#ff4fd0] [color-scheme:dark]";
+    "w-full rounded-xl border bg-[#161616] px-3.5 text-base md:text-base text-white shadow-none placeholder:text-white/40 focus-visible:ring-2 focus-visible:ring-[#fad458]/50 focus-visible:border-[#fad458] [color-scheme:dark]";
 
 export function TextInput({ invalid, className, ...props }: ComponentProps<typeof Input> & { invalid?: boolean }) {
     return (
@@ -296,7 +296,7 @@ export function InstagramIcon() {
 }
 
 const linkPill =
-    "flex h-[52px] items-center justify-center gap-2.5 rounded-full border border-white/20 text-[15px] font-bold text-white no-underline hover:text-[#ff4fd0]";
+    "flex h-[52px] items-center justify-center gap-2.5 rounded-full border border-white/20 text-[15px] font-bold text-white no-underline hover:text-[#fad458]";
 
 export const INSTAGRAM_URL = "https://instagram.com/boogies_atl";
 

@@ -10,17 +10,18 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-white text-[#3e1e65] shadow hover:bg-[#f67ceb] hover:text-white ",
+          "bg-gold-gradient text-[#121212] shadow hover:brightness-105",
         destructive:
           "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
         outline:
-          "border border-white bg-transparent shadow-sm hover:bg-[#3E1E65] hover:text-white hover:border-none",
+          "border border-[#fad458] bg-transparent text-[#fad458] shadow-sm hover:bg-[#fad458]/10",
         secondary:
           "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80",
         ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline",
-        accent: "bg-[#f67ceb] text-white shadow hover:bg-[#f67ceb] ",
-        pink: "bg-[#f67ceb] text-white shadow hover:bg-white hover:text-[#f67ceb]",
+        accent: "bg-gold-gradient text-[#121212] shadow hover:brightness-105",
+        // "pink" kept as a name so existing callers work; it is the gold button now.
+        pink: "bg-gold-gradient font-display text-base font-bold uppercase tracking-wide text-[#121212] shadow hover:brightness-105",
       },
       size: {
         default: "h-9 px-4 py-2",

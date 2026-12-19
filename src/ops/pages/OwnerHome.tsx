@@ -56,17 +56,17 @@ export default function OwnerHome() {
     <>
       <PageTitle title="Home" sub={todayLong()} />
       {editNote && (
-        <Alert className="relative mb-6 border-amber-300 bg-amber-50 pr-12 text-amber-950">
+        <Alert className="relative mb-6 border-[#5c4a1e] bg-[#1f1a10] pr-12 text-[#fefdd3]">
           <PencilLine />
           <AlertTitle className="uppercase tracking-wider">{editNote.title}</AlertTitle>
-          <AlertDescription className="text-amber-900">
+          <AlertDescription className="text-[#e8c46a]">
             <p>{editNote.body} · {when(editNote.created_at)}</p>
             <div className="mt-2 flex gap-2">
-              <Button asChild size="sm" variant="outline" className="h-8 border-amber-300 bg-white"><Link to={dbLink(editNote.link)} onClick={() => notifs.markRead(editNote.id)}>Review</Link></Button>
-              <TextLink to="/alerts" className="self-center px-2 text-amber-900">All notifications</TextLink>
+              <Button asChild size="sm" variant="outline" className="h-8 border-[#5c4a1e] bg-transparent"><Link to={dbLink(editNote.link)} onClick={() => notifs.markRead(editNote.id)}>Review</Link></Button>
+              <TextLink to="/alerts" className="self-center px-2 text-[#e8c46a]">All notifications</TextLink>
             </div>
           </AlertDescription>
-          <Button variant="ghost" size="icon" className="absolute right-2 top-2 size-8 text-amber-900 hover:bg-amber-100" aria-label="Clear this notice"
+          <Button variant="ghost" size="icon" className="absolute right-2 top-2 size-8 text-[#e8c46a] hover:bg-[#2a2418]" aria-label="Clear this notice"
             onClick={() => {
               notifs.dismiss(editNote.id)
               toast("Cleared", { description: <>Still in the <TextLink to={appPath(editNote.link)}>trip edit history</TextLink>.</>, action: { label: "Undo", onClick: () => notifs.restore(editNote) } })

@@ -21,7 +21,7 @@ export default function PromoBanner() {
     };
 
     return (
-        <div className="w-full bg-[#f67ceb] overflow-hidden">
+        <div className="w-full bg-[#fad458] overflow-hidden">
             <div className="relative h-16 flex items-center">
                 {/* Marquee */}
                 <motion.div
@@ -52,7 +52,7 @@ export default function PromoBanner() {
                             localStorage.setItem("promoDismissed", "true");
                             setIsVisible(false);
                         }}
-                        className="flex items-center justify-center w-8 h-8 rounded-full bg-white text-[#f67ceb] hover:bg-white/30 transition text-lg font-bold"
+                        className="flex items-center justify-center w-8 h-8 rounded-full bg-white text-[#fad458] hover:bg-white/30 transition text-lg font-bold"
                         aria-label="Dismiss banner"
                     >
                         ×

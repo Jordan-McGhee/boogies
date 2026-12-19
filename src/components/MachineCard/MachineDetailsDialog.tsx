@@ -4,7 +4,6 @@ import { X, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ShieldPersonIcon, PickleballIcon } from "@/icons/icons";
 import { requestMachine } from "@/lib/requestMachine";
-import starburst from "@/assets/small-bg.png";
 
 import type { Machine } from "@/types";
 
@@ -37,14 +36,14 @@ export default function MachineDetailsDialog({ machine, onOpenChange }: MachineD
     return (
         <Dialog.Root open={!!machine} onOpenChange={onOpenChange}>
             <Dialog.Portal>
-                <Dialog.Overlay className="fixed inset-0 z-50 bg-[#140824]/70 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+                <Dialog.Overlay className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm data-[state=open]:animate-in data-[state=open]:fade-in-0" />
                 <Dialog.Content
-                    className="fixed z-50 inset-0 md:inset-auto md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:w-[min(1000px,calc(100vw-48px))] md:max-h-[calc(100vh-48px)] overflow-y-auto bg-[#3e1e65] text-white md:rounded-3xl md:border md:border-white/10 shadow-2xl focus:outline-none"
+                    className="fixed z-50 inset-0 md:inset-auto md:left-1/2 md:top-1/2 md:-translate-x-1/2 md:-translate-y-1/2 md:w-[min(1000px,calc(100vw-48px))] md:max-h-[calc(100vh-48px)] overflow-y-auto bg-[#1c1c1c] text-white md:rounded-3xl md:border md:border-[#2a2418] shadow-2xl focus:outline-none"
                 >
                     {machine && details && (
                         <div className="sticky top-0 z-10 flex justify-end px-4 pt-4 -mb-16 md:hidden pointer-events-none">
                             <Dialog.Close
-                                className="pointer-events-auto size-11 rounded-full bg-[#3e1e65]/90 border border-white/25 flex items-center justify-center cursor-pointer shadow-lg"
+                                className="pointer-events-auto size-11 rounded-full bg-[#1c1c1c]/90 border border-white/25 flex items-center justify-center cursor-pointer shadow-lg"
                                 aria-label="Close"
                             >
                                 <X className="size-5" />
@@ -56,8 +55,7 @@ export default function MachineDetailsDialog({ machine, onOpenChange }: MachineD
                             {/* LEFT: photo + wraps */}
                             <div className="md:w-[400px] md:shrink-0 p-5 md:p-7 flex flex-col gap-4">
                                 <div
-                                    className="relative h-72 md:h-auto md:min-h-[440px] md:flex-1 rounded-2xl bg-[#9d4dff] bg-cover bg-center flex items-center justify-center p-6 overflow-hidden"
-                                    style={{ backgroundImage: `url(${starburst})` }}
+                                    className="relative h-72 md:h-auto md:min-h-[440px] md:flex-1 rounded-2xl bg-[#161616] bg-[radial-gradient(ellipse_at_50%_85%,rgba(250,212,88,0.18),rgba(0,0,0,0)_65%)] bg-cover bg-center flex items-center justify-center p-6 overflow-hidden"
                                 >
                                     <img
                                         key={image}
@@ -93,7 +91,7 @@ export default function MachineDetailsDialog({ machine, onOpenChange }: MachineD
                                         </div>
                                         {details.customBranding && (
                                             <p className="text-sm text-white/80 leading-relaxed">
-                                                <span className="font-semibold text-[#f67ceb]">Custom branding: </span>
+                                                <span className="font-semibold text-[#fad458]">Custom branding: </span>
                                                 {details.customBranding}
                                             </p>
                                         )}
@@ -115,7 +113,7 @@ export default function MachineDetailsDialog({ machine, onOpenChange }: MachineD
                                         <span className="text-xs font-semibold tracking-widest uppercase text-white/65">
                                             {INDUSTRY_LABEL[machine.industry ?? ""] ?? ""}
                                         </span>
-                                        <Dialog.Title className="text-3xl sm:text-4xl text-[#f67ceb] font-display tracking-wide">
+                                        <Dialog.Title className="text-4xl sm:text-5xl text-gold font-display font-extrabold">
                                             Boogie&apos;s {machine.name}
                                             {machine.extra_info && (
                                                 <span className="ml-2 text-base font-sans font-semibold tracking-normal text-white/75">({machine.extra_info})</span>
@@ -157,7 +155,7 @@ export default function MachineDetailsDialog({ machine, onOpenChange }: MachineD
                                         ] as const).map(([letter, label, value]) => (
                                             <div key={letter} className="rounded-2xl bg-white/[0.07] px-2 py-3 sm:px-4 flex flex-col sm:flex-row items-center gap-2 sm:gap-3 text-center sm:text-left">
                                                 <span
-                                                    className="size-8 sm:size-9 shrink-0 rounded-lg bg-[#f67ceb] text-[#3e1e65] font-bold flex items-center justify-center"
+                                                    className="size-8 sm:size-9 shrink-0 rounded-lg bg-gold-gradient text-[#121212] font-bold flex items-center justify-center"
                                                     aria-hidden="true"
                                                 >
                                                     {letter}
@@ -177,7 +175,7 @@ export default function MachineDetailsDialog({ machine, onOpenChange }: MachineD
                                     <p className="text-sm font-semibold">{details.sellsLabel ?? "What it sells"}</p>
                                     <div className="flex flex-wrap gap-2">
                                         {details.sells.map((item) => (
-                                            <span key={item} className="px-3 py-1.5 rounded-full bg-[#f67ceb]/15 border border-[#f67ceb]/45 text-sm">
+                                            <span key={item} className="px-3 py-1.5 rounded-full bg-[#fad458]/15 border border-[#fad458]/45 text-sm">
                                                 {item}
                                             </span>
                                         ))}

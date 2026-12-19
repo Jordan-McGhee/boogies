@@ -15,7 +15,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/ops/ui/tabs"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger, SheetFooter, SheetClose } from "@/ops/ui/sheet"
 
 const ICON = { edit: PencilLine, trip: Route, low: PackageX, expiry: CalendarClock, request: MessageSquare, notice: TriangleAlert }
-const TINT = { edit: "bg-amber-100 text-amber-800", trip: "bg-secondary text-primary", low: "bg-rose-100 text-rose-800", expiry: "bg-orange-100 text-orange-800", request: "bg-sky-100 text-sky-800", notice: "bg-pink-100 text-pink-800" }
+const TINT = { edit: "bg-[#2a2418] text-[#fad458]", trip: "bg-secondary text-primary", low: "bg-rose-500/15 text-rose-300", expiry: "bg-orange-500/15 text-orange-300", request: "bg-sky-500/15 text-sky-300", notice: "bg-pink-500/15 text-pink-300" }
 
 function clearWithUndo(n: Notif) {
   notifs.dismiss(n.id)
@@ -48,9 +48,9 @@ export function NotifBell({ dark }: { dark?: boolean }) {
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={`Notifications, ${unread} unread`} className={cn("relative", dark && "text-white hover:bg-white/10 hover:text-white")}>
+        <Button variant="ghost" size="icon" aria-label={`Notifications, ${unread} unread`} className={cn("relative", dark && "text-[#d8d1bf] hover:bg-white/5 hover:text-primary")}>
           <Bell className="size-5" />
-          {unread > 0 && <span className="absolute -right-0.5 -top-0.5 flex size-5 items-center justify-center rounded-full bg-brand-pink text-[10px] font-bold text-[#1d1626]">{unread}</span>}
+          {unread > 0 && <span className="absolute -right-0.5 -top-0.5 flex size-5 items-center justify-center rounded-full bg-brand-pink text-[10px] font-bold text-[#121212]">{unread}</span>}
         </Button>
       </SheetTrigger>
       <SheetContent className="w-full gap-0 sm:max-w-md">

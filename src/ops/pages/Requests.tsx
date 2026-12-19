@@ -64,7 +64,7 @@ function ProductGroup({ g }: { g: Group }) {
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="border-b last:border-b-0">
       <div className="flex items-start gap-3 px-3 py-3 sm:items-center sm:gap-4 sm:px-4">
-        <div className={cn("flex size-14 shrink-0 flex-col items-center justify-center rounded-xl", n > 1 ? "bg-primary text-white" : "bg-secondary text-primary")}>
+        <div className={cn("flex size-14 shrink-0 flex-col items-center justify-center rounded-xl", n > 1 ? "bg-primary text-primary-foreground" : "bg-secondary text-primary")}>
           <span className="font-heading text-xl font-bold leading-none">{n}×</span>
           <span className="mt-0.5 text-[9px] font-bold uppercase tracking-wider opacity-80">asked</span>
         </div>
@@ -183,7 +183,7 @@ function IssueCard({ r }: { r: Req }) {
   return (
     <Card className="gap-0 py-0">
       <CardContent className="flex items-start gap-3 p-4 sm:p-5">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-800"><Wrench className="size-5" /></span>
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#2a2418] text-[#fad458]"><Wrench className="size-5" /></span>
         <div className="min-w-0 flex-1">
           <p className="font-semibold">{r.issue} <span className="font-normal text-muted-foreground">· {machineName(r)}</span></p>
           {r.details && <p className="mt-1 break-words text-sm">{soldOut ? <>Item: <b>{r.details}</b></> : `“${r.details}”`}</p>}
@@ -243,7 +243,7 @@ export default function Requests() {
           {TABS.map(({ v, label, short, icon: Icon }) => (
             <TabsTrigger key={v} value={v} className="gap-1.5 px-2 py-1.5 text-[11px] font-bold uppercase tracking-wider sm:px-3">
               <Icon className="hidden size-4 sm:block" /><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span>
-              {counts[v] > 0 && <span className="rounded-full bg-brand-pink px-1.5 text-[10px] font-bold text-[#1d1626]">{counts[v]}</span>}
+              {counts[v] > 0 && <span className="rounded-full bg-brand-pink px-1.5 text-[10px] font-bold text-[#121212]">{counts[v]}</span>}
             </TabsTrigger>
           ))}
         </TabsList>
@@ -252,7 +252,7 @@ export default function Requests() {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <ToggleGroup type="single" value={show} onValueChange={(v) => v && setShow(v)} className="rounded-lg border bg-card p-0.5">
           {[["open", "Open"], ["done", "Done"], ["all", "All"], ["spam", "Spam"]].map(([v, l]) => (
-            <ToggleGroupItem key={v} value={v} className="h-8 px-3 text-[11px] font-bold uppercase tracking-wider data-[state=on]:bg-primary data-[state=on]:text-white sm:px-4">{l}</ToggleGroupItem>
+            <ToggleGroupItem key={v} value={v} className="h-8 px-3 text-[11px] font-bold uppercase tracking-wider data-[state=on]:bg-primary data-[state=on]:text-primary-foreground sm:px-4">{l}</ToggleGroupItem>
           ))}
         </ToggleGroup>
         {tab === "products" && (

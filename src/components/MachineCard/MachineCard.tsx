@@ -8,7 +8,6 @@ import { PickleballIcon, ShieldPersonIcon } from "@/icons/icons";
 // types import
 import type { MachineCardProps } from "@/types";
 import { requestMachine } from "@/lib/requestMachine";
-import starburst from "@/assets/small-bg.png";
 
 export default function MachineCard({ machine, onOpenDetails }: MachineCardProps) {
     const { name, description, images, perk, extra_info } = machine;
@@ -25,19 +24,18 @@ export default function MachineCard({ machine, onOpenDetails }: MachineCardProps
     }
 
     return (
-        <Card className="p-5 w-[300px] md:w-[320px] bg-[#3e1e65] rounded-2xl shadow-xl border border-white/10">
+        <Card className="p-5 w-[300px] md:w-[320px] bg-[#1c1c1c] rounded-2xl shadow-xl border border-[#2a2418] text-[#e9e4d6]">
 
             {/* IMAGE CAROUSEL */}
             <div
-                className="w-full relative h-48 mb-4 rounded-lg bg-[#9d4dff] bg-cover bg-center overflow-hidden"
-                style={{ backgroundImage: `url(${starburst})` }}
+                className="w-full relative h-56 mb-4 rounded-lg overflow-hidden bg-[#161616] bg-[radial-gradient(ellipse_at_50%_85%,rgba(250,212,88,0.16),rgba(0,0,0,0)_65%)]"
             >
                 {/* Image indicators (vertical) — show when there are 2+ images */}
                 {images && images.length >= 2 && (
                     <div className="absolute top-3 right-3 flex flex-col gap-2 z-20">
                         {[
-                            '#773ac1', // first
-                            '#121212', // second
+                            '#121212', // first: Luxury wrap
+                            '#773ac1', // second: Signature purple
                             '#e1e1e1', // third
                         ].slice(0, Math.min(3, images.length)).map((color, i) => (
                             <button
@@ -45,7 +43,7 @@ export default function MachineCard({ machine, onOpenDetails }: MachineCardProps
                                 type="button"
                                 onClick={() => setIndex(i)}
                                 aria-label={`Show image ${i + 1}`}
-                                className={`rounded-full transition-transform focus:outline-none border border-white/10 ${index === i ? 'ring-2 ring-white scale-105' : ''}`}
+                                className={`rounded-full transition-transform focus:outline-none border border-white/30 ${index === i ? 'ring-2 ring-[#fad458] scale-105' : ''}`}
                                 style={{
                                     width: index === i ? 14 : 12,
                                     height: index === i ? 14 : 12,
@@ -80,19 +78,19 @@ export default function MachineCard({ machine, onOpenDetails }: MachineCardProps
             </div>
             
             {/* PERK BADGE */}
-            <div className="flex items-center space-x-2 mb-2 text-white">
+            <div className="flex items-center space-x-2 mb-2 text-[#fad458]">
                 {perkIcon}
                 <span className="text-sm">{perk}</span>
             </div>
 
             {/* MACHINE NAME */}
-            <p className="text-2xl my-1 text-left text-[#f67ceb] font-display tracking-wide">
-                <span>{name}</span> <span className="text-sm text-white/70 font-sans font-bold tracking-normal">{extra_info ? `(${extra_info})` : null}</span>
+            <p className="text-3xl my-1 text-left text-[#fefdd3] font-display font-bold">
+                <span>{name}</span> <span className="text-sm text-[#bdb5a2] font-sans font-semibold normal-case tracking-normal">{extra_info ? `(${extra_info})` : null}</span>
             </p>
 
 
             {/* DESCRIPTION */}
-            <p className="text-white/70 text-sm mb-4 text-left font-sub leading-relaxed">
+            <p className="text-[#bdb5a2] text-[15px] mb-4 text-left font-sub leading-relaxed">
                 {description}
             </p>
 

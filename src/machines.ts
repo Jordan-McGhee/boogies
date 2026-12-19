@@ -31,8 +31,8 @@ const MINI_MARKET_CUSTOM_BRANDING =
     "Want it in your colors? Every mini market can be custom wrapped with your brand.";
 
 const wrapsFor = (signature: string, luxury: string): MachineWrap[] => [
-    { name: "Signature", sub: "Boogie's purple", image: signature, swatch: "#9d4dff", ring: "#f67ceb" },
     { name: "Luxury", sub: "Black & gold", image: luxury, swatch: "#121212", ring: "#d4af37" },
+    { name: "Signature", sub: "Boogie's purple", image: signature, swatch: "#9d4dff", ring: "#f67ceb" },
 ];
 
 const miniMarketSpecs = (power: string, weight: string) => [
@@ -132,7 +132,7 @@ export const mini_market_machines: Machine[] = [
         perk: "AI-Integrated",
         description:
             "A compact solution offering full AI-powered checkout in a smaller footprint. Better for tight fits!",
-        images: [slim_side, slim_side_luxury],
+        images: [slim_side_luxury, slim_side],
         details: slimDetails,
     },
     {
@@ -142,7 +142,7 @@ export const mini_market_machines: Machine[] = [
         perk: "AI-Integrated",
         description:
             "A streamlined single-column AI-enabled vending unit with smart tracking and fast grab-and-go access.",
-        images: [single_side, single_side_luxury],
+        images: [single_side_luxury, single_side],
         details: singleDetails,
     },
     {
@@ -152,7 +152,7 @@ export const mini_market_machines: Machine[] = [
         perk: "AI-Integrated",
         description:
             "A compact  machine designed for frozen food items. Perfect for quick meals and ice cream on the go!",
-        images: [freeze_side, freeze_side_luxury],
+        images: [freeze_side_luxury, freeze_side],
         details: freezeDetails,
     },
     {
@@ -162,7 +162,7 @@ export const mini_market_machines: Machine[] = [
         perk: "AI-Integrated",
         description:
             "A spacious, AI-powered double-column machine built for higher-traffic locations and broader product variety.",
-        images: [double_side, double_side_luxury],
+        images: [double_side_luxury, double_side],
         details: doubleDetails,
     },
 ];

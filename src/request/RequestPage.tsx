@@ -1,3 +1,4 @@
+import { DISPLAY } from "@/lib/brand";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { motion } from "framer-motion";
@@ -10,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 
 import { trackEvent } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
-import boogie from "@/assets/boogies/boogie.png";
+import boogie from "@/assets/boogies/gold-boogie-sm.webp";
 
 import { lookupMachine, submitRequest } from "./api";
 import type { MachineInfo, RequestKind, RequestPayload } from "./api";
@@ -238,11 +239,11 @@ function CodeStep({ onFound }: { onFound: (m: MachineInfo) => void }) {
                                         invalid
                                             ? "border-[#ff5a6e] bg-[#3a0f2a]"
                                             : code[i]
-                                              ? "border-[#ff4fd0] bg-[#2a1347]"
-                                              : "border-white/25 bg-[#2a1347]",
+                                              ? "border-[#fad458] bg-[#161616]"
+                                              : "border-white/25 bg-[#161616]",
                                         "data-[active=true]:ring-2 data-[active=true]:ring-white/60",
                                     )}
-                                    style={{ fontFamily: "'Luckiest Guy', cursive" }}
+                                    style={DISPLAY}
                                 />
                             ))}
                         </InputOTPGroup>
@@ -299,7 +300,7 @@ function MenuStep({
                     type="button"
                     variant="link"
                     onClick={onChangeMachine}
-                    className="h-auto px-2 py-1.5 text-sm font-semibold text-white no-underline hover:text-[#ff4fd0] hover:no-underline"
+                    className="h-auto px-2 py-1.5 text-sm font-semibold text-white no-underline hover:text-[#fad458] hover:no-underline"
                 >
                     Wrong machine? <span className="underline">Change code</span>
                 </Button>
@@ -347,7 +348,7 @@ function MenuCard({ title, sub, swatch, icon, onClick }: { title: string; sub: s
         <Button
             type="button"
             onClick={onClick}
-            className="h-auto min-h-[88px] w-full items-center justify-start gap-4 rounded-[20px] border border-white/12 bg-[#3e1e65] p-5 text-left font-normal whitespace-normal text-white shadow-none transition-transform hover:bg-[#4a2478] hover:text-white active:scale-[0.98] [&_svg]:size-auto"
+            className="h-auto min-h-[88px] w-full items-center justify-start gap-4 rounded-[20px] border border-white/12 bg-[#1c1c1c] p-5 text-left font-normal whitespace-normal text-white shadow-none transition-transform hover:bg-[#262626] hover:text-white active:scale-[0.98] [&_svg]:size-auto"
         >
             <span className="flex size-[52px] shrink-0 items-center justify-center rounded-2xl" style={{ background: swatch }}>
                 <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke={INK} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -355,7 +356,7 @@ function MenuCard({ title, sub, swatch, icon, onClick }: { title: string; sub: s
                 </svg>
             </span>
             <span className="flex grow flex-col gap-1">
-                <span className="text-[21px] tracking-[0.3px]" style={{ fontFamily: "'Luckiest Guy', cursive" }}>
+                <span className="text-[21px] tracking-[0.3px]" style={DISPLAY}>
                     {title}
                 </span>
                 <span className="text-sm" style={{ color: MUTED }}>
@@ -532,7 +533,7 @@ function CheckPopup({
         >
             <DialogContent
                 className={cn(
-                    "w-[calc(100%-48px)] max-w-[390px] items-center gap-3.5 rounded-3xl border-white/15 bg-[#3e1e65] px-[22px] pt-7 pb-[22px] text-center text-white shadow-[0_24px_60px_rgba(0,0,0,0.45)]",
+                    "w-[calc(100%-48px)] max-w-[390px] items-center gap-3.5 rounded-3xl border-white/15 bg-[#1c1c1c] px-[22px] pt-7 pb-[22px] text-center text-white shadow-[0_24px_60px_rgba(0,0,0,0.45)]",
                     "[&>button:last-child]:hidden",
                 )}
                 onOpenAutoFocus={(e) => {
@@ -555,7 +556,7 @@ function CheckPopup({
                         )}
                     </svg>
                 </div>
-                <DialogTitle className="mt-1 text-[30px] font-normal leading-[1.1] tracking-normal" style={{ fontFamily: "'Luckiest Guy', cursive" }}>
+                <DialogTitle className="mt-1 text-[30px] font-normal leading-[1.1] tracking-normal" style={DISPLAY}>
                     {title}
                 </DialogTitle>
                 <DialogDescription className="m-0 text-[15px] leading-[1.55]" style={{ color: MUTED }}>

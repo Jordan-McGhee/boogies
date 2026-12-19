@@ -18,7 +18,7 @@ function Shell({ title, blurb, children }: { title: string; blurb: string; child
       <div className="mb-8"><Logo big /></div>
       <Card className="w-full max-w-sm">
         <CardHeader className="text-center">
-          <CardTitle className="font-['Luckiest_Guy'] text-3xl font-normal tracking-wide text-primary">{title}</CardTitle>
+          <CardTitle className="text-gold font-heading text-4xl font-extrabold uppercase">{title}</CardTitle>
           <CardDescription>{blurb}</CardDescription>
         </CardHeader>
         <CardContent>{children}</CardContent>

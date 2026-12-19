@@ -466,16 +466,16 @@ function DraftBanner({ draft, machines, onContinue, onDiscard }: { draft: TripDr
   const notes = d.machines.filter((m) => d.machineNotes[m]?.trim()).length
   const bits = [names, d.hours && `${d.hours} h`, d.miles && `${d.miles} mi`, draft.photo_paths.length && plural(draft.photo_paths.length, "photo"), notes && plural(notes, "machine note")].filter(Boolean).join(" · ")
   return (
-    <Alert className={cn("mb-6", stale ? "border-amber-300 bg-amber-50 text-amber-950" : "border-primary/30 bg-secondary/60")}>
+    <Alert className={cn("mb-6", stale ? "border-[#5c4a1e] bg-[#1f1a10] text-[#fefdd3]" : "border-primary/30 bg-secondary/60")}>
       <FileClock />
       <AlertTitle className="uppercase tracking-wider">
         {stale ? `You still have a draft from ${longDate(tsDay(draft.updated_at))}` : `You have a draft from ${longDate(tsDay(draft.updated_at))} · ${clock(draft.updated_at)}`}
       </AlertTitle>
-      <AlertDescription className={stale ? "text-amber-900" : ""}>
+      <AlertDescription className={stale ? "text-[#e8c46a]" : ""}>
         <p>{bits}{stale ? ". Submit it so it counts toward what you're owed." : ""}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <Button size="sm" onClick={onContinue}><Play /> Continue draft</Button>
-          <Button size="sm" variant="outline" className="bg-white" onClick={onDiscard}><Trash2 /> Discard</Button>
+          <Button size="sm" variant="outline" onClick={onDiscard}><Trash2 /> Discard</Button>
         </div>
       </AlertDescription>
     </Alert>
@@ -569,7 +569,7 @@ function NoteTab({ machines, products, onFix, onDone }: { machines: Machine[] | 
         <CardHeader className="flex-row items-center justify-between">
           <div><CardTitle className="text-sm">What we read</CardTitle><CardDescription>Check it, then confirm</CardDescription></div>
           {state === "reading" && <Badge variant="secondary" className="gap-1.5"><Spinner className="size-3" /> Reading</Badge>}
-          {(state === "done" || state === "saving") && <Badge className="gap-1 bg-success text-white"><CheckCircle2 className="size-3" /> Done</Badge>}
+          {(state === "done" || state === "saving") && <Badge className="gap-1 bg-success text-[#121212]"><CheckCircle2 className="size-3" /> Done</Badge>}
           {state === "idle" && <Badge variant="outline"><Sparkles className="size-3" /> Waiting</Badge>}
         </CardHeader>
         <CardContent className="space-y-3 text-sm">

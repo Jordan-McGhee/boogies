@@ -116,7 +116,7 @@ export default function TripDetail() {
               <div className="flex flex-wrap gap-2.5">
                 {t.machine_ids.length === 0 && <span className="text-sm text-muted-foreground">None listed</span>}
                 {t.machine_ids.map((m) => (
-                  <span key={m} className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 font-heading text-lg font-bold uppercase tracking-wide text-primary-foreground shadow-[3px_3px_0_#ff4fd0]">
+                  <span key={m} className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-2.5 font-heading text-lg font-bold uppercase tracking-wide text-primary-foreground shadow-[3px_3px_0_#fad458]">
                     <Refrigerator className="size-4 opacity-80" />{mName(m) || "…"}
                   </span>
                 ))}
@@ -247,7 +247,7 @@ function PhotoEditor({ photos, removed, onRemoved, files, onFiles, disabled }: {
               {ph.url && <img src={ph.url} alt={`Photo ${i + 1}`} className="size-full object-cover" />}
               {gone ? (
                 <button type="button" disabled={disabled} onClick={() => onRemoved(removed.filter((x) => x !== ph.id))}
-                  className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-white/80 text-[10px] font-bold uppercase tracking-wider text-primary">
+                  className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-black/70 text-[10px] font-bold uppercase tracking-wider text-primary">
                   <Undo2 className="size-4" /> Undo
                 </button>
               ) : (
@@ -260,7 +260,7 @@ function PhotoEditor({ photos, removed, onRemoved, files, onFiles, disabled }: {
         {urls.map((u, i) => (
           <div key={u} className="relative aspect-square overflow-hidden rounded-lg bg-muted">
             <img src={u} alt={`New photo ${i + 1}`} className="size-full object-cover" />
-            <Badge className="absolute left-1 top-1 bg-brand-pink text-[10px] text-[#1d1626]">New</Badge>
+            <Badge className="absolute left-1 top-1 bg-brand-pink text-[10px] text-[#121212]">New</Badge>
             <button type="button" aria-label={`Remove new photo ${i + 1}`} disabled={disabled} onClick={() => onFiles(files.filter((_, j) => j !== i))}
               className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white"><X className="size-3.5" /></button>
           </div>

@@ -6,8 +6,7 @@ import { useAuth, useMember } from "@/ops/lib/auth"
 import { useNotifs } from "@/ops/lib/notifs"
 import { newCount, useRequests } from "@/ops/lib/requests"
 import { p } from "@/ops/lib/paths"
-import mascot from "@/ops/assets/mascot.png"
-import wordmark from "@/ops/assets/wordmark.png"
+import mascot from "@/ops/assets/gold-mascot.webp"
 
 const RESTOCKER = [
   { to: "/pack", label: "Pack", icon: PackageSearch },
@@ -33,40 +32,40 @@ export default function Layout() {
   return (
     <div className="min-h-svh md:flex">
       {/* Desktop sidebar */}
-      <aside className="no-print sticky top-0 hidden h-svh w-80 shrink-0 flex-col bg-primary p-5 text-primary-foreground md:flex">
+      <aside className="no-print sticky top-0 hidden h-svh w-80 shrink-0 flex-col border-r border-border bg-[#191919] p-5 text-foreground md:flex">
         <div className="mb-8 flex items-center gap-3"><Logo /></div>
         <nav className="flex flex-col gap-1">
           {nav.map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={p(to)} className={({ isActive }) => cn(
-              "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold uppercase tracking-wider transition-colors",
-              isActive ? "bg-white text-primary shadow-sm" : "text-white/85 hover:bg-white/10 hover:text-white")}>
+              "flex items-center gap-3 rounded-lg px-3 py-2.5 font-heading text-[17px] font-semibold uppercase tracking-wider transition-colors",
+              isActive ? "bg-gold text-primary-foreground shadow-sm" : "text-[#d8d1bf] hover:bg-white/5 hover:text-[#fefdd3]")}>
               <Icon className="size-4" />{label}
-              {to === "/requests" && newReqs > 0 && <span className="ml-auto rounded-full bg-brand-pink px-2 text-[11px] font-bold text-[#1d1626]">{newReqs}</span>}
+              {to === "/requests" && newReqs > 0 && <span className="ml-auto rounded-full bg-brand-pink px-2 text-[11px] font-bold text-[#121212]">{newReqs}</span>}
             </NavLink>
           ))}
         </nav>
         <div className="mt-auto" />
         {owner && (
           <NavLink to={p("/alerts")} className={({ isActive }) => cn(
-            "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-semibold uppercase tracking-wider transition-colors",
-            isActive ? "bg-white text-primary shadow-sm" : "text-white/85 hover:bg-white/10 hover:text-white")}>
+            "flex items-center gap-3 rounded-lg px-3 py-2.5 font-heading text-[17px] font-semibold uppercase tracking-wider transition-colors",
+            isActive ? "bg-gold text-primary-foreground shadow-sm" : "text-[#d8d1bf] hover:bg-white/5 hover:text-[#fefdd3]")}>
             <Bell className="size-4" />Notifications
-            {unread > 0 && <span className="ml-auto rounded-full bg-brand-pink px-2 text-[11px] font-bold text-[#1d1626]">{unread}</span>}
+            {unread > 0 && <span className="ml-auto rounded-full bg-brand-pink px-2 text-[11px] font-bold text-[#121212]">{unread}</span>}
           </NavLink>
         )}
-        <p className="mt-3 truncate px-3 text-xs text-white/60">Signed in as {me.display_name}</p>
-        <button type="button" onClick={signOut} className="mt-1 flex items-center gap-2 px-3 py-2 text-sm font-semibold text-white/80 underline underline-offset-4 hover:text-white">
+        <p className="mt-3 truncate px-3 text-xs text-muted-foreground">Signed in as {me.display_name}</p>
+        <button type="button" onClick={signOut} className="mt-1 flex items-center gap-2 px-3 py-2 text-sm font-semibold text-[#d8d1bf] underline underline-offset-4 hover:text-primary">
           <LogOut className="size-4" /> Sign out
         </button>
       </aside>
 
       {/* Mobile header */}
-      <header className="no-print sticky top-0 z-40 bg-primary text-primary-foreground shadow-md md:hidden">
+      <header className="no-print sticky top-0 z-40 border-b border-border bg-[#191919] text-foreground shadow-md md:hidden">
         <div className="flex h-16 items-center gap-2 px-4">
           <Logo />
           <div className="ml-auto flex items-center gap-1">
             {owner && <NotifBell dark />}
-            <button type="button" onClick={signOut} aria-label="Sign out" className="flex size-9 items-center justify-center rounded-md text-white/85 hover:bg-white/10"><LogOut className="size-5" /></button>
+            <button type="button" onClick={signOut} aria-label="Sign out" className="flex size-9 items-center justify-center rounded-md text-[#d8d1bf] hover:bg-white/5"><LogOut className="size-5" /></button>
           </div>
         </div>
       </header>
@@ -83,7 +82,7 @@ export default function Layout() {
             isActive ? "text-primary" : "text-muted-foreground")}>
             {({ isActive }) => (<>
               <span className={cn("relative flex h-7 w-12 items-center justify-center rounded-full transition-colors", isActive && "bg-secondary")}><Icon className="size-5" />
-                {to === "/requests" && newReqs > 0 && <span className="absolute -right-0.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-pink px-1 text-[9px] font-bold text-[#1d1626]" aria-label={`${newReqs} new`}>{newReqs}</span>}</span>
+                {to === "/requests" && newReqs > 0 && <span className="absolute -right-0.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-pink px-1 text-[9px] font-bold text-[#121212]" aria-label={`${newReqs} new`}>{newReqs}</span>}</span>
               {label}
             </>)}
           </NavLink>
@@ -96,13 +95,12 @@ export default function Layout() {
 export function Logo({ big }: { big?: boolean }) {
   return (
     <span className="flex items-center gap-2">
-      <img src={mascot} alt="" className={big ? "h-16 w-auto shrink-0 sm:h-20" : "h-12 w-auto shrink-0"} />
-      <img src={wordmark} alt="Boogie's" className={big ? "h-9 w-auto sm:h-12" : "h-8 w-auto"} />
-      <span className={big ? "rounded-md bg-brand-pink px-2 font-heading text-lg font-bold uppercase leading-9 tracking-[0.12em] text-[#1d1626] sm:px-2.5 sm:text-2xl sm:leading-[3rem]" : "rounded-md bg-brand-pink px-2 font-heading text-base font-bold uppercase leading-8 tracking-[0.12em] text-[#1d1626]"}>Ops</span>
+      <img src={mascot} alt="" className={big ? "h-16 w-auto shrink-0 sm:h-20" : "h-11 w-auto shrink-0"} />
+      <span className={cn("text-gold font-heading font-extrabold uppercase leading-none", big ? "text-5xl sm:text-6xl" : "text-[30px]")}>Boogie’s</span>
+      <span className={big ? "bg-gold rounded-md px-2 font-heading text-lg font-extrabold uppercase leading-9 tracking-[0.12em] text-[#121212] sm:px-2.5 sm:text-2xl sm:leading-[3rem]" : "bg-gold rounded-md px-2 font-heading text-base font-extrabold uppercase leading-7 tracking-[0.12em] text-[#121212]"}>Ops</span>
     </span>
   )
 }
-
 export function PageTitle({ title, sub, children }: { title: string; sub?: string; children?: React.ReactNode }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">

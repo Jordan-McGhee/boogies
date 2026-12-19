@@ -1,13 +1,41 @@
-@import url('https://fonts.googleapis.com/css2?family=Luckiest+Guy&family=Inter:wght@300;400;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@300;400;500;600;700;800&family=Barlow:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 
 :root{
-  --font-display: 'Luckiest Guy', cursive;
-  --font-sub: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
-  --font-body: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+  /* Luxury brand. Barlow Condensed stands in for Novecento Sans Condensed until we self-host it. */
+  --font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --font-sub: Barlow, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+  --font-body: Barlow, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+  --black: #121212;
+  --black-2: #191919;
+  --off-black: #1c1c1c;
+  --gold-1: #fefdd3;
+  --gold-2: #fad458;
+  --gold-3: #e19c13;
 }
 
-.font-display { font-family: var(--font-display); }
+body { font-family: var(--font-body); background: var(--black); }
+
+.font-display { font-family: var(--font-display); text-transform: uppercase; }
+
+/* Gold gradient text, fills and the soft starburst behind sections. */
+@utility text-gold {
+  background: linear-gradient(180deg, var(--gold-1) 0%, var(--gold-2) 48%, var(--gold-3) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+@utility bg-gold-gradient {
+  background-image: linear-gradient(180deg, var(--gold-1), var(--gold-2) 45%, var(--gold-3));
+}
+@utility bg-rays {
+  background-color: var(--black-2);
+  background-image: repeating-conic-gradient(from 0deg at 80% 100%, var(--black-2) 0deg 7deg, var(--off-black) 7deg 14deg);
+}
+@utility gold-rule {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold-3) 30%, var(--gold-2) 50%, var(--gold-3) 70%, transparent);
+}
 .font-sub { font-family: var(--font-sub); }
 .font-body { font-family: var(--font-body); }
 

@@ -1,3 +1,4 @@
+import { DISPLAY } from "@/lib/brand";
 import { useCallback, useEffect, useState } from "react";
 import MachinesCarousel from "@/components/MachineCard/MachineCardCarousel";
 import MachineDetailsDialog from "@/components/MachineCard/MachineDetailsDialog";
@@ -46,10 +47,9 @@ export default function OurMachines({ currentIndustry, setIndustry }: SectionPro
     }, []);
 
     return (
-        <section id="products" className="py-10 text-center lg:text-left max-w-7xl mx-auto">
-            <p className="text-4xl mb-8" style={{ fontFamily: "'Luckiest Guy', cursive" }}>
-                Our Machines
-            </p>
+        <section id="products" className="text-center lg:text-left max-w-7xl mx-auto">
+            <h2 className="text-gold text-5xl mb-2" style={DISPLAY}>Our machines</h2>
+            <p className="mb-10 text-lg text-[#bdb5a2]">{currentIndustry === "mini-market" ? "Shown in our Luxury wrap. Every mini market can be custom wrapped." : "Installed, stocked and managed by us."}</p>
 
             <MachinesCarousel key={currentIndustry} machines={machinesToShow} onOpenDetails={openDetails} />
 
