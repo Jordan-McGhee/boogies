@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { PHOTO_BUCKET, supabase } from "@/ops/lib/supabase"
+import { PHOTO_BUCKET, callFunction, supabase } from "@/ops/lib/supabase"
 
 // Mini markets not in service yet. They show as "coming soon" and can't be picked.
 // Add a venue name here before a new machine starts getting restocked; remove it once it does.
@@ -377,4 +377,31 @@ export function useData<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { reload() }, deps)
   return { data, error, loading, reload, setData }
+}
+
+// ───────────── Par levels ─────────────
+
+export type ParSales = {
+  product_id: string | null; haha_product_id: string; name: string; category: Category | null
+  in_layout: boolean; sold: number; recent: number[]; rate: number
+}
+export type ParMachine = { last_restock: string; cycles: number; cycle_days: number; items: ParSales[] }
+
+/** Layout + sales per restock cycle, from HaHa (Edge Function haha-par). */
+export const fetchParSales = (machine_ids: string[]) =>
+  callFunction<{ machines: Record<string, ParMachine> }>("haha-par", { machine_ids })
+
+/** Owner overrides: "machineId:productId" -> par. Empty if the table isn't there yet. */
+export async function listParOverrides(): Promise<Map<string, number>> {
+  const { data, error } = await supabase.from("ops_par_levels").select("machine_id, product_id, par")
+  if (error) return new Map()
+  return new Map((data ?? []).map((r) => [`${r.machine_id}:${r.product_id}`, r.par as number]))
+}
+
+export async function setParOverride(machine_id: string, product_id: string, par: number | null) {
+  const q = par === null
+    ? supabase.from("ops_par_levels").delete().eq("machine_id", machine_id).eq("product_id", product_id)
+    : supabase.from("ops_par_levels").upsert({ machine_id, product_id, par }, { onConflict: "machine_id,product_id" })
+  const { error } = await q
+  if (error) throw error
 }
