@@ -19,9 +19,6 @@ import { Separator } from "@/ops/ui/separator"
 import { Skeleton } from "@/ops/ui/skeleton"
 import { Spinner } from "@/ops/ui/spinner"
 
-/** Matches the first expiry email in supabase/functions/ops-alerts (30, 14, 7 and 0 days before). */
-const EXPIRY_WINDOW_DAYS = 30
-
 export default function OwnerHome() {
   const t = today()
   const trips = useData(listTrips)
