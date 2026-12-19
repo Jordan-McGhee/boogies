@@ -1,6 +1,6 @@
 export const PickleballIcon = ({
     size = undefined,
-    color = '#f67ceb',
+    color = '#fad458',
     strokeWidth = 1,
     background = 'transparent',
     opacity = 1,
@@ -46,7 +46,7 @@ export const PickleballIcon = ({
 
 export const SmokingIcon = ({
     size = undefined,
-    color = '#773ac1',
+    color = '#fad458',
     strokeWidth = 0.5,
     background = 'transparent',
     opacity = 1,
@@ -92,7 +92,7 @@ export const SmokingIcon = ({
 
 export const ShieldPersonIcon = ({
     size = undefined,
-    color = '#773ac1',
+    color = '#fad458',
     strokeWidth = 0.5,
     background = 'transparent',
     opacity = 1,

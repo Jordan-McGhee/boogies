@@ -24,7 +24,7 @@ function Loading() {
 
 function Gate() {
   const { loading, session, member, needsPassword } = useAuth()
-  if (loading) return <div className="flex min-h-svh items-center justify-center bg-primary text-white"><Spinner className="size-7" /></div>
+  if (loading) return <div className="flex min-h-svh items-center justify-center bg-background text-primary"><Spinner className="size-7" /></div>
   if (!session) return <Login />
   if (needsPassword) return <SetPassword />
   if (!member) return <NotOnTeam />

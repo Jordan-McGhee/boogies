@@ -25,14 +25,14 @@ export function MachinePicker({ machines, value, onChange, className }: {
             onClick={() => onChange(on ? value.filter((x) => x !== m.id) : [...value, m.id])}
             className={cn(
               "group relative flex min-h-28 flex-col items-start gap-1 rounded-2xl border-2 p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
-              on ? "border-primary bg-primary text-primary-foreground shadow-[4px_4px_0_#ff4fd0]" : "border-border bg-card hover:border-primary/50 hover:bg-secondary/40",
+              on ? "border-primary bg-primary text-primary-foreground shadow-[0_0_0_3px_rgba(250,212,88,0.15)]" : "border-border bg-card hover:border-primary/50 hover:bg-secondary/40",
               m.soon && "cursor-not-allowed border-dashed opacity-60 hover:border-border hover:bg-card",
             )}>
-            <span className={cn("mb-1 flex size-8 items-center justify-center rounded-lg", on ? "bg-white/15" : "bg-secondary text-primary")}><Refrigerator className="size-4" /></span>
+            <span className={cn("mb-1 flex size-8 items-center justify-center rounded-lg", on ? "bg-black/10" : "bg-secondary text-primary")}><Refrigerator className="size-4" /></span>
             <span className="pr-6 font-heading text-xl font-bold uppercase leading-tight tracking-wide">{m.name}</span>
-            <span className={cn("flex items-center gap-1 text-xs normal-case tracking-normal", on ? "text-white/80" : "text-muted-foreground")}><MapPin className="size-3 shrink-0" />{m.city}</span>
-            <span className={cn("text-xs normal-case tracking-normal", on ? "text-white/80" : "text-muted-foreground")}>{m.soon ? "Coming soon" : lastRestockText(m.last_restock_on)}</span>
-            {on && <span className="absolute right-3 top-3 flex size-6 items-center justify-center rounded-full bg-brand-pink text-[#1d1626]"><Check className="size-4" strokeWidth={3} /></span>}
+            <span className={cn("flex items-center gap-1 text-xs normal-case tracking-normal", on ? "text-[#121212]/75" : "text-muted-foreground")}><MapPin className="size-3 shrink-0" />{m.city}</span>
+            <span className={cn("text-xs normal-case tracking-normal", on ? "text-[#121212]/75" : "text-muted-foreground")}>{m.soon ? "Coming soon" : lastRestockText(m.last_restock_on)}</span>
+            {on && <span className="absolute right-3 top-3 flex size-6 items-center justify-center rounded-full bg-[#121212] text-primary"><Check className="size-4" strokeWidth={3} /></span>}
           </button>
         )
       })}

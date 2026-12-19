@@ -160,13 +160,13 @@ export default function ContactForm({ currentIndustry }: { currentIndustry?: Ind
         <form
             id="contact-form"
             onSubmit={handleSubmit}
-            className="space-y-4 bg-[#3e1e65] p-6 rounded-2xl border border-white/10"
+            className="space-y-4 bg-[#1c1c1c] p-6 rounded-2xl border border-white/10"
         >
             {/* Name + Email */}
             <div className="flex flex-col md:flex-row gap-4">
                 <div className="flex-1">
                     <Label className="font-bold text-base">
-                        Name <span className="text-[#ff4fd0]">*</span>
+                        Name <span className="text-[#fad458]">*</span>
                     </Label>
                     <Input
                         required
@@ -178,13 +178,13 @@ export default function ContactForm({ currentIndustry }: { currentIndustry?: Ind
                         className="mt-3"
                     />
                     {errors.name && (
-                        <p className="text-sm italic text-[#f67ceb]">{errors.name}</p>
+                        <p className="text-sm italic text-[#fad458]">{errors.name}</p>
                     )}
                 </div>
 
                 <div className="flex-1">
                     <Label className="font-bold mb-1 text-base">
-                        Email <span className="text-[#ff4fd0]">*</span>
+                        Email <span className="text-[#fad458]">*</span>
                     </Label>
                     <Input
                         required
@@ -197,7 +197,7 @@ export default function ContactForm({ currentIndustry }: { currentIndustry?: Ind
                         className="mt-3"
                     />
                     {errors.email && (
-                        <p className="text-sm italic text-[#f67ceb]">{errors.email}</p>
+                        <p className="text-sm italic text-[#fad458]">{errors.email}</p>
                     )}
                 </div>
             </div>
@@ -219,7 +219,7 @@ export default function ContactForm({ currentIndustry }: { currentIndustry?: Ind
             {/* Details */}
             <div className="flex flex-col space-y-3">
                 <Label className="font-bold text-base">
-                    Tell us about your space <span className="text-[#ff4fd0]">*</span>
+                    Tell us about your space <span className="text-[#fad458]">*</span>
                 </Label>
                 <Textarea
                     required
@@ -231,7 +231,7 @@ export default function ContactForm({ currentIndustry }: { currentIndustry?: Ind
                     className="min-h-[130px] resize-none"
                 />
                 {errors.details && (
-                    <p className="text-sm italic text-[#f67ceb]">{errors.details}</p>
+                    <p className="text-sm italic text-[#fad458]">{errors.details}</p>
                 )}
             </div>
 

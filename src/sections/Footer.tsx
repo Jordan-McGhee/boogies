@@ -1,11 +1,13 @@
 export default function Footer() {
     return (
-        <footer className="py-10 text-white/80 text-sm font-bold">
-            <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
-                <div>© {new Date().getFullYear()} Boogie's Mini Markets — Atlanta</div>
-                
-                <div className="flex gap-4">
-                    <a href="mailto:jordan@boogies-atl.com" className="hover:underline">jordan@boogies-atl.com</a>
+        <footer className="bg-[#121212] text-sm text-[#9a927f]">
+            <div className="bg-gold-gradient h-1" />
+            <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-6 py-8 md:flex-row">
+                <div>© {new Date().getFullYear()} Boogie's Mini Markets, Atlanta</div>
+                <div className="flex flex-wrap justify-center gap-5">
+                    <a href="https://www.instagram.com/boogies_atl/" target="_blank" rel="noopener noreferrer" className="text-[#fad458] hover:underline">Instagram</a>
+                    <a href="https://www.facebook.com/61583851057888/" target="_blank" rel="noopener noreferrer" className="text-[#fad458] hover:underline">Facebook</a>
+                    <a href="mailto:jordan@boogies-atl.com" className="text-[#fad458] hover:underline">jordan@boogies-atl.com</a>
                 </div>
             </div>
         </footer>

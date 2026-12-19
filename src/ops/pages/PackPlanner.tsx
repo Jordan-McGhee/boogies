@@ -94,7 +94,7 @@ function MachineCard({ m, since, sales, loading, onSince, owner, onCategory, not
             <span className="whitespace-nowrap">12 AM · {plural(d, "day")}</span>
           </div>
           <p className="hidden text-xs text-muted-foreground print:block">Since {shortDate(since)}, 12 AM</p>
-          {lastVisit && <LastVisitLine lv={lastVisit} className="mt-3 border border-primary/20 bg-white" />}
+          {lastVisit && <LastVisitLine lv={lastVisit} className="mt-3 border border-primary/20 bg-[#1f1a10]" />}
         </CardHeader>
         <CollapsibleContent>
           <NoticeBanner notices={notices} onEdit={onEditNotice} onCleared={onNoticesChanged} />
@@ -177,7 +177,7 @@ export default function PackPlanner() {
         <CardContent className="flex flex-col gap-5">
           <MachinePicker machines={ms.data} value={sel} onChange={setSel} className="md:grid-cols-4" />
           <Button onClick={() => pull(shown.map((m) => m.id), since)} disabled={anyLoading || !shown.length}
-            className="h-14 rounded-2xl border-2 border-primary bg-brand-pink px-7 font-heading text-base font-bold text-[#1d1626] shadow-[4px_4px_0_#3e1e65] transition-all hover:-translate-y-0.5 hover:bg-brand-pink hover:shadow-[6px_6px_0_#3e1e65] active:translate-y-0 active:shadow-[2px_2px_0_#3e1e65] md:self-end">
+            className="h-14 rounded-2xl border-0 bg-gold px-7 font-heading text-lg font-extrabold text-[#121212] shadow-[0_6px_20px_rgba(250,212,88,0.25)] transition-all hover:-translate-y-0.5 hover:bg-brand-pink hover:shadow-[0_8px_24px_rgba(250,212,88,0.35)] active:translate-y-0 active:shadow-none md:self-end">
             {anyLoading ? <><Spinner className="size-5" /> Pulling from HaHa…</> : <><RefreshCw className="size-5" /> Pull sales from HaHa</>}
           </Button>
         </CardContent>

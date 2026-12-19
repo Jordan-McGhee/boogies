@@ -24,7 +24,7 @@ export function PaidBadge({ paid, ownerTrip }: { paid: string | null; ownerTrip?
 
 export function KindBadge({ kind }: { kind: TripKind }) {
   return kind === "nicotine_tobacco"
-    ? <Badge className="bg-pink-100 text-pink-800 hover:bg-pink-100">{KIND_LABEL[kind]}</Badge>
+    ? <Badge className="bg-pink-500/15 text-pink-300 hover:bg-pink-100">{KIND_LABEL[kind]}</Badge>
     : <Badge className="bg-secondary text-primary hover:bg-secondary">{KIND_LABEL[kind]}</Badge>
 }
 
@@ -92,7 +92,7 @@ export default function MyTrips() {
       <div className="-mt-1 mb-5 flex flex-wrap gap-2" role="group" aria-label="Trip type">
         {([["all", "All types"], ["mini_market", KIND_LABEL.mini_market], ["nicotine_tobacco", KIND_LABEL.nicotine_tobacco]] as const).map(([k, label]) => (
           <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}
-            className={`rounded-full border px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider transition-colors ${kind === k ? "border-brand-pink bg-brand-pink text-[#1d1626]" : "bg-card text-primary hover:border-primary"}`}>
+            className={`rounded-full border px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider transition-colors ${kind === k ? "border-brand-pink bg-brand-pink text-[#121212]" : "bg-card text-primary hover:border-primary"}`}>
             {label}
           </button>
         ))}
@@ -100,10 +100,10 @@ export default function MyTrips() {
       {trips.error && <div className="mb-4"><LoadError message={trips.error} retry={trips.reload} /></div>}
 
       <div className="grid gap-4 md:grid-cols-2 md:gap-6">
-        <section className="starburst relative flex min-h-48 flex-col justify-center gap-2 overflow-hidden rounded-2xl p-7 text-white shadow-xl shadow-primary/20 md:min-h-56 md:p-9">
-          <span className="text-xs font-bold uppercase tracking-[0.12em] text-white/85">{owner ? (personName ? `Paid to ${personName}` : "Paid out") : "Paid to you"}</span>
-          {loading ? <Skeleton className="h-12 w-40 bg-white/20" /> : <span className="font-heading text-5xl font-bold leading-none md:text-6xl">{money(sum(paidThisYear))}</span>}
-          <span className="text-sm text-white/85">This year · {plural(payDays.length, "payment")}{payDays.length ? ` · last on ${shortDate(payDays[payDays.length - 1])}` : ""}</span>
+        <section className="starburst relative flex min-h-48 flex-col justify-center gap-2 overflow-hidden rounded-2xl p-7 text-foreground shadow-xl shadow-black/40 md:min-h-56 md:p-9">
+          <span className="text-xs font-bold uppercase tracking-[0.12em] text-primary">{owner ? (personName ? `Paid to ${personName}` : "Paid out") : "Paid to you"}</span>
+          {loading ? <Skeleton className="h-12 w-40 bg-white/10" /> : <span className="text-gold font-heading text-5xl font-extrabold leading-none md:text-6xl">{money(sum(paidThisYear))}</span>}
+          <span className="text-sm text-muted-foreground">This year · {plural(payDays.length, "payment")}{payDays.length ? ` · last on ${shortDate(payDays[payDays.length - 1])}` : ""}</span>
         </section>
         <Card className="justify-center gap-1 rounded-2xl px-6 py-5 md:min-h-56 md:px-9">
           <span className="text-xs font-bold uppercase tracking-[0.12em] text-primary">{owner ? (personName ? `Owed to ${personName}` : "Owed") : "Owed to you"}</span>

@@ -41,7 +41,7 @@ export function NoticeBanner({ notices, onEdit, onCleared, prefix }: {
   return (
     <div className="space-y-2 px-5 pt-4">
       {notices.map((n) => (
-        <div key={n.id} role="note" className="rounded-xl border-[1.5px] border-brand-pink bg-[#fff0fb] px-3.5 py-2.5">
+        <div key={n.id} role="note" className="rounded-xl border-[1.5px] border-brand-pink bg-[#1f1a10] px-3.5 py-2.5">
           <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-primary"><TriangleAlert className="size-3.5" />Notice{prefix ? ` · ${prefix(n)}` : ""}</p>
           <p className="mt-1 text-sm font-semibold">{n.body}</p>
           <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -162,7 +162,7 @@ export function NoticeSuggestions({ items, onChange, machines, products }: {
   return (
     <div className="space-y-2">
       {items.map((s, i) => (
-        <div key={i} className={cn("space-y-2.5 rounded-xl border-[1.5px] border-dashed border-brand-pink bg-[#fff0fb] p-3.5 text-sm", s.keep === false && "opacity-60")}>
+        <div key={i} className={cn("space-y-2.5 rounded-xl border-[1.5px] border-dashed border-brand-pink bg-[#1f1a10] p-3.5 text-sm", s.keep === false && "opacity-60")}>
           <p className="text-[11px] font-bold uppercase tracking-widest text-primary">{s.keep ? "Kept as a machine notice" : s.keep === false ? "Just for this trip" : "Keep this as a machine notice?"}</p>
           <p><span className="font-heading font-bold uppercase text-primary">{mName(s.machine_id)}</span> · {s.body}</p>
           {s.product_ids.length > 0 && <p className="text-xs text-muted-foreground">Flags: {s.product_ids.map(pName).filter(Boolean).join(", ")}</p>}

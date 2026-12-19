@@ -1,14 +1,40 @@
 import { useState, useEffect } from "react";
 import { ShoppingBasket } from "lucide-react";
+import { cn } from "@/lib/utils";
 import { PickleballIcon, SmokingIcon } from "@/icons/icons";
 import FacebookIcon from "@/assets/social-icons/fb-white.png";
 import InstagramIcon from "@/assets/social-icons/ig-white.png";
 import LinkedinIcon from "@/assets/social-icons/linkedin-white.png";
 
-import boogie from "@/assets/boogies/boogie.png";
+import goldBoogie from "@/assets/boogies/gold-boogie-sm.webp";
 
 // type
-import type { SectionProps } from "@/types";
+import type { Industry, SectionProps } from "@/types";
+
+const SOCIALS = [
+    { href: "https://www.facebook.com/61583851057888/", icon: FacebookIcon, label: "Facebook" },
+    { href: "https://www.instagram.com/boogies_atl/", icon: InstagramIcon, label: "Instagram" },
+    { href: "https://www.linkedin.com/company/boogie-enterprises-llc", icon: LinkedinIcon, label: "LinkedIn" },
+];
+
+const INDUSTRIES: { id: Industry; label: string; icon: React.ReactNode }[] = [
+    { id: "mini-market", label: "AI Markets", icon: <ShoppingBasket className="text-[#fad458] size-6" strokeWidth={1.5} /> },
+    { id: "pickleball", label: "Pickleball", icon: <PickleballIcon className="size-6" /> },
+    { id: "nicotine", label: "Nicotine & Tobacco", icon: <SmokingIcon className="size-6" /> },
+];
+
+/** Gold mascot plus the stacked gold wordmark. */
+export function BrandMark({ size = "md" }: { size?: "md" | "lg" }) {
+    return (
+        <span className="flex items-center gap-3">
+            <img src={goldBoogie} alt="" className={size === "lg" ? "h-14 w-auto" : "h-11 w-auto"} />
+            <span className="flex flex-col font-display font-extrabold leading-[0.9]">
+                <span className={cn("text-gold", size === "lg" ? "text-4xl" : "text-[28px]")}>Boogie’s</span>
+                <span className={cn("text-gold font-bold tracking-[0.02em]", size === "lg" ? "text-lg" : "text-[15px]")}>Mini Markets</span>
+            </span>
+        </span>
+    );
+}
 
 export default function Navigation({ currentIndustry, setIndustry }: SectionProps) {
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -16,339 +42,133 @@ export default function Navigation({ currentIndustry, setIndustry }: SectionProp
 
     // Detect screen size
     useEffect(() => {
-        const handleResize = () => {
-            setIsMobile(window.innerWidth < 1024);
-        };
-
+        const handleResize = () => setIsMobile(window.innerWidth < 1024);
         handleResize();
         window.addEventListener("resize", handleResize);
-
         return () => window.removeEventListener("resize", handleResize);
     }, []);
 
     // Smooth scroll with offset
-    const handleSmoothScroll = (
-        e: React.MouseEvent<HTMLAnchorElement, MouseEvent>,
-        targetId: string
-    ) => {
+    const handleSmoothScroll = (e: React.MouseEvent<HTMLAnchorElement, MouseEvent>, targetId: string) => {
         e.preventDefault();
         setIsMobileMenuOpen(false);
-
         const targetElement = document.getElementById(targetId);
         if (targetElement) {
-            const offset = 60;
-            const elementPosition =
-                targetElement.getBoundingClientRect().top + window.scrollY;
-            const offsetPosition = elementPosition - offset;
-
-            window.scrollTo({
-                top: offsetPosition,
-                behavior: "smooth",
-            });
+            const offset = 72;
+            const top = targetElement.getBoundingClientRect().top + window.scrollY - offset;
+            window.scrollTo({ top, behavior: "smooth" });
         }
     };
 
+    const links = [
+        ...(currentIndustry !== "pickleball" ? [{ id: "how", label: "How it works" }] : []),
+        { id: "products", label: "Our machines" },
+        { id: "faq", label: "FAQs" },
+        { id: "customers", label: "At a machine?" },
+    ];
+
+    const home = (
+        <a
+            href="#"
+            aria-label="Home"
+            onClick={(e) => {
+                e.preventDefault();
+                window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+        >
+            <BrandMark />
+        </a>
+    );
+
+    const cta = (
+        <a
+            href="#contact"
+            onClick={(e) => handleSmoothScroll(e, "contact")}
+            className="bg-gold-gradient rounded-full px-5 py-2.5 font-display text-lg font-bold tracking-wide text-[#121212] hover:brightness-105"
+        >
+            Get a machine
+        </a>
+    );
+
+    const socials = (size: string) =>
+        SOCIALS.map((s) => (
+            <a key={s.label} href={s.href} target="_blank" rel="noopener noreferrer" aria-label={s.label} className="opacity-80 hover:opacity-100">
+                <img src={s.icon} alt="" className={cn(size, "filter brightness-0 invert")} />
+            </a>
+        ));
+
     return (
-        <header className="sticky top-0 bg-[#3e1e65]/90 w-full px-6 py-4 z-50">
-            <div className="max-w-7xl mx-auto flex items-center justify-between">
+        <header className="sticky top-0 z-50 w-full border-b border-[#2a2418] bg-[#121212]/92 px-6 py-3 backdrop-blur">
+            <div className="mx-auto flex max-w-7xl items-center justify-between">
                 {isMobile ? (
                     <>
                         {/* Hamburger Button */}
                         <button
                             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
                             aria-label="Toggle navigation menu"
-                            className="relative w-8 h-8 flex items-center justify-center z-50"
+                            aria-expanded={isMobileMenuOpen}
+                            className="relative z-50 flex h-10 w-10 items-center justify-center"
                         >
-                            <span
-                                className={`absolute w-6 h-[2px] bg-white rounded transition-all duration-300 
-                                ${isMobileMenuOpen ? "rotate-45 translate-y-0" : "-translate-y-2"}`}
-                            />
-
-                            <span
-                                className={`absolute w-6 h-[2px] bg-white rounded transition-all duration-300 
-                                ${isMobileMenuOpen ? "opacity-0" : "opacity-100"}`}
-                            />
-
-                            <span
-                                className={`absolute w-6 h-[2px] bg-white rounded transition-all duration-300 
-                                ${isMobileMenuOpen ? "-rotate-45 translate-y-0" : "translate-y-2"}`}
-                            />
+                            <span className={`absolute h-[2px] w-6 rounded bg-[#fad458] transition-all duration-300 ${isMobileMenuOpen ? "rotate-45" : "-translate-y-2"}`} />
+                            <span className={`absolute h-[2px] w-6 rounded bg-[#fad458] transition-all duration-300 ${isMobileMenuOpen ? "opacity-0" : "opacity-100"}`} />
+                            <span className={`absolute h-[2px] w-6 rounded bg-[#fad458] transition-all duration-300 ${isMobileMenuOpen ? "-rotate-45" : "translate-y-2"}`} />
                         </button>
 
-                        {/* Center Logo */}
-                        <div className="absolute left-1/2 transform -translate-x-1/2">
-                            <a
-                                href="#"
-                                aria-label="Home"
-                                className="flex items-end gap-4 hover:text-[#f67ceb]"
-                                onClick={(e) => {
-                                    e.preventDefault();
-                                    window.scrollTo({ top: 0, behavior: "smooth" });
-                                }}
-                            >
-                                <img src={boogie} alt="Boogie's Mini Markets" className="h-10" />
-                                <p
-                                    className="text-2xl"
-                                    style={{ fontFamily: "'Luckiest Guy', cursive" }}
-                                >
-                                    Boogie's
-                                </p>
-                            </a>
-                        </div>
+                        <div className="absolute left-1/2 -translate-x-1/2">{home}</div>
+                        <div className="w-10" />
 
                         {/* Mobile Menu Dropdown */}
                         <nav
-                            className={`
-                absolute top-full left-0 w-full bg-[#3e1e65] text-white text-xl 
-                flex flex-col items-center gap-8 overflow-hidden z-40
-                transition-all duration-300 ease-in-out
-                ${isMobileMenuOpen ? "max-h-[560px] py-6" : "max-h-0 py-0"}
-                `}
-                            style={{ fontFamily: "'Luckiest Guy', cursive" }}
+                            className={cn(
+                                "absolute left-0 top-full z-40 flex w-full flex-col items-center gap-8 overflow-hidden border-b border-[#2a2418] bg-[#121212] font-display text-xl font-semibold text-[#e9e4d6] transition-all duration-300 ease-in-out",
+                                isMobileMenuOpen ? "max-h-[640px] py-6" : "max-h-0 py-0",
+                            )}
                         >
-                            {/* Industry buttons for mobile - placed before other links */}
                             <div className="w-full px-6">
                                 <div className="grid grid-cols-3 gap-3">
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setIsMobileMenuOpen(false);
-                                            setIndustry("mini-market");
-                                        }}
-                                        className={`p-3 rounded-xl flex flex-col items-center gap-1 text-sm font-semibold text-white transition shadow-sm bg-[#9d4dff]/10 ${currentIndustry === "mini-market" ? "border border-[#f67ceb] bg-[#9d4dff]/30" : "bg-[#3e1e65]/60 border-none"}`}
-                                    >
-                                        <ShoppingBasket className="text-[#f67ceb] size-6" strokeWidth={1.5} />
-                                        <span>AI Markets</span>
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setIsMobileMenuOpen(false);
-                                            setIndustry("pickleball");
-                                        }}
-                                        className={`p-3 rounded-xl flex flex-col items-center gap-1 text-sm font-semibold text-white transition shadow-sm bg-[#9d4dff]/10 ${currentIndustry === "pickleball" ? "border border-[#f67ceb] bg-[#9d4dff]/30" : "bg-[#3e1e65]/60 border-none"}`}
-                                    >
-                                        <PickleballIcon className="text-[#f67ceb] size-6" />
-                                        <span>Pickleball</span>
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setIsMobileMenuOpen(false);
-                                            setIndustry("nicotine");
-                                        }}
-                                        className={`p-3 rounded-xl flex flex-col items-center gap-1 text-sm font-semibold text-white transition shadow-sm bg-[#9d4dff]/10 ${currentIndustry === "nicotine" ? "border border-[#f67ceb] bg-[#9d4dff]/30" : "bg-[#3e1e65]/60 border-none"}`}
-                                    >
-                                        <SmokingIcon className="text-[#f67ceb] size-6" />
-                                        <span>Nicotine &amp; Tobacco</span>
-                                    </button>
+                                    {INDUSTRIES.map((ind) => (
+                                        <button
+                                            key={ind.id}
+                                            type="button"
+                                            onClick={() => {
+                                                setIsMobileMenuOpen(false);
+                                                setIndustry(ind.id);
+                                            }}
+                                            className={cn(
+                                                "flex flex-col items-center gap-1 rounded-xl border p-3 text-sm font-semibold text-[#fefdd3] transition",
+                                                currentIndustry === ind.id ? "border-[#fad458] bg-[#241f14]" : "border-[#2f2a20] bg-[#1c1c1c]",
+                                            )}
+                                        >
+                                            {ind.icon}
+                                            <span>{ind.label}</span>
+                                        </button>
+                                    ))}
                                 </div>
                             </div>
 
-                            <div className="w-full flex flex-col items-center gap-4">
-                                {currentIndustry !== "pickleball" && (
-                                    <a
-                                        className="hover:text-[#f67ceb]"
-                                        href="#how"
-                                        onClick={(e) => handleSmoothScroll(e, "how")}
-                                    >
-                                        How They Work
+                            <div className="flex w-full flex-col items-center gap-4">
+                                {links.map((l) => (
+                                    <a key={l.id} className="hover:text-[#fad458]" href={`#${l.id}`} onClick={(e) => handleSmoothScroll(e, l.id)}>
+                                        {l.label}
                                     </a>
-                                )}
-                                <a
-                                    className="hover:text-[#f67ceb]"
-                                    href="#products"
-                                    onClick={(e) => handleSmoothScroll(e, "products")}
-                                >
-                                    Our Machines
-                                </a>
-                                <a
-                                    className="hover:text-[#f67ceb]"
-                                    href="#faq"
-                                    onClick={(e) => handleSmoothScroll(e, "faq")}
-                                >
-                                    FAQs
-                                </a>
-                                <a
-                                    className="hover:text-[#f67ceb]"
-                                    href="#contact"
-                                    onClick={(e) => handleSmoothScroll(e, "contact")}
-                                >
-                                    Contact
-                                </a>
+                                ))}
                             </div>
-
-                            <div className="flex items-center gap-x-12">
-                                <a
-                                    className="mb-2 hover:cursor-pointer"
-                                    href="https://www.facebook.com/61583851057888/"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                >
-                                    <img
-                                        src={FacebookIcon}
-                                        alt="Facebook"
-                                        className="
-            size-7
-            filter invert brightness-0
-            transition-all duration-200
-            hover:filter-[brightness(0)_saturate(100%)_invert(70%)_sepia(28%)_saturate(1647%)_hue-rotate(275deg)_brightness(102%)_contrast(93%)]
-        "
-                                    />
-                                </a>
-
-                                <a
-                                    className="mb-2 hover:cursor-pointer"
-                                    href="https://www.instagram.com/boogies_atl/"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                >
-                                    <img
-                                        src={InstagramIcon}
-                                        alt="Instagram"
-                                        className="
-            size-7
-            filter invert brightness-0
-            transition-all duration-200
-            hover:filter-[brightness(0)_saturate(100%)_invert(70%)_sepia(28%)_saturate(1647%)_hue-rotate(275deg)_brightness(102%)_contrast(93%)]
-        "
-                                    />
-                                </a>
-
-                                <a
-                                    className="mb-2 hover:cursor-pointer"
-                                    href="https://www.linkedin.com/company/boogie-enterprises-llc"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                >
-                                    <img
-                                        src={LinkedinIcon}
-                                        alt="LinkedIn"
-                                        className="
-            size-7
-            filter invert brightness-0
-            transition-all duration-200
-            hover:filter-[brightness(0)_saturate(100%)_invert(70%)_sepia(28%)_saturate(1647%)_hue-rotate(275deg)_brightness(102%)_contrast(93%)]
-        "
-                                    />
-                                </a>
-                            </div>
+                            {cta}
+                            <div className="flex items-center gap-x-12">{socials("size-7")}</div>
                         </nav>
                     </>
                 ) : (
                     // Desktop
-                    <div className="flex items-center gap-8 w-full justify-between">
-                        <a
-                            href="#"
-                            aria-label="Home"
-                            className="flex items-center gap-4 hover:text-[#f67ceb]"
-                            onClick={(e) => {
-                                e.preventDefault();
-                                window.scrollTo({ top: 0, behavior: "smooth" });
-                            }}
-                        >
-                            <img src={boogie} alt="Boogie's Mini Markets" className="h-10" />
-                            <p
-                                className="text-2xl mt-2"
-                                style={{ fontFamily: "'Luckiest Guy', cursive" }}
-                            >
-                                Boogie's
-                            </p>
-                        </a>
-
-                        <nav
-                            className="gap-6 flex items-center mt-2 text-white text-xl"
-                            style={{ fontFamily: "'Luckiest Guy', cursive" }}
-                        >
-                            {currentIndustry !== "pickleball" && (
-                                <a
-                                    className="hover:text-[#f67ceb]"
-                                    href="#how"
-                                    onClick={(e) => handleSmoothScroll(e, "how")}
-                                >
-                                    How They Work
+                    <div className="flex w-full items-center justify-between gap-8">
+                        {home}
+                        <nav className="flex items-center gap-7 font-display text-lg font-semibold tracking-wide text-[#e9e4d6]">
+                            {links.map((l) => (
+                                <a key={l.id} className="hover:text-[#fad458]" href={`#${l.id}`} onClick={(e) => handleSmoothScroll(e, l.id)}>
+                                    {l.label}
                                 </a>
-                            )}
-                            <a
-                                className="hover:text-[#f67ceb]"
-                                href="#products"
-                                onClick={(e) => handleSmoothScroll(e, "products")}
-                            >
-                                Our Machines
-                            </a>
-                            <a
-                                className="hover:text-[#f67ceb]"
-                                href="#faq"
-                                onClick={(e) => handleSmoothScroll(e, "faq")}
-                            >
-                                FAQs
-                            </a>
-                            <a
-                                className="hover:text-[#f67ceb]"
-                                href="#contact"
-                                onClick={(e) => handleSmoothScroll(e, "contact")}
-                            >
-                                Contact
-                            </a>
-
-                            <a
-                                className="mb-2 hover:cursor-pointer"
-                                href="https://www.facebook.com/61583851057888/"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                            >
-                                <img
-                                    src={FacebookIcon}
-                                    alt="Facebook"
-                                    className="
-            size-5
-            filter invert brightness-0
-            transition-all duration-200
-            hover:filter-[brightness(0)_saturate(100%)_invert(70%)_sepia(28%)_saturate(1647%)_hue-rotate(275deg)_brightness(102%)_contrast(93%)]
-        "
-                                />
-                            </a>
-
-                            <a
-                                className="mb-2 hover:cursor-pointer"
-                                href="https://www.instagram.com/boogies_atl/"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                            >
-                                <img
-                                    src={InstagramIcon}
-                                    alt="Instagram"
-                                    className="
-            size-5
-            filter invert brightness-0
-            transition-all duration-200
-            hover:filter-[brightness(0)_saturate(100%)_invert(70%)_sepia(28%)_saturate(1647%)_hue-rotate(275deg)_brightness(102%)_contrast(93%)]
-        "
-                                />
-                            </a>
-
-                            <a
-                                className="mb-2 hover:cursor-pointer"
-                                href="https://www.linkedin.com/company/boogie-enterprises-llc"
-                                target="_blank"
-                                rel="noopener noreferrer"
-                            >
-                                <img
-                                    src={LinkedinIcon}
-                                    alt="LinkedIn"
-                                    className="
-            size-5
-            filter invert brightness-0
-            transition-all duration-200
-            hover:filter-[brightness(0)_saturate(100%)_invert(70%)_sepia(28%)_saturate(1647%)_hue-rotate(275deg)_brightness(102%)_contrast(93%)]
-        "
-                                />
-                            </a>
-
-
-
+                            ))}
+                            <span className="flex items-center gap-4">{socials("size-5")}</span>
+                            {cta}
                         </nav>
                     </div>
                 )}

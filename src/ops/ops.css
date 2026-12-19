@@ -1,12 +1,12 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&family=Luckiest+Guy&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700;800&display=swap');
 @import "tailwindcss" source("./");
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
-  --font-heading: "Space Grotesk", Inter, sans-serif;
+  --font-sans: Barlow, ui-sans-serif, system-ui, sans-serif;
+  --font-heading: "Barlow Condensed", Barlow, sans-serif;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -36,42 +36,45 @@
 }
 
 :root {
+  /* Luxury brand: black, off-black and the gold gradient (#fefdd3 / #fad458 / #e19c13). */
+  color-scheme: dark;
   --radius: 0.75rem;
-  --background: #faf8fc;
-  --foreground: #1d1626;
-  --card: #ffffff;
-  --card-foreground: #1d1626;
-  --popover: #ffffff;
-  --popover-foreground: #1d1626;
-  --primary: #3e1e65;
-  --primary-foreground: #ffffff;
-  --secondary: #efe7f8;
-  --secondary-foreground: #3e1e65;
-  --muted: #f3eff8;
-  --muted-foreground: #645a72;
-  --accent: #efe7f8;
-  --accent-foreground: #3e1e65;
-  --destructive: #c0262d;
-  --border: #e4dcee;
-  --input: #d9cfe6;
-  --ring: #7b4fb3;
-  --brand: #3e1e65;
-  --brand-pink: #ff4fd0;
-  --success: #1d6b34;
-  --warning: #8a3a06;
+  --background: #121212;
+  --foreground: #e9e4d6;
+  --card: #1c1c1c;
+  --card-foreground: #e9e4d6;
+  --popover: #1c1c1c;
+  --popover-foreground: #e9e4d6;
+  --primary: #fad458;
+  --primary-foreground: #121212;
+  --secondary: #262219;
+  --secondary-foreground: #fad458;
+  --muted: #222222;
+  --muted-foreground: #a39b88;
+  --accent: #2a2418;
+  --accent-foreground: #fefdd3;
+  --destructive: #e5484d;
+  --border: #2e2a22;
+  --input: #3a3326;
+  --ring: #fad458;
+  --brand: #fad458;
+  --brand-pink: #fad458;
+  --success: #7fd49a;
+  --warning: #f2b84b;
 }
 
 @layer base {
   * { @apply border-border outline-ring/50; }
   body { @apply bg-background text-foreground font-sans antialiased; }
-  h1, h2, h3 { font-family: var(--font-heading); text-transform: uppercase; letter-spacing: 0.03em; }
+  h1, h2, h3 { font-family: var(--font-heading); text-transform: uppercase; letter-spacing: 0.02em; font-weight: 800; }
+  h1 { background: linear-gradient(180deg, #fefdd3 0%, #fad458 48%, #e19c13 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
   button, [data-slot="button"], [data-slot="tabs-trigger"], [data-slot="toggle-group-item"] { text-transform: uppercase; letter-spacing: 0.05em; }
 }
 
 /* Shimmer on top of shadcn Skeleton */
 .shimmer {
   animation: none;
-  background: linear-gradient(90deg, #ebe4f3 0%, #f8f5fb 40%, #ebe4f3 80%);
+  background: linear-gradient(90deg, #1f1f1f 0%, #2c2a24 40%, #1f1f1f 80%);
   background-size: 300% 100%;
   animation: shimmer 1.4s linear infinite;
 }
@@ -79,16 +82,22 @@
 
 .starburst {
   background:
-    linear-gradient(90deg, rgba(62,30,101,1) 0%, rgba(62,30,101,1) 30%, rgba(62,30,101,0) 85%),
-    repeating-conic-gradient(from 0deg at 67% 50%, #6a3aa3 0deg 6deg, #3e1e65 6deg 12deg),
-    #3e1e65;
+    linear-gradient(90deg, rgba(25,25,25,1) 0%, rgba(25,25,25,1) 30%, rgba(25,25,25,0) 85%),
+    repeating-conic-gradient(from 0deg at 67% 50%, #262219 0deg 6deg, #191919 6deg 12deg),
+    #191919;
+  border: 1px solid #3a3222;
 }
+.text-gold {
+  background: linear-gradient(180deg, #fefdd3 0%, #fad458 48%, #e19c13 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.bg-gold { background-image: linear-gradient(180deg, #fefdd3, #fad458 45%, #e19c13); }
 
 .starburst-page {
   background:
-    radial-gradient(ellipse at 50% 35%, rgba(62,30,101,0) 0%, rgba(62,30,101,0.35) 35%, rgba(62,30,101,1) 80%),
-    repeating-conic-gradient(from 0deg at 50% 35%, #6a3aa3 0deg 6deg, #3e1e65 6deg 12deg),
-    #3e1e65;
+    radial-gradient(ellipse at 50% 35%, rgba(18,18,18,0) 0%, rgba(18,18,18,0.35) 35%, rgba(18,18,18,1) 80%),
+    repeating-conic-gradient(from 0deg at 50% 35%, #1e1e1e 0deg 6deg, #161616 6deg 12deg),
+    #121212;
 }
 
 @media (prefers-reduced-motion: reduce) {

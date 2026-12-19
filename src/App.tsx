@@ -5,73 +5,54 @@ import Navigation from "@/sections/Navigation";
 import Hero from "@/sections/Hero";
 import OurMachines from "@/sections/OurMachines";
 import HowItWorks from "@/sections/HowItWorks";
+import AtAMachine from "@/sections/AtAMachine";
 import FAQ from "@/sections/FAQ";
 import Contact from "@/sections/Contact";
 import Footer from "@/sections/Footer";
 
-import bg from "@/assets/bg.png";
-
 // types
 import type { Industry } from "@/types";
 
-// machine data
-// import { machinesByIndustry } from "@/machines";
-
 export default function BoogiesWebsite() {
-
   // State for active industry
   const [activeIndustry, setActiveIndustry] = useState<Industry>("mini-market");
-
-  const handleIndustryChange = (industry: Industry) => {
-    setActiveIndustry(industry);
-  };
-
+  const props = { currentIndustry: activeIndustry, setIndustry: setActiveIndustry };
 
   return (
-    <div
-      className="min-h-screen antialiased text-gray-50 font-sans bg-scroll md:bg-fixed bg-top md:bg-center bg-[1440x3120px] md:bg-cover"
-      style={{ backgroundImage: `url(${bg})` }}
-    >
-
-      <Navigation
-        currentIndustry={activeIndustry}
-        setIndustry={handleIndustryChange}
-      />
+    <div className="min-h-screen bg-[#121212] font-body text-[#e9e4d6] antialiased">
+      <Navigation {...props} />
 
       {/* <PromoBanner /> */}
 
-      <main className="mx-auto px-6">
-
-        <Hero
-          currentIndustry={activeIndustry}
-          setIndustry={handleIndustryChange}
-        />
+      <main>
+        <div className="bg-rays">
+          <Hero {...props} />
+        </div>
 
         {activeIndustry !== "pickleball" && (
-          <HowItWorks
-            currentIndustry={activeIndustry}
-            setIndustry={handleIndustryChange}
-          />
+          <div className="bg-[#121212] px-6 py-20">
+            <HowItWorks {...props} />
+          </div>
         )}
 
-        <OurMachines
-          currentIndustry={activeIndustry}
-          setIndustry={handleIndustryChange}
-        />
+        <div className="bg-rays px-6 py-20">
+          <OurMachines {...props} />
+        </div>
 
-        <FAQ
-          currentIndustry={activeIndustry}
-          setIndustry={handleIndustryChange}
-        />
+        <div className="border-y border-[#2a2418] bg-[#191919] px-6 py-16">
+          <AtAMachine />
+        </div>
 
+        <div className="bg-[#121212] px-6 py-20">
+          <FAQ {...props} />
+        </div>
 
-        <Contact
-          currentIndustry={activeIndustry}
-          setIndustry={handleIndustryChange}
-        />
-
-        <Footer />
+        <div className="border-t border-[#2a2418] bg-rays px-6 py-20">
+          <Contact {...props} />
+        </div>
       </main>
+
+      <Footer />
     </div>
   );
 }

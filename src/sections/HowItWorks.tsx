@@ -1,139 +1,55 @@
-
 import { motion } from "framer-motion";
+import { Smartphone, Sandwich, ShoppingBag, IdCard, MonitorSmartphone, Nfc } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 
-// ui imports
-// import { Card, CardContent, CardTitle } from "@/components/ui/card";
-// import { SmartphoneNfc, ShoppingBasket, Receipt } from "lucide-react";
-
-// mini market scenes
-import tap_in from "@/assets/how-it-works/mini-markets/1_tap_in.png";
-import stock_up from "@/assets/how-it-works/mini-markets/2_stock_up.png";
-import roll_out from "@/assets/how-it-works/mini-markets/3_roll_out.png";
-
-// nicotine scenes
-import scan_in from "@/assets/how-it-works/nicotine/1_scan_in.png";
-import shop_around from "@/assets/how-it-works/nicotine/2_shop_around.png";
-import enjoy from "@/assets/how-it-works/nicotine/3_enjoy.png";
 import type { SectionProps } from "@/types";
 
-// pickleball scenes
-// 
+type Step = { icon: LucideIcon; title: string; desc: string };
 
+const STEPS: Record<string, { sub: string; steps: Step[] }> = {
+    "mini-market": {
+        sub: "Tap in, grab, roll out. Checkout takes care of itself.",
+        steps: [
+            { icon: Smartphone, title: "Tap to unlock", desc: "Tap your card or phone on the reader and the door unlocks." },
+            { icon: Sandwich, title: "Grab what you want", desc: "Curated snacks, drinks and more. AI cameras track what you take." },
+            { icon: ShoppingBag, title: "Close and go", desc: "Shut the door and you’re charged automatically. No lines." },
+        ],
+    },
+    nicotine: {
+        sub: "Age-verified and cashless, in three steps.",
+        steps: [
+            { icon: IdCard, title: "Scan your ID", desc: "Every sale starts with an ID scan. 21 and up only." },
+            { icon: MonitorSmartphone, title: "Shop the screen", desc: "Browse cigarettes and nicotine pouches on the touchscreen." },
+            { icon: Nfc, title: "Tap and enjoy", desc: "Pay with card, Apple Pay or Google Pay and grab your pick." },
+        ],
+    },
+};
+
+const container = { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.2 } } };
+const item = { hidden: { opacity: 0, y: 40 }, visible: { opacity: 1, y: 0 } };
 
 export default function HowItWorks({ currentIndustry }: SectionProps) {
-
-    // option 1 code
-    const containerVariants = {
-        hidden: { opacity: 0 },
-        visible: {
-            opacity: 1,
-            transition: {
-                staggerChildren: 0.3,
-            },
-        },
-    };
-
-    const itemVariants = {
-        hidden: { opacity: 0, y: 50 },
-        visible: { opacity: 1, y: 0 },
-    };
-
-    const miniMarketScenes = (
-        <motion.div
-            className="flex flex-col md:flex-row justify-between items-center gap-6 -mx-3"
-            variants={containerVariants}
-            initial="hidden"
-            animate="visible"
-        >
-            {/* tap in */}
-            <motion.div variants={itemVariants} className="text-center scale-95 lg:scale-100 hover:scale-100 lg:hover:scale-105 hover:cursor-pointer transition-transform duration-300">
-                <img loading="lazy" src={tap_in} alt="Tap In" className="size-84 object-contain mx-auto lg:scale-100" />
-            </motion.div>
-            {/* stock up */}
-            <motion.div variants={itemVariants} className="text-center scale-95 lg:scale-100 hover:scale-100 lg:hover:scale-105 hover:cursor-pointer transition-transform duration-300">
-                <img loading="lazy" src={stock_up} alt="Stock Up" className="size-84 object-contain mx-auto" />
-            </motion.div>
-            {/* roll out */}
-            <motion.div variants={itemVariants} className="text-center scale-95 lg:scale-100 hover:scale-100 lg:hover:scale-105 hover:cursor-pointer transition-transform duration-300">
-                <img loading="lazy" src={roll_out} alt="Roll Out" className="size-84 object-contain mx-auto" />
-            </motion.div>
-        </motion.div>
-    )
-
-    const nicotineScenes = (
-        <motion.div
-            className="flex flex-col md:flex-row justify-between items-center gap-6 -mx-2"
-            variants={containerVariants}
-            initial="hidden"
-            animate="visible"
-        >
-            {/* scan in */}
-            <motion.div variants={itemVariants} className="text-center scale-95 lg:scale-100 hover:scale-100 lg:hover:scale-105 hover:cursor-pointer transition-transform duration-300">
-                <img loading="lazy" src={scan_in} alt="Scan In" className="size-84 object-contain mx-auto" />
-            </motion.div>
-            {/* shop around */}
-            <motion.div variants={itemVariants} className="text-center scale-95 lg:scale-100 hover:scale-100 lg:hover:scale-105 hover:cursor-pointer transition-transform duration-300">
-                <img loading="lazy" src={shop_around} alt="Shop Around" className="size-84 object-contain mx-auto" />
-            </motion.div>
-            {/* enjoy */}
-            <motion.div variants={itemVariants} className="text-center scale-95 lg:scale-100 hover:scale-100 lg:hover:scale-105 hover:cursor-pointer transition-transform duration-300">
-                <img loading="lazy" src={enjoy} alt="Enjoy" className="size-84 object-contain mx-auto" />
-            </motion.div>
-        </motion.div>
-    )
-
-    const pickleballScenes = (
-        <motion.div
-            className="flex flex-col md:flex-row justify-between items-center gap-6 -mx-2"
-            variants={containerVariants}
-            initial="hidden"
-            animate="visible"
-        >
-            {/* tap in */}
-            <motion.div variants={itemVariants} className="text-center scale-95 lg:scale-100 hover:scale-100 lg:hover:scale-105 hover:cursor-pointer transition-transform duration-300">
-                <img loading="lazy" src={tap_in} alt="Tap In" className="size-84 object-contain mx-auto" />
-            </motion.div>
-            {/* stock up */}
-            <motion.div variants={itemVariants} className="text-center scale-95 lg:scale-100 hover:scale-100 lg:hover:scale-105 hover:cursor-pointer transition-transform duration-300">
-                <img loading="lazy" src={stock_up} alt="Stock Up" className="size-84 object-contain mx-auto" />
-            </motion.div>
-            {/* roll out */}
-            <motion.div variants={itemVariants} className="text-center scale-95 lg:scale-100 hover:scale-100 lg:hover:scale-105 hover:cursor-pointer transition-transform duration-300">
-                <img loading="lazy" src={roll_out} alt="Roll Out" className="size-84 object-contain mx-auto" />
-            </motion.div>
-        </motion.div>
-    )
-
-
-    let scenes: any;
-
-    if (currentIndustry === "mini-market") {
-        scenes = miniMarketScenes;
-    } else if (currentIndustry === "nicotine") {
-        scenes = nicotineScenes;
-    } else if (currentIndustry === "pickleball") {
-        scenes = pickleballScenes;
-    }
+    const content = STEPS[currentIndustry];
+    if (!content) return null;
 
     return (
-        <>
-            <section id="how" className="py-10 max-w-7xl mx-auto">
-
-                <motion.div
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.5 }}
-                    className="text-4xl mb-8 text-white"
-                >
-                    <p className="text-4xl mb-8 text-center lg:text-left" style={{ fontFamily: "'Luckiest Guy', cursive" }}>
-                        How They Work
-                    </p>
-                </motion.div>
-
-                {/* scenes */}
-                {scenes}
-
-            </section>
-        </>
+        <section id="how" className="mx-auto max-w-7xl">
+            <h2 className="text-gold font-display text-5xl font-extrabold leading-none">How it works</h2>
+            <p className="mb-12 mt-2 text-lg text-[#bdb5a2]">{content.sub}</p>
+            <motion.div key={currentIndustry} className="grid gap-6 md:grid-cols-3" variants={container} initial="hidden" animate="visible">
+                {content.steps.map(({ icon: Icon, title, desc }) => (
+                    <motion.div
+                        key={title}
+                        variants={item}
+                        className="flex flex-col items-center gap-5 rounded-2xl border border-[#2a2418] bg-[#1c1c1c] px-7 py-10 text-center"
+                    >
+                        <Icon className="size-16 text-[#e8b94a]" strokeWidth={1} />
+                        <div className="gold-rule w-3/5" />
+                        <p className="font-display text-3xl font-semibold text-[#e8c46a]">{title}</p>
+                        <p className="max-w-xs leading-relaxed text-[#bdb5a2]">{desc}</p>
+                    </motion.div>
+                ))}
+            </motion.div>
+        </section>
     );
 }

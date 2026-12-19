@@ -11,7 +11,7 @@ import { Badge } from "@/ops/ui/badge"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/ops/ui/sheet"
 
 // One dot color per person, in a stable order (first seen gets purple, then pink, then gray...).
-const DOTS = ["bg-[#3e1e65]", "bg-[#ff4fd0]", "bg-[#8a8494]", "bg-[#7b4fb3]", "bg-[#f59e0b]", "bg-[#0d9488]"]
+const DOTS = ["bg-[#fad458]", "bg-[#60a5fa]", "bg-[#a39b88]", "bg-[#f472b6]", "bg-[#e19c13]", "bg-[#2dd4bf]"]
 
 const iso = (y: number, m: number, d: number) => `${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`
 
@@ -21,7 +21,7 @@ function Chip({ t, names, dot, onOpen }: { t: Trip; names: Names; dot: string | 
   return (
     <button type="button" onClick={onOpen} title={`${longDate(t.trip_date)} · ${names(t)}`}
       className={cn("flex w-full items-center gap-1.5 truncate rounded-md px-1.5 py-1 text-left text-[11px] font-semibold normal-case leading-tight tracking-normal transition-colors",
-        t.kind === "nicotine_tobacco" ? "bg-pink-100 text-pink-900 hover:bg-pink-200" : "bg-secondary text-primary hover:bg-[#e2d6f1]")}>
+        t.kind === "nicotine_tobacco" ? "bg-pink-500/15 text-pink-200 hover:bg-pink-500/25" : "bg-secondary text-primary hover:bg-[#2f2a20]")}>
       {dot && <span className={cn("size-2 shrink-0 rounded-full", dot)} />}
       <span className="truncate">{names(t)}</span>
     </button>
@@ -37,7 +37,7 @@ function TripSheet({ t, names, owner, onClose }: { t: Trip | null; names: Names;
         {t && <>
           <SheetHeader className="border-b">
             <div className="flex flex-wrap gap-2">
-              <Badge className={t.kind === "nicotine_tobacco" ? "bg-pink-100 text-pink-800" : "bg-secondary text-primary"}>{KIND_LABEL[t.kind]}</Badge>
+              <Badge className={t.kind === "nicotine_tobacco" ? "bg-pink-500/15 text-pink-300" : "bg-secondary text-primary"}>{KIND_LABEL[t.kind]}</Badge>
               {t.paid_at ? <Badge className="bg-success/10 text-success">Paid {shortDate(tsDay(t.paid_at))}</Badge>
                 : t.owner_trip ? <Badge variant="outline">Owner trip · not paid out</Badge>
                 : <Badge className="bg-warning/10 text-warning">Unpaid</Badge>}
@@ -47,7 +47,7 @@ function TripSheet({ t, names, owner, onClose }: { t: Trip | null; names: Names;
           </SheetHeader>
           <div className="space-y-5 overflow-y-auto p-4">
             <div className="flex flex-wrap gap-2">
-              {t.machine_ids.map((m) => <span key={m} className="rounded-lg bg-primary px-3 py-1.5 font-heading text-sm font-bold uppercase tracking-wide text-primary-foreground shadow-[2px_2px_0_#ff4fd0]">{machineName(m) || "Machine"}</span>)}
+              {t.machine_ids.map((m) => <span key={m} className="rounded-lg bg-primary px-3 py-1.5 font-heading text-sm font-bold uppercase tracking-wide text-primary-foreground shadow-[2px_2px_0_#fad458]">{machineName(m) || "Machine"}</span>)}
             </div>
             <div className="grid grid-cols-3 divide-x rounded-xl border text-center">
               {[["Hours", String(t.hours)], ["Miles", String(t.miles)], [t.owner_trip ? "Tracked" : "Owed", money(t.owed)]].map(([k, v]) => (
@@ -124,10 +124,10 @@ export function TripsCalendar({ trips, names, owner }: { trips: Trip[]; names: N
               <div key={i} onClick={() => d && setDay(d)}
                 className={cn("min-h-16 border-b border-r p-1 sm:min-h-28 sm:p-1.5", !d && "bg-muted/40", d && "max-sm:cursor-pointer", d && d === day && "max-sm:bg-secondary/70")}>
                 {d && <>
-                  <span className={cn("mb-1 inline-flex size-6 items-center justify-center rounded-full text-xs font-semibold", d === t0 ? "bg-brand-pink text-[#1d1626]" : "text-muted-foreground")}>{Number(d.slice(8))}</span>
+                  <span className={cn("mb-1 inline-flex size-6 items-center justify-center rounded-full text-xs font-semibold", d === t0 ? "bg-brand-pink text-[#121212]" : "text-muted-foreground")}>{Number(d.slice(8))}</span>
                   {/* Chips on bigger screens; dots on phones, where tapping the day lists its trips below. */}
                   <div className="hidden space-y-1 sm:block">{list.map((t) => <Chip key={t.id} t={t} names={names} dot={dotFor(t.member_id)} onOpen={() => setOpen(t)} />)}</div>
-                  <div className="flex flex-wrap gap-1 sm:hidden">{list.map((t) => <span key={t.id} className={cn("size-2 rounded-full", t.kind === "nicotine_tobacco" ? "bg-[#ff4fd0]" : "bg-[#3e1e65]")} />)}</div>
+                  <div className="flex flex-wrap gap-1 sm:hidden">{list.map((t) => <span key={t.id} className={cn("size-2 rounded-full", t.kind === "nicotine_tobacco" ? "bg-[#f472b6]" : "bg-[#fad458]")} />)}</div>
                 </>}
               </div>
             )

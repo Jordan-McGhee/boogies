@@ -1,3 +1,4 @@
+import { DISPLAY } from "@/lib/brand";
 // import { motion } from "framer-motion"
 
 import { Card } from "@/components/ui/card"
@@ -8,7 +9,7 @@ export default function About() {
 
     return (
         <section id="about" className="py-10">
-            <p className="text-4xl" style={{ fontFamily: "'Luckiest Guy', cursive" }}>About Us</p>
+            <p className="text-4xl" style={DISPLAY}>About Us</p>
 
             <Card className="bg-white/10 backdrop-blur p-6 rounded-2xl border border-white/10 mt-4 flex flex-col md:flex-row items-center gap-6 w-full h-80">
 
