@@ -1,6 +1,8 @@
 import { useState } from "react"
-import { Link } from "react-router-dom"
-import { Plus, ChevronRight, Camera, PencilLine, StickyNote, Archive } from "lucide-react"
+import { Link, useSearchParams } from "react-router-dom"
+import { Plus, ChevronRight, Camera, PencilLine, StickyNote, Archive, CalendarDays, List } from "lucide-react"
+import { TripsCalendar } from "@/ops/components/TripsCalendar"
+import { ToggleGroup, ToggleGroupItem } from "@/ops/ui/toggle-group"
 import { LoadError, PageTitle } from "@/ops/Layout"
 import { KIND_LABEL, listMachines, listMembers, listTrips, shortName, useData, type Trip, type TripKind } from "@/ops/lib/api"
 import { longDate, money, plural, shortDate, today, tsDay } from "@/ops/lib/format"
@@ -36,6 +38,10 @@ export default function MyTrips() {
   const machines = useData(() => listMachines("all"))
   const members = useData(() => (owner ? listMembers() : Promise.resolve([])), [owner])
   const [filter, setFilter] = useState("all")
+  // ?view=calendar keeps the calendar open across reloads and the back button.
+  const [params, setParams] = useSearchParams()
+  const view = params.get("view") === "calendar" ? "calendar" : "list"
+  const setView = (v: string) => setParams(v === "calendar" ? { view: "calendar" } : {}, { replace: true })
   const [person, setPerson] = useState("everyone")
   const [kind, setKind] = useState<"all" | TripKind>("all")
   const mine = (trips.data ?? []).filter((t) => (person === "everyone" || t.member_id === person) && (kind === "all" || t.kind === kind))
@@ -66,7 +72,13 @@ export default function MyTrips() {
 
   return (
     <>
-      <PageTitle title={owner ? (personName ? `${personName}'s trips` : "All trips") : "My trips"} />
+      <PageTitle title={owner ? (personName ? `${personName}'s trips` : "All trips") : "My trips"}>
+        <ToggleGroup type="single" variant="outline" value={view} onValueChange={(v) => v && setView(v)} aria-label="View">
+          {([["list", List, "List"], ["calendar", CalendarDays, "Calendar"]] as const).map(([v, Icon, label]) => (
+            <ToggleGroupItem key={v} value={v} className="px-3 text-xs font-bold data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"><Icon /> {label}</ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </PageTitle>
       {owner && people.length > 1 && (
         <div className="-mt-2 mb-5 flex flex-wrap gap-2" role="group" aria-label="Show trips for">
           {[["everyone", "Everyone"] as const, ...people].map(([id, name]) => (
@@ -126,6 +138,8 @@ export default function MyTrips() {
         </Tabs>
       </div>
 
+      {view === "calendar" && (loading ? <Skeleton className="shimmer h-96 rounded-xl" /> : <TripsCalendar trips={shown} names={names} owner={owner} />)}
+      {view === "list" && <>
       {loading && <div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="shimmer h-20 rounded-xl" />)}</div>}
       {!loading && !shown.length && <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">{filter === "archived" ? "No archived trips. Archive a trip from its page to hide it from the list and totals." : "No trips here yet."}</p>}
 
@@ -172,6 +186,7 @@ export default function MyTrips() {
           </CardContent>
         </Card>
       )}
+      </>}
       <p className="mt-3 text-xs text-muted-foreground">{owner ? (personName ? `Only ${personName}'s trips. Tap Everyone to see all.` : "Every trip from every helper.") : "You can see only your own trips."}</p>
     </>
   )
