@@ -402,13 +402,22 @@ export function overview(d: MoneyData) {
     : machinePnl(d.machines, d.sales, d.terms, commFrom, t, d.settings.sales_tax_rate, false).reduce((s, r) => s + r.commission, 0)
   // Business card balances (personal cards stay out), and bills due in the next 14 days.
   // Tax, commission and card bills are left out of the bills part: they're already counted above.
-  const cardOwed = d.accounts.filter((a) => a.kind === "card" && !a.is_personal).reduce((s, a) => s + Math.max(0, a.balance ?? 0), 0)
-  const billsSoon = d.bills.filter((b) => b.next_due <= addDays(t, 14) && !["tax", "commission", "card"].includes(b.kind)).reduce((s, b) => s + (b.amount ?? 0), 0)
-  const setAside = salesTax + commissions + cardOwed + billsSoon
+  // Cards on a 0% promo (an end date still ahead) only count their minimum, through the bills; the rest isn't due yet.
+  const cardOwed = d.accounts.filter((a) => a.kind === "card" && !a.is_personal && !(a.ends_on && a.ends_on > t)).reduce((s, a) => s + Math.max(0, a.balance ?? 0), 0)
+  const promo = new Set(d.accounts.filter((a) => a.kind === "card" && a.ends_on && a.ends_on > t).map((a) => a.name.toLowerCase()))
+  const isPromoMin = (b: Bill) => b.kind === "card" && [...promo].some((n) => b.name.toLowerCase().includes(n.split(" ").slice(0, 2).join(" ")))
+  const billsSoon = d.bills.filter((b) => b.next_due <= addDays(t, 14) && (!["tax", "commission", "card", "investor"].includes(b.kind) || isPromoMin(b))).reduce((s, b) => s + (b.amount ?? 0), 0)
+  // Investor pool: moved to savings on the 1st, so it's set aside from now until then.
+  const investorPool = d.bills.filter((b) => b.kind === "investor" && b.next_due <= addDays(t, 31)).reduce((s, b) => s + (b.amount ?? 0), 0)
+  // Free cash, as the financial health dashboard defines it: Mercury minus what's set aside for
+  // sales tax, commissions and the investor pool. Cards and upcoming bills are shown next to it
+  // ("after cards and bills"), not taken out of it.
+  const setAside = salesTax + commissions + investorPool
   const free = cash - setAside
+  const afterCards = free - cardOwed - billsSoon
 
   const lastSync = banks.map((a) => a.balance_updated_at).filter(Boolean).sort().pop() ?? null
-  return { cash, inTransit, cardUsed, cardLimit, cardPct: cardLimit ? cardUsed / cardLimit : null, debt, salesTax, commissions, cardOwed, billsSoon, setAside, free, floor: d.settings.free_cash_floor, lastSync, taxFrom, commFrom }
+  return { cash, inTransit, cardUsed, cardLimit, cardPct: cardLimit ? cardUsed / cardLimit : null, debt, salesTax, commissions, investorPool, cardOwed, billsSoon, afterCards, setAside, free, floor: d.settings.free_cash_floor, lastSync, taxFrom, commFrom }
 }
 
 export type Due = Bill & { days: number; overdue: boolean }
