@@ -44,7 +44,7 @@ export type Settings = { free_cash_floor: number; sales_tax_rate: number; remind
 
 const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) ? x : 0 }
 const nn = (v: unknown) => (v === null || v === undefined ? null : n(v))
-export const usd = (v: number | null | undefined, cents = false) => {
+export const usd = (v: number | null | undefined, cents = true) => {
   const x = n(v)
   return (x < 0 ? "−" : "") + "$" + Math.abs(x).toLocaleString("en-US", { minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0 })
 }

@@ -4,6 +4,8 @@
 //   { "mode": "sync" }              Mercury balances + transactions, and HaHa sales per
 //                                   machine per day. Optional "days" (default 4, max 120)
 //                                   for how far back to re-read.
+//                                   "days": "all" reads full history. Cron does that by itself
+//                                   once per source, while a source has nothing older than 30 days.
 //   { "mode": "reminders" }         emails bills that hit a reminder step today
 //                                   (remind_days, e.g. 3 days before and the day of).
 //
@@ -23,7 +25,7 @@ const TZ = "America/New_York";
 const HAHA = "https://thor-openapi.hahavending.com";
 const MERCURY = "https://api.mercury.com/api/v1";
 const mercuryToken = () => Deno.env.get("MERCURY_API_KEY") ?? Deno.env.get("MERCURY_API_TOKEN");
-const VTM = (Deno.env.get("VTM_API_BASE") ?? "https://sapi.vapevendingsoftware.com").replace(/\/+$/, "");
+const VTM = (Deno.env.get("VTM_API_BASE") ?? "https://api.vtmvending.com").replace(/\/+$/, "");
 const FROM = Deno.env.get("OPS_ALERT_FROM") ?? "Boogie's Ops <ops@mail.boogies-atl.com>";
 const OPS_URL = Deno.env.get("OPS_URL") ?? "https://ops.boogies-atl.com";
 
@@ -44,6 +46,16 @@ const daysUntil = (day: string) => Math.round((new Date(`${day}T12:00:00Z`).getT
 const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const esc = (s: unknown) => String(s ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+
+// Full history starts here (before Boogie's had machines or a Mercury account).
+const LIFETIME = "2023-01-01";
+type Span = number | "all";
+const startOf = (span: Span) => span === "all" ? LIFETIME : addDays(todayEastern(), -span);
+/** True while a source has no rows older than 30 days, so the first cron run fills in history. */
+async function needsHistory(table: string, col: string, filter: [string, string]) {
+  const { count } = await db.from(table).select("*", { count: "exact", head: true }).eq(filter[0], filter[1]).lt(col, addDays(todayEastern(), -30));
+  return !count;
+}
 
 // ───────────────────────── Categories by rule ─────────────────────────
 // First match wins. The owner's own past choice for the same counterparty beats these.
@@ -98,7 +110,7 @@ async function accountFor(mercuryId: string, name: string, kind: "bank" | "card"
   cache.set(mercuryId, made.id); return made.id;
 }
 
-async function syncMercury(days: number) {
+async function syncMercury(span: Span) {
   if (!mercuryToken()) return { skipped: "No Mercury token yet" };
   const cache = new Map<string, string>();
   const today = todayEastern();
@@ -125,10 +137,10 @@ async function syncMercury(days: number) {
   } catch { /* no credit account, or the token can't see it */ }
 
   // Transactions on every account, card ones included.
-  const since = addDays(today, -days);
+  const since = startOf(span);
   const txns: MercuryTxn[] = [];
   let after = "";
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 100; i++) {
     const page = await mercury<{ transactions: MercuryTxn[]; page?: { nextPage?: string | null } }>(
       `/transactions?start=${since}&limit=1000&order=asc${after ? `&start_after=${after}` : ""}`);
     txns.push(...(page.transactions ?? []));
@@ -200,11 +212,11 @@ async function hahaGet(token: string, path: string) {
   return j.data;
 }
 
-async function syncHaha(days: number) {
+async function syncHaha(span: Span) {
   if (!Deno.env.get("haha_appkey")) return { skipped: "No HaHa keys" };
   const token = await hahaToken();
   const today = todayEastern();
-  const from = addDays(today, -days);
+  const from = startOf(span);
 
   // Cost price per product, for cost of goods.
   const cost = new Map<string, number>();
@@ -217,7 +229,7 @@ async function syncHaha(days: number) {
   }
 
   const sales: HahaSale[] = [];
-  for (let page = 1; page <= 100; page++) {
+  for (let page = 1; page <= 2000; page++) {
     const d = await hahaGet(token, `/open/api/v1/sales?start_time=${from}&end_time=${addDays(today, 1)}&page_size=100&page=${page}`);
     const list: HahaSale[] = d.list ?? [];
     sales.push(...list);
@@ -228,8 +240,10 @@ async function syncHaha(days: number) {
   const byMarket = new Map((machines ?? []).map((m) => [m.haha_market_id as string, m.id as string]));
   type Row = { machine_id: string; day: string; source: "haha"; gross: number; tax: number; refunds: number; orders: number; units: number; cogs: number; cogs_missing_units: number };
   const rows = new Map<string, Row>();
-  // Every machine gets a row for every day read, so a day with no sales shows as zero.
-  for (const id of byMarket.values()) for (let d = from; d <= today; d = addDays(d, 1)) {
+  // Every machine gets a row for every day read (from its first sale), so a day with no sales shows as zero.
+  const first = new Map<string, string>();
+  for (const s of sales) { const id = byMarket.get(s.marketId); const d = id && easternDay(s.saleDtm); if (id && d && (!first.has(id) || d < first.get(id)!)) first.set(id, d); }
+  for (const id of byMarket.values()) for (let d = span === "all" ? (first.get(id) ?? today) : from; d <= today; d = addDays(d, 1)) {
     rows.set(`${id}|${d}`, { machine_id: id, day: d, source: "haha", gross: 0, tax: 0, refunds: 0, orders: 0, units: 0, cogs: 0, cogs_missing_units: 0 });
   }
   for (const s of sales) {
@@ -287,10 +301,10 @@ type VtmMachine = { machineNo: string; name?: string; status?: string; lastSeen?
 type VtmAisle = { machineNo?: string; aisleNo: number; productName?: string; productImageUrl?: string; currentStock?: number; maxStock?: number; alertThreshold?: number; sellingPrice?: number; faulted?: boolean };
 type VtmOrder = { machineNo: string; quantity?: number; sellingPrice?: number; paidPrice?: number; cogs?: number; payStatus?: string; buyTime: string };
 
-async function syncVtm(days: number) {
+async function syncVtm(span: Span) {
   if (!Deno.env.get("VTM_API_KEY")) return { skipped: "No VTM key yet" };
   const today = todayEastern();
-  const from = addDays(today, -days);
+  const from = startOf(span);
 
   // Machines, and the link to our machines rows (by saved number, else by venue name).
   const vm = await vtmPages<VtmMachine>("/api/v1/machines", 5);
@@ -331,7 +345,9 @@ async function syncVtm(days: number) {
   const orders = await vtmPages<VtmOrder>(`/api/v1/orders?startTime=${encodeURIComponent(vtmTime(addDays(from, -1)))}&endTime=${encodeURIComponent(vtmTime(addDays(today, 1), true))}`);
   type Row = { machine_id: string; day: string; source: "vtm"; gross: number; tax: number; refunds: number; orders: number; units: number; cogs: number; cogs_missing_units: number };
   const rows = new Map<string, Row>();
-  for (const id of new Set(byNo.values())) for (let d = from; d <= today; d = addDays(d, 1)) {
+  const firstV = new Map<string, string>();
+  for (const o of orders) { const id = byNo.get(o.machineNo); const d = id && easternDay(o.buyTime); if (id && d && (!firstV.has(id) || d < firstV.get(id)!)) firstV.set(id, d); }
+  for (const id of new Set(byNo.values())) for (let d = span === "all" ? (firstV.get(id) ?? today) : from; d <= today; d = addDays(d, 1)) {
     rows.set(`${id}|${d}`, { machine_id: id, day: d, source: "vtm", gross: 0, tax: 0, refunds: 0, orders: 0, units: 0, cogs: 0, cogs_missing_units: 0 });
   }
   const states = new Map<string, number>();
@@ -412,22 +428,31 @@ async function isOwner(req: Request) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
-  let body: { mode?: string; days?: number } = {};
+  let body: { mode?: string; days?: number | "all" } = {};
   try { body = await req.json(); } catch { /* empty body = sync */ }
   const mode = body.mode ?? "sync";
-  const days = Math.min(120, Math.max(1, Math.round(num(body.days) || 4)));
+  const asked: Span = body.days === "all" ? "all" : Math.min(120, Math.max(1, Math.round(num(body.days) || 4)));
   // Cron calls this with no sign-in (the hourly read and the once-a-day reminder check are both
   // safe to repeat). A longer backfill is the owner's call only.
   const owner = await isOwner(req);
-  if (days > 4 && !owner) return json({ error: "Only the owner can sync more than 4 days" }, 403);
+  if (asked !== 4 && !owner) return json({ error: "Only the owner can sync more than 4 days" }, 403);
   try {
     if (mode === "reminders") { const r = await reminders(); return json(owner ? { reminders: r } : { ok: true }); }
     if (mode !== "sync") return json({ error: "Unknown mode" }, 400);
-    const [m, h, v] = await Promise.allSettled([syncMercury(days), syncHaha(days), syncVtm(days)]);
+    // A source with no history yet gets its full history on this run, owner or cron.
+    const [hm, hh, hv] = await Promise.all([
+      needsHistory("ops_money_txns", "posted_on", ["source", "mercury"]),
+      needsHistory("ops_money_sales_daily", "day", ["source", "haha"]),
+      needsHistory("ops_money_sales_daily", "day", ["source", "vtm"]),
+    ]);
+    const [m, h, v] = await Promise.allSettled([
+      syncMercury(hm ? "all" : asked), syncHaha(hh ? "all" : asked), syncVtm(hv ? "all" : asked),
+    ]);
     const out = {
       mercury: m.status === "fulfilled" ? m.value : { error: (m.reason as Error)?.message ?? "failed" },
       haha: h.status === "fulfilled" ? h.value : { error: (h.reason as Error)?.message ?? "failed" },
       vtm: v.status === "fulfilled" ? v.value : { error: (v.reason as Error)?.message ?? "failed" },
+      full_history: { mercury: hm, haha: hh, vtm: hv },
       at: new Date().toISOString(),
     };
     console.log(JSON.stringify(out));

@@ -200,7 +200,7 @@ function CashChart({ d, floor }: { d: MoneyData; floor: number }) {
     <div className="relative">
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" onMouseLeave={() => setHover(null)}
         onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * W; setHover(Math.max(0, Math.min(series.length - 1, Math.round(((px - P.l) / (W - P.l - P.r)) * (series.length - 1))))) }}>
-        {ticks.map((t) => <g key={t}><line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="#2e2a22" /><text x={P.l - 6} y={y(t) + 4} textAnchor="end" fontSize="10" fill="#a39b88">{usd(t)}</text></g>)}
+        {ticks.map((t) => <g key={t}><line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="#2e2a22" /><text x={P.l - 6} y={y(t) + 4} textAnchor="end" fontSize="10" fill="#a39b88">{usd(t, false)}</text></g>)}
         <line x1={P.l} x2={W - P.r} y1={y(floor)} y2={y(floor)} stroke="#e5484d" strokeDasharray="4 4" />
         <text x={W - P.r} y={y(floor) - 5} textAnchor="end" fontSize="10" fill="#e5484d">Floor + set-asides</text>
         <path d={path(0, lastActual)} fill="none" stroke="#fad458" strokeWidth="2.5" />
