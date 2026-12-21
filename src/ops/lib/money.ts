@@ -1,0 +1,464 @@
+// Money section: reads, writes and the sums behind Overview, P&L and the health score.
+// Every table here is owner-only in the database (see supabase/migrations/*_ops_money.sql).
+import { callFunction, supabase } from "@/ops/lib/supabase"
+import { addDays, daysBetween, longDate, shortDate, today } from "@/ops/lib/format"
+import { listMachines, listProducts, type Machine, type Product } from "@/ops/lib/api"
+
+export const MONEY_BUCKET = "ops-money"
+
+export type Account = {
+  id: string; name: string; kind: "bank" | "card" | "loan" | "processor"; feed: "mercury" | "statement" | "manual"
+  last4: string | null; credit_limit: number | null; original_amount: number | null; rate_note: string | null
+  payoff_note: string | null; ends_on: string | null; is_personal: boolean; statement_day: number | null; active: boolean; sort: number
+  balance: number | null; balance_as_of: string | null; balance_source: string | null; balance_updated_at: string | null
+}
+export type CategoryKind = "income" | "cogs" | "expense" | "transfer" | "loan" | "owner" | "tax" | "commission" | "investor" | "equipment"
+export type MoneyCategory = { id: string; label: string; kind: CategoryKind; sort: number }
+export type Txn = {
+  id: string; account_id: string; posted_on: string; description: string; counterparty: string | null; amount: number
+  category_id: string | null; machine_id: string | null; personal: boolean; pending: boolean
+  source: "mercury" | "statement" | "manual" | "trips"; receipt_id: string | null; notes: string | null
+}
+export type ReceiptLine = { name: string; qty: number; amount: number; type: "stock" | "personal" | "supplies" | "other"; matched_product: string | null; category: "drink" | "snack" | null; shelf_life_days: number | null }
+export type Receipt = {
+  id: string; storage_path: string | null; media_type: string | null; via: "photo" | "upload" | "email"; vendor: string | null
+  receipt_date: string | null; total: number | null; tax: number | null; card_last4: string | null; category_id: string | null
+  personal_amount: number; lines: ReceiptLine[] | null; status: "reading" | "review" | "done" | "personal" | "error"
+  txn_id: string | null; stock_added_at: string | null; error: string | null; created_at: string
+}
+export type StatementLine = { date: string; description: string; amount: number; category_id: string | null; already?: boolean }
+export type Statement = {
+  id: string; account_id: string; storage_path: string; period_start: string | null; period_end: string | null
+  closing_balance: number | null; status: "reading" | "review" | "done" | "error"; lines: StatementLine[] | null
+  added: number; skipped: number; error: string | null; created_at: string
+}
+export type BillKind = "tax" | "license" | "loan" | "card" | "commission" | "investor" | "rent" | "software" | "insurance" | "other"
+export type Bill = {
+  id: string; name: string; kind: BillKind; amount: number | null; amount_is_estimate: boolean; next_due: string
+  repeat: "none" | "weekly" | "monthly" | "quarterly" | "yearly"; account_id: string | null; autopay: boolean
+  remind_days: number[]; active: boolean; notes: string | null
+}
+export type SalesDay = { machine_id: string; day: string; source: "haha" | "vtm"; gross: number; tax: number; refunds: number; orders: number; units: number; cogs: number; cogs_missing_units: number; updated_at: string }
+export type Terms = { machine_id: string; commission: "none" | "pct_net_sales" | "pct_profit" | "pct_profit_min"; pct: number; monthly_min: number; processing_pct: number; monthly_fee: number; equipment_cost: number | null; notes: string | null }
+export type Settings = { free_cash_floor: number; sales_tax_rate: number; remind_to: string; checks: Record<string, unknown> }
+
+const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) ? x : 0 }
+const nn = (v: unknown) => (v === null || v === undefined ? null : n(v))
+export const usd = (v: number | null | undefined, cents = false) => {
+  const x = n(v)
+  return (x < 0 ? "−" : "") + "$" + Math.abs(x).toLocaleString("en-US", { minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0 })
+}
+export const monthStart = (iso: string) => iso.slice(0, 7) + "-01"
+export const monthEnd = (iso: string) => { const d = new Date(monthStart(iso) + "T12:00"); d.setMonth(d.getMonth() + 1); d.setDate(0); return d.toLocaleDateString("en-CA") }
+export const addMonths = (iso: string, k: number) => { const d = new Date(monthStart(iso) + "T12:00"); d.setMonth(d.getMonth() + k); return d.toLocaleDateString("en-CA") }
+export const monthLabel = (iso: string) => new Date(monthStart(iso) + "T12:00").toLocaleDateString("en-US", { month: "long", year: "numeric" })
+export const monthShort = (iso: string) => new Date(monthStart(iso) + "T12:00").toLocaleDateString("en-US", { month: "short" })
+
+// ───────────── Loads ─────────────
+
+export async function listAccounts(): Promise<Account[]> {
+  const [{ data: a, error }, { data: b, error: e2 }] = await Promise.all([
+    supabase.from("ops_money_accounts").select("*").eq("active", true).order("sort").order("name"),
+    supabase.from("ops_money_balances").select("account_id, as_of, balance, source, updated_at").order("as_of", { ascending: false }).limit(2000),
+  ])
+  if (error) throw error
+  if (e2) throw e2
+  const latest = new Map<string, { as_of: string; balance: number; source: string; updated_at: string }>()
+  for (const r of b ?? []) if (!latest.has(r.account_id)) latest.set(r.account_id, r)
+  return (a ?? []).map((x) => {
+    const l = latest.get(x.id)
+    return {
+      ...x, credit_limit: nn(x.credit_limit), original_amount: nn(x.original_amount),
+      balance: l ? n(l.balance) : null, balance_as_of: l?.as_of ?? null, balance_source: l?.source ?? null, balance_updated_at: l?.updated_at ?? null,
+    } as Account
+  })
+}
+
+export async function listCategories(): Promise<MoneyCategory[]> {
+  const { data, error } = await supabase.from("ops_money_categories").select("*").order("sort")
+  if (error) throw error
+  return data as MoneyCategory[]
+}
+
+export async function listTxns(from: string, to = "9999-12-31"): Promise<Txn[]> {
+  const out: Txn[] = []
+  for (let page = 0; page < 20; page++) {
+    const { data, error } = await supabase.from("ops_money_txns").select("*").gte("posted_on", from).lte("posted_on", to)
+      .order("posted_on", { ascending: false }).order("created_at", { ascending: false }).range(page * 1000, page * 1000 + 999)
+    if (error) throw error
+    out.push(...(data ?? []).map((t) => ({ ...t, amount: n(t.amount) }) as Txn))
+    if ((data ?? []).length < 1000) break
+  }
+  return out
+}
+
+export async function listSales(from: string, to = "9999-12-31"): Promise<SalesDay[]> {
+  const { data, error } = await supabase.from("ops_money_sales_daily").select("*").gte("day", from).lte("day", to).order("day").limit(10000)
+  if (error) throw error
+  return (data ?? []).map((r) => ({ ...r, gross: n(r.gross), tax: n(r.tax), refunds: n(r.refunds), cogs: n(r.cogs) }) as SalesDay)
+}
+
+export async function listBills(): Promise<Bill[]> {
+  const { data, error } = await supabase.from("ops_money_bills").select("*").eq("active", true).order("next_due")
+  if (error) throw error
+  return (data ?? []).map((b) => ({ ...b, amount: nn(b.amount) }) as Bill)
+}
+
+export async function listTerms(): Promise<Map<string, Terms>> {
+  const { data, error } = await supabase.from("ops_money_machine_terms").select("*")
+  if (error) throw error
+  return new Map((data ?? []).map((t) => [t.machine_id, { ...t, pct: n(t.pct), monthly_min: n(t.monthly_min), processing_pct: n(t.processing_pct), monthly_fee: n(t.monthly_fee), equipment_cost: nn(t.equipment_cost) } as Terms]))
+}
+
+export async function getSettings(): Promise<Settings> {
+  const { data, error } = await supabase.from("ops_money_settings").select("*").maybeSingle()
+  if (error) throw error
+  return { free_cash_floor: n(data?.free_cash_floor ?? 1500), sales_tax_rate: n(data?.sales_tax_rate ?? 0.089), remind_to: data?.remind_to ?? "", checks: data?.checks ?? {} }
+}
+export async function saveChecks(checks: Record<string, unknown>) {
+  const { error } = await supabase.from("ops_money_settings").update({ checks, updated_at: new Date().toISOString() }).eq("id", true)
+  if (error) throw error
+}
+
+export async function closedMonths(): Promise<Set<string>> {
+  const { data, error } = await supabase.from("ops_money_months").select("month")
+  if (error) throw error
+  return new Set((data ?? []).map((m) => m.month))
+}
+export async function closeMonth(month: string, snapshot: unknown, notes?: string) {
+  const { error } = await supabase.from("ops_money_months").insert({ month: monthStart(month), snapshot, notes: notes ?? null })
+  if (error) throw error
+}
+export async function reopenMonth(month: string) {
+  const { error } = await supabase.from("ops_money_months").delete().eq("month", monthStart(month))
+  if (error) throw error
+}
+
+export async function listReceipts(): Promise<Receipt[]> {
+  const { data, error } = await supabase.from("ops_money_receipts").select("*").order("created_at", { ascending: false }).limit(300)
+  if (error) throw error
+  return (data ?? []).map((r) => ({ ...r, total: nn(r.total), tax: nn(r.tax), personal_amount: n(r.personal_amount) }) as Receipt)
+}
+export async function listStatements(): Promise<Statement[]> {
+  const { data, error } = await supabase.from("ops_money_statements").select("*").order("created_at", { ascending: false }).limit(100)
+  if (error) throw error
+  return (data ?? []).map((s) => ({ ...s, closing_balance: nn(s.closing_balance) }) as Statement)
+}
+
+/** Everything Overview and Home need, in one go. */
+export async function loadMoney() {
+  const t = today()
+  const from = addDays(t, -120)
+  const [accounts, txns, sales, bills, terms, settings, machines, receipts, statements, cats] = await Promise.all([
+    listAccounts(), listTxns(from), listSales(addMonths(t, -4)), listBills(), listTerms(), getSettings(), listMachines("all"),
+    listReceipts(), listStatements(), listCategories(),
+  ])
+  return { accounts, txns, sales, bills, terms, settings, machines, receipts, statements, cats }
+}
+export type MoneyData = Awaited<ReturnType<typeof loadMoney>>
+
+// ───────────── Writes ─────────────
+
+export async function syncNow(days?: number) {
+  return callFunction<{ mercury?: { error?: string; skipped?: string; added?: number }; haha?: { error?: string; skipped?: string } }>("money-sync", { mode: "sync", ...(days ? { days } : {}) })
+}
+
+async function upload(folder: string, file: File): Promise<string> {
+  const ext = (file.name.split(".").pop() || (file.type === "application/pdf" ? "pdf" : "jpg")).toLowerCase().replace(/[^a-z0-9]/g, "")
+  const path = `${folder}/${today()}-${crypto.randomUUID()}.${ext}`
+  const { error } = await supabase.storage.from(MONEY_BUCKET).upload(path, file, { contentType: file.type || undefined })
+  if (error) throw error
+  return path
+}
+
+/** Uploads receipts, then reads each one in the background. Returns the new receipt ids. */
+export async function addReceipts(files: File[], via: "photo" | "upload", products: Product[]) {
+  const ids: string[] = []
+  for (const f of files) {
+    const path = await upload("receipts", f)
+    const { data, error } = await supabase.from("ops_money_receipts").insert({ storage_path: path, media_type: f.type || null, via, status: "reading" }).select("id").single()
+    if (error) throw error
+    ids.push(data.id)
+  }
+  const names = products.map((p) => p.name)
+  // Read them a few at a time; the page polls for status changes.
+  void Promise.all(ids.map((id) => callFunction("money-ai", { mode: "receipt", id, products: names }).catch(() => null)))
+  return ids
+}
+export const rereadReceipt = (id: string, products: Product[]) =>
+  callFunction("money-ai", { mode: "receipt", id, products: products.map((p) => p.name) })
+
+export async function receiptUrl(path: string) {
+  const { data } = await supabase.storage.from(MONEY_BUCKET).createSignedUrl(path, 600)
+  return data?.signedUrl ?? null
+}
+
+/**
+ * Confirms a receipt: links it to its ledger line, sets the category there, splits off
+ * the personal part as an owner draw line, and adds stock lines to Stock when asked.
+ */
+export async function confirmReceipt(r: Receipt, opts: { txn_id: string | null; category_id: string | null; lines: ReceiptLine[]; addStock: boolean; products: Product[] }) {
+  const personal = opts.lines.filter((l) => l.type === "personal").reduce((s, l) => s + n(l.amount), 0)
+  const sub = opts.lines.reduce((s, l) => s + n(l.amount), 0)
+  const personalWithTax = Math.round((sub > 0 && r.tax ? personal * (1 + n(r.tax) / sub) : personal) * 100) / 100
+  const allPersonal = sub > 0 && personal >= sub - 0.01
+  if (opts.txn_id) {
+    const { error } = await supabase.from("ops_money_txns").update({
+      receipt_id: r.id, category_id: allPersonal ? "owner_draw" : opts.category_id, personal: allPersonal,
+      notes: personalWithTax > 0 && !allPersonal ? `Includes ${usd(personalWithTax, true)} personal (receipt split)` : null,
+    }).eq("id", opts.txn_id)
+    if (error) throw error
+  }
+  let stockAdded: string | null = null
+  if (opts.addStock) {
+    const stock = opts.lines.filter((l) => l.type === "stock")
+    if (stock.length) { await addStockFromLines(stock, r.receipt_date ?? today(), r.storage_path, opts.products); stockAdded = new Date().toISOString() }
+  }
+  const { error } = await supabase.from("ops_money_receipts").update({
+    txn_id: opts.txn_id, category_id: allPersonal ? "owner_draw" : opts.category_id, lines: opts.lines, personal_amount: personalWithTax,
+    status: allPersonal ? "personal" : "done", ...(stockAdded ? { stock_added_at: stockAdded } : {}),
+  }).eq("id", r.id)
+  if (error) throw error
+}
+
+async function addStockFromLines(lines: ReceiptLine[], purchased: string, receipt_path: string | null, products: Product[]) {
+  const known = new Map(products.map((p) => [p.name.toLowerCase(), p]))
+  const rows = []
+  for (const l of lines) {
+    const name = (l.matched_product ?? l.name).trim()
+    let prod = known.get(name.toLowerCase()) ?? null
+    if (!prod) {
+      const { data, error } = await supabase.from("ops_products").upsert({ name, category: l.category, shelf_life_days: l.shelf_life_days }, { onConflict: "name" })
+        .select("id, name, category, haha_product_id, shelf_life_days").single()
+      if (error) throw error
+      prod = data as Product
+      known.set(name.toLowerCase(), prod)
+    }
+    const shelf = prod.shelf_life_days ?? l.shelf_life_days
+    rows.push({
+      product_id: prod.id, qty: Math.max(1, Math.round(n(l.qty))), purchased_on: purchased, location: "storage", receipt_path: null,
+      expires_on: shelf ? addDays(purchased, shelf) : null, expiry_is_estimate: !!shelf,
+    })
+  }
+  void receipt_path // the receipt itself lives in ops-money (owner only), not in the team photo bucket
+  if (rows.length) { const { error } = await supabase.from("ops_stock_items").insert(rows); if (error) throw error }
+}
+
+export async function deleteReceipt(r: Receipt) {
+  if (r.storage_path) await supabase.storage.from(MONEY_BUCKET).remove([r.storage_path])
+  const { error } = await supabase.from("ops_money_receipts").delete().eq("id", r.id)
+  if (error) throw error
+}
+
+export async function addStatement(accountId: string, file: File) {
+  const path = await upload("statements", file)
+  const { data, error } = await supabase.from("ops_money_statements").insert({ account_id: accountId, storage_path: path, status: "reading" }).select("id").single()
+  if (error) throw error
+  void callFunction("money-ai", { mode: "statement", id: data.id }).catch(() => null)
+  return data.id as string
+}
+
+/** Adds the statement's new lines to the ledger and records the closing balance. */
+export async function confirmStatement(s: Statement, lines: StatementLine[]) {
+  const fresh = lines.filter((l) => !l.already && l.amount)
+  const seen = new Map<string, number>()
+  const rows = fresh.map((l) => {
+    const base = `${l.date}|${l.amount.toFixed(2)}|${l.description.toLowerCase().replace(/\s+/g, " ").trim()}`
+    const k = (seen.get(base) ?? 0) + 1
+    seen.set(base, k)
+    return {
+      account_id: s.account_id, posted_on: l.date, description: l.description.slice(0, 300), amount: Math.round(l.amount * 100) / 100,
+      category_id: l.category_id, source: "statement", external_id: `stmt:${base}#${k}`, statement_id: s.id,
+    }
+  })
+  let added = 0
+  for (let i = 0; i < rows.length; i += 200) {
+    const { data, error } = await supabase.from("ops_money_txns").upsert(rows.slice(i, i + 200), { onConflict: "account_id,external_id", ignoreDuplicates: true }).select("id")
+    if (error) throw error
+    added += data?.length ?? 0
+  }
+  if (s.closing_balance !== null && s.period_end) {
+    const { error } = await supabase.from("ops_money_balances").upsert({ account_id: s.account_id, as_of: s.period_end, balance: s.closing_balance, source: "statement", updated_at: new Date().toISOString() })
+    if (error) throw error
+  }
+  const { error } = await supabase.from("ops_money_statements").update({ status: "done", lines, added, skipped: lines.length - added }).eq("id", s.id)
+  if (error) throw error
+  return added
+}
+
+export async function updateTxn(id: string, patch: Partial<Pick<Txn, "category_id" | "personal" | "notes" | "machine_id" | "description">>) {
+  const { error } = await supabase.from("ops_money_txns").update(patch).eq("id", id)
+  if (error) throw error
+}
+export async function addTxn(t: { account_id: string; posted_on: string; description: string; amount: number; category_id: string | null }) {
+  const { error } = await supabase.from("ops_money_txns").insert({ ...t, source: "manual" })
+  if (error) throw error
+}
+export async function setBalance(account_id: string, balance: number, as_of = today()) {
+  const { error } = await supabase.from("ops_money_balances").upsert({ account_id, as_of, balance, source: "manual", updated_at: new Date().toISOString() })
+  if (error) throw error
+}
+
+export const nextDue = (b: Pick<Bill, "next_due" | "repeat">) => {
+  if (b.repeat === "none") return null
+  const d = new Date(b.next_due + "T12:00")
+  if (b.repeat === "weekly") d.setDate(d.getDate() + 7)
+  if (b.repeat === "monthly") d.setMonth(d.getMonth() + 1)
+  if (b.repeat === "quarterly") d.setMonth(d.getMonth() + 3)
+  if (b.repeat === "yearly") d.setFullYear(d.getFullYear() + 1)
+  return d.toLocaleDateString("en-CA")
+}
+
+/** Records a payment and moves the bill to its next due date (or retires a one-off). */
+export async function payBill(b: Bill, amount: number | null) {
+  const { error } = await supabase.from("ops_money_bill_payments").upsert({ bill_id: b.id, due_on: b.next_due, paid_on: today(), amount }, { onConflict: "bill_id,due_on" })
+  if (error) throw error
+  const next = nextDue(b)
+  const { error: e2 } = await supabase.from("ops_money_bills").update(next ? { next_due: next } : { active: false }).eq("id", b.id)
+  if (e2) throw e2
+}
+export async function undoPayBill(b: Bill) {
+  await supabase.from("ops_money_bill_payments").delete().eq("bill_id", b.id).eq("due_on", b.next_due)
+  const { error } = await supabase.from("ops_money_bills").update({ next_due: b.next_due, active: true }).eq("id", b.id)
+  if (error) throw error
+}
+export async function saveBill(b: Partial<Bill> & { name: string; next_due: string }) {
+  const row = { ...b }
+  const { error } = b.id ? await supabase.from("ops_money_bills").update(row).eq("id", b.id) : await supabase.from("ops_money_bills").insert(row)
+  if (error) throw error
+}
+
+// ───────────── Sums ─────────────
+
+export type MachinePnl = {
+  machine: Machine; gross: number; tax: number; net: number; cogs: number; fees: number; commission: number; contrib: number
+  margin: number | null; cogsMissing: number; hasSales: boolean
+}
+
+/** Profit per machine for the days in [from, to], with each venue's terms applied. */
+export function machinePnl(machines: Machine[], sales: SalesDay[], terms: Map<string, Terms>, from: string, to: string, taxRate: number, fullMonth: boolean): MachinePnl[] {
+  return machines.map((m) => {
+    const rows = sales.filter((s) => s.machine_id === m.id && s.day >= from && s.day <= to)
+    const gross = rows.reduce((s, r) => s + r.gross, 0)
+    // VTM rows may not carry tax; estimate it from the sales tax rate.
+    const tax = rows.reduce((s, r) => s + (r.tax || (r.source === "vtm" ? r.gross - r.gross / (1 + taxRate) : 0)), 0)
+    const net = gross - tax
+    const cogs = rows.reduce((s, r) => s + r.cogs, 0)
+    const t = terms.get(m.id)
+    const share = fullMonth ? 1 : Math.min(1, (daysBetween(from, to) + 1) / 30)
+    const fees = net * (t?.processing_pct ?? 0) + (t?.monthly_fee ?? 0) * share
+    const profit = net - cogs - fees
+    let commission = 0
+    if (t?.commission === "pct_net_sales") commission = t.pct * net
+    if (t?.commission === "pct_profit") commission = Math.max(0, t.pct * profit)
+    if (t?.commission === "pct_profit_min") commission = Math.max(t.pct * profit, t.monthly_min * share)
+    const contrib = profit - commission
+    return {
+      machine: m, gross, tax, net, cogs, fees, commission, contrib, margin: net > 0 ? contrib / net : null,
+      cogsMissing: rows.reduce((s, r) => s + r.cogs_missing_units, 0), hasSales: rows.length > 0,
+    }
+  })
+}
+
+export const catKind = (cats: MoneyCategory[]) => new Map(cats.map((c) => [c.id, c.kind]))
+
+/** Business costs in the ledger for [from, to] that aren't goods, loans or transfers. */
+export function expensesBetween(txns: Txn[], cats: MoneyCategory[], from: string, to: string) {
+  const kind = catKind(cats)
+  const label = new Map(cats.map((c) => [c.id, c.label]))
+  const by = new Map<string, number>()
+  for (const t of txns) {
+    if (t.posted_on < from || t.posted_on > to || t.personal || t.amount >= 0) continue
+    if (!t.category_id || kind.get(t.category_id) !== "expense") continue
+    by.set(t.category_id, (by.get(t.category_id) ?? 0) - t.amount)
+  }
+  return [...by].map(([id, amount]) => ({ id, label: label.get(id) ?? id, amount })).sort((a, b) => b.amount - a.amount)
+}
+
+/** The month a bill on `due` pays for: sales tax and commissions are paid the month after. */
+const coveredMonth = (due: string) => addMonths(due, -1)
+
+export function overview(d: MoneyData) {
+  const t = today()
+  const banks = d.accounts.filter((a) => a.kind === "bank" && !a.is_personal)
+  const cash = banks.reduce((s, a) => s + (a.balance ?? 0), 0)
+  const inTransit = d.accounts.filter((a) => a.kind === "processor").reduce((s, a) => s + (a.balance ?? 0), 0)
+  const cards = d.accounts.filter((a) => a.kind === "card" && a.credit_limit)
+  const cardUsed = cards.reduce((s, a) => s + (a.balance ?? 0), 0)
+  const cardLimit = cards.reduce((s, a) => s + (a.credit_limit ?? 0), 0)
+  const debt = d.accounts.filter((a) => a.kind === "card" || a.kind === "loan").reduce((s, a) => s + Math.max(0, a.balance ?? 0), 0)
+
+  // Sales tax still to file: from the month the next sales tax bill covers, to today.
+  const taxBill = d.bills.filter((b) => b.kind === "tax").sort((a, b) => a.next_due.localeCompare(b.next_due))[0]
+  const taxFrom = taxBill ? coveredMonth(taxBill.next_due) : monthStart(t)
+  const pnlTax = machinePnl(d.machines, d.sales, d.terms, taxFrom, t, d.settings.sales_tax_rate, false)
+  const salesTax = pnlTax.reduce((s, r) => s + r.tax, 0)
+  // Commissions still to pay, same idea.
+  const commBill = d.bills.filter((b) => b.kind === "commission").sort((a, b) => a.next_due.localeCompare(b.next_due))[0]
+  const commFrom = commBill ? coveredMonth(commBill.next_due) : monthStart(t)
+  const commissions = commFrom < monthStart(t)
+    ? machinePnl(d.machines, d.sales, d.terms, commFrom, monthEnd(commFrom), d.settings.sales_tax_rate, true).reduce((s, r) => s + r.commission, 0)
+      + machinePnl(d.machines, d.sales, d.terms, monthStart(t), t, d.settings.sales_tax_rate, false).reduce((s, r) => s + r.commission, 0)
+    : machinePnl(d.machines, d.sales, d.terms, commFrom, t, d.settings.sales_tax_rate, false).reduce((s, r) => s + r.commission, 0)
+  const setAside = salesTax + commissions
+  const free = cash - setAside
+
+  const lastSync = banks.map((a) => a.balance_updated_at).filter(Boolean).sort().pop() ?? null
+  return { cash, inTransit, cardUsed, cardLimit, cardPct: cardLimit ? cardUsed / cardLimit : null, debt, salesTax, commissions, setAside, free, floor: d.settings.free_cash_floor, lastSync, taxFrom, commFrom }
+}
+
+export type Due = Bill & { days: number; overdue: boolean }
+export const dueSoon = (bills: Bill[], within = 30): Due[] => {
+  const t = today()
+  return bills.filter((b) => b.next_due <= addDays(t, within)).map((b) => ({ ...b, days: daysBetween(t, b.next_due), overdue: b.next_due < t }))
+}
+
+/** Lines that need the owner: no category, or a cost over $25 with no receipt. */
+export function needsAttention(txns: Txn[], cats: MoneyCategory[]) {
+  const kind = catKind(cats)
+  return txns.filter((t) => !t.pending && (
+    !t.category_id ||
+    (t.amount <= -25 && !t.receipt_id && !t.personal && ["cogs", "expense", "equipment"].includes(kind.get(t.category_id) ?? ""))
+  ))
+}
+
+/** Statements to upload: card accounts fed by statements whose last one is over 35 days old. */
+export function statementsDue(accounts: Account[], statements: Statement[]) {
+  const t = today()
+  return accounts.filter((a) => a.feed === "statement" && (a.kind === "card" || a.kind === "loan")).map((a) => {
+    const last = statements.filter((s) => s.account_id === a.id && s.status === "done").map((s) => s.period_end ?? s.created_at.slice(0, 10)).sort().pop() ?? null
+    return { account: a, last, late: !last || daysBetween(last, t) > 35 }
+  })
+}
+
+export type NeedIcon = "alert" | "wallet" | "receipt" | "receipt-bad" | "file" | "file-muted" | "calendar"
+
+export function moneyNeeds(d: MoneyData) {
+  const o = overview(d)
+  const items: { key: string; icon: NeedIcon; title: string; sub: string; to: string; action: string; urgent?: boolean }[] = []
+  for (const b of dueSoon(d.bills, 3)) {
+    items.push({ key: `bill-${b.id}`, icon: "alert", urgent: true,
+      title: b.overdue ? `${b.name} is overdue` : b.days === 0 ? `${b.name} is due today` : `${b.name} due ${b.days === 1 ? "tomorrow" : `in ${b.days} days`}`,
+      sub: `${b.amount ? usd(b.amount, true) : "Amount not set"} · ${longDate(b.next_due)}${b.autopay ? " · autopay" : ""}`, to: "/money/bills", action: "Open" })
+  }
+  const hasBank = d.accounts.some((a) => a.kind === "bank" && a.balance !== null)
+  if (hasBank && o.free < o.floor) items.push({ key: "floor", icon: "wallet", urgent: true, title: "Free cash is under your floor", sub: `${usd(o.free)} free vs ${usd(o.floor)} floor`, to: "/money", action: "See" })
+  const toCheck = d.receipts.filter((r) => r.status === "review")
+  if (toCheck.length) items.push({ key: "receipts", icon: "receipt", title: `${toCheck.length} receipt${toCheck.length === 1 ? "" : "s"} to check`, sub: toCheck.some((r) => r.personal_amount > 0) ? "Some have personal items split off. Confirm them." : "Confirm what the AI read", to: "/money/receipts", action: "Review" })
+  const failed = d.receipts.filter((r) => r.status === "error")
+  if (failed.length) items.push({ key: "receipts-err", icon: "receipt-bad", title: `${failed.length} receipt${failed.length === 1 ? "" : "s"} couldn't be read`, sub: "Try again or fill them in by hand", to: "/money/receipts", action: "Open" })
+  const kind = catKind(d.cats)
+  const att = needsAttention(d.txns, d.cats)
+  const uncategorized = att.filter((x) => !x.category_id).length
+  const noReceipt = att.filter((x) => x.category_id && ["cogs", "expense", "equipment"].includes(kind.get(x.category_id) ?? "")).length
+  if (uncategorized) items.push({ key: "uncat", icon: "file", title: `${uncategorized} ledger line${uncategorized === 1 ? "" : "s"} with no category`, sub: "Pick one so the P&L and score are right", to: "/money/ledger", action: "Open" })
+  if (noReceipt) items.push({ key: "noreceipt", icon: "file-muted", title: `${noReceipt} cost${noReceipt === 1 ? "" : "s"} over $25 with no receipt`, sub: "Snap the receipt or mark it personal", to: "/money/ledger", action: "Open" })
+  for (const s of statementsDue(d.accounts, d.statements).filter((x) => x.late)) {
+    items.push({ key: `stmt-${s.account.id}`, icon: "calendar", title: `Upload the ${s.account.name} statement`, sub: s.last ? `Last one ended ${shortDate(s.last)}` : "None uploaded yet", to: "/money/ledger#statements", action: "Upload" })
+  }
+  const reading = d.statements.filter((s) => s.status === "review")
+  for (const s of reading) items.push({ key: `stmt-review-${s.id}`, icon: "file", title: "A statement is ready to check", sub: `${d.accounts.find((a) => a.id === s.account_id)?.name ?? "Card"} · ${(s.lines ?? []).length} lines`, to: "/money/ledger#statements", action: "Review" })
+  return items
+}
+
+export { listProducts }

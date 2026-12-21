@@ -17,6 +17,12 @@ const OwnerHome = lazy(() => import("@/ops/pages/OwnerHome"))
 const LogStock = lazy(() => import("@/ops/pages/LogStock"))
 const Requests = lazy(() => import("@/ops/pages/Requests"))
 const ParLevels = lazy(() => import("@/ops/pages/ParLevels"))
+const MoneyShell = lazy(() => import("@/ops/pages/money/parts"))
+const MoneyOverview = lazy(() => import("@/ops/pages/money/Overview"))
+const MoneyReceipts = lazy(() => import("@/ops/pages/money/Receipts"))
+const MoneyLedger = lazy(() => import("@/ops/pages/money/Ledger"))
+const MoneyBills = lazy(() => import("@/ops/pages/money/Bills"))
+const MoneyPnl = lazy(() => import("@/ops/pages/money/Pnl"))
 import Notifications from "@/ops/pages/Notifications"
 
 function Loading() {
@@ -46,6 +52,13 @@ function Gate() {
           <Route path="stock" element={ownerOnly(<LogStock />)} />
           <Route path="alerts" element={ownerOnly(<Notifications />)} />
           <Route path="requests" element={ownerOnly(<Requests />)} />
+          <Route path="money" element={ownerOnly(<MoneyShell />)}>
+            <Route index element={<MoneyOverview />} />
+            <Route path="receipts" element={<MoneyReceipts />} />
+            <Route path="ledger" element={<MoneyLedger />} />
+            <Route path="bills" element={<MoneyBills />} />
+            <Route path="pnl" element={<MoneyPnl />} />
+          </Route>
         </Route>
         <Route path="*" element={<Navigate to={home} replace />} />
       </Routes>
