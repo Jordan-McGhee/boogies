@@ -5,7 +5,7 @@ import { DatePicker } from "@/ops/components/DatePicker"
 import { TextLink } from "@/ops/components/TextLink"
 import { PageTitle } from "@/ops/Layout"
 import { listProducts, useData, type Category, type Product } from "@/ops/lib/api"
-import { addDays, daysBetween, fullDate, num, plural, shortDate, today } from "@/ops/lib/format"
+import { addDays, daysBetween, num, plural, shortDate, today } from "@/ops/lib/format"
 import { toAttachment } from "@/ops/lib/files"
 import { callFunction, PHOTO_BUCKET, supabase } from "@/ops/lib/supabase"
 import { Button } from "@/ops/ui/button"
@@ -131,11 +131,11 @@ export default function LogStock() {
     const est = estimate(it)
     return (
       <div className="space-y-1">
-        <DatePicker value={it.exp} label={`Expiration for ${it.name}`} placeholder="Add expiry" min={today()} className="h-10 w-full" onChange={(v) => update(it.key, { exp: v })} />
+        <DatePicker value={it.exp || est} label={`Expiration for ${it.name}`} placeholder="Add expiry" min={today()} className="h-10 w-full" onChange={(v) => update(it.key, { exp: v })} />
         {it.exp
           ? <p className="text-xs text-muted-foreground">{daysBetween(today(), it.exp)} days left · <button type="button" className="underline underline-offset-2" onClick={() => update(it.key, { exp: "" })}>clear</button></p>
           : est
-            ? <p className="flex items-center gap-1 text-xs text-warning"><Sparkles className="size-3" /> Blank: we'll use ≈ {fullDate(est)}</p>
+            ? <p className="flex items-center gap-1 text-xs text-warning"><Sparkles className="size-3" /> Estimated from usual shelf life ({daysBetween(today(), est)} days). Pick a date to change it.</p>
             : <p className="text-xs text-muted-foreground">No estimate for this item</p>}
       </div>
     )
@@ -143,7 +143,7 @@ export default function LogStock() {
 
   return (
     <>
-      <PageTitle title="Log new stock" sub="Scan a receipt, then set expiration dates" />
+      <PageTitle title="Log new stock" sub="Scan a receipt. Expiration dates fill in from each item’s usual shelf life" />
       <datalist id="ops-products">{products.data?.map((x) => <option key={x.id} value={x.name} />)}</datalist>
       <input ref={scanInput} type="file" accept="image/*" capture="environment" hidden onChange={pick} />
       <input ref={uploadInput} type="file" accept="image/*,application/pdf" hidden onChange={pick} />
@@ -187,7 +187,7 @@ export default function LogStock() {
         <Card>
           <CardHeader>
             <CardTitle className="flex flex-wrap items-center gap-2">{receipt ? "From your receipt" : "New stock"} <Badge variant="secondary">{plural(items.length, "item")}</Badge></CardTitle>
-            <CardDescription>Type each expiration date, or leave it blank and we'll estimate from the product's usual shelf life. Remove anything that isn't machine stock.</CardDescription>
+            <CardDescription>Expiration dates are estimated from each product's usual shelf life. Change any that's off, like from the date on the case. Remove anything that isn't machine stock.</CardDescription>
             <div className="flex flex-wrap items-center gap-2 pt-2 text-xs text-muted-foreground">Bought on
               <DatePicker value={purchased} max={today()} label="Bought on" className="h-8 px-2.5 text-xs" onChange={setPurchased} /> {shortDate(purchased) === shortDate(today()) ? "· today" : ""}
             </div>
