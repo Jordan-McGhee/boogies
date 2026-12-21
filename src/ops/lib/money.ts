@@ -400,11 +400,15 @@ export function overview(d: MoneyData) {
     ? machinePnl(d.machines, d.sales, d.terms, commFrom, monthEnd(commFrom), d.settings.sales_tax_rate, true).reduce((s, r) => s + r.commission, 0)
       + machinePnl(d.machines, d.sales, d.terms, monthStart(t), t, d.settings.sales_tax_rate, false).reduce((s, r) => s + r.commission, 0)
     : machinePnl(d.machines, d.sales, d.terms, commFrom, t, d.settings.sales_tax_rate, false).reduce((s, r) => s + r.commission, 0)
-  const setAside = salesTax + commissions
+  // Business card balances (personal cards stay out), and bills due in the next 14 days.
+  // Tax, commission and card bills are left out of the bills part: they're already counted above.
+  const cardOwed = d.accounts.filter((a) => a.kind === "card" && !a.is_personal).reduce((s, a) => s + Math.max(0, a.balance ?? 0), 0)
+  const billsSoon = d.bills.filter((b) => b.next_due <= addDays(t, 14) && !["tax", "commission", "card"].includes(b.kind)).reduce((s, b) => s + (b.amount ?? 0), 0)
+  const setAside = salesTax + commissions + cardOwed + billsSoon
   const free = cash - setAside
 
   const lastSync = banks.map((a) => a.balance_updated_at).filter(Boolean).sort().pop() ?? null
-  return { cash, inTransit, cardUsed, cardLimit, cardPct: cardLimit ? cardUsed / cardLimit : null, debt, salesTax, commissions, setAside, free, floor: d.settings.free_cash_floor, lastSync, taxFrom, commFrom }
+  return { cash, inTransit, cardUsed, cardLimit, cardPct: cardLimit ? cardUsed / cardLimit : null, debt, salesTax, commissions, cardOwed, billsSoon, setAside, free, floor: d.settings.free_cash_floor, lastSync, taxFrom, commFrom }
 }
 
 export type Due = Bill & { days: number; overdue: boolean }

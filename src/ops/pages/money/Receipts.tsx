@@ -3,7 +3,7 @@ import { Package, Trash2, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { useData } from "@/ops/lib/api"
-import { shortDate } from "@/ops/lib/format"
+import { addDays, shortDate, today } from "@/ops/lib/format"
 import { addReceipts, confirmReceipt, deleteReceipt, listProducts, receiptUrl, rereadReceipt, usd, type Receipt, type ReceiptLine } from "@/ops/lib/money"
 import { Badge } from "@/ops/ui/badge"
 import { Button } from "@/ops/ui/button"
@@ -196,7 +196,13 @@ function ReceiptSheet({ r, onClose, onSaved, products }: { r: Receipt | null; on
                   {lines.map((l, i) => (
                     <div key={i} className="flex items-center gap-2 px-3 py-2 text-sm">
                       <span className="w-7 text-muted-foreground">{l.qty}×</span>
-                      <span className="min-w-0 flex-1 truncate" title={l.name}>{l.name}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate" title={l.name}>{l.name}</span>
+                        {l.type === "stock" && (() => {
+                          const shelf = products.find((p) => p.name.toLowerCase() === (l.matched_product ?? l.name).toLowerCase())?.shelf_life_days ?? l.shelf_life_days
+                          return <span className="block text-[11px] text-muted-foreground">{shelf ? `Expires ≈ ${shortDate(addDays(r.receipt_date ?? today(), shelf))} (estimated)` : "No expiry estimate"}</span>
+                        })()}
+                      </span>
                       <span className="tabular-nums">{usd(l.amount, true)}</span>
                       <select aria-label={`Type for ${l.name}`} value={l.type} onChange={(e) => setLines(lines.map((x, k) => k === i ? { ...x, type: e.target.value as ReceiptLine["type"] } : x))}
                         className={cn("h-7 w-24 rounded-md border-0 px-1.5 text-xs font-semibold capitalize [&>option]:bg-card", TYPE_CLS[l.type])}>
