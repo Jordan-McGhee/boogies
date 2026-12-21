@@ -86,10 +86,12 @@ export default function MoneyShell() {
   const sync = async () => {
     setSyncing(true)
     try {
-      const r = await syncNow()
-      const errs = [r.mercury?.error && `Mercury: ${r.mercury.error}`, r.haha?.error && `HaHa: ${r.haha.error}`].filter(Boolean)
+      // The hourly sync only re-reads 4 days. Until the books have some history, read back 120.
+      const backfill = !d || d.txns.length < 100 || d.sales.length < 200
+      const r = await syncNow(backfill ? 120 : undefined)
+      const errs = [r.mercury?.error && `Mercury: ${r.mercury.error}`, r.haha?.error && `HaHa: ${r.haha.error}`, r.vtm?.error && `VTM: ${r.vtm.error}`].filter(Boolean)
       if (errs.length) toast.error("Sync had a problem", { description: errs.join(" · ") })
-      else toast.success("Synced", { description: r.mercury?.skipped ? `${r.mercury.skipped}. HaHa sales are current.` : "Mercury and HaHa are current." })
+      else toast.success(backfill ? "Synced the last 120 days" : "Synced", { description: r.mercury?.skipped ? `${r.mercury.skipped}. Sales are current.` : "Mercury, HaHa and VTM are current." })
       await data.reload()
     } catch (e) {
       toast.error("Couldn't sync", { description: e instanceof Error ? e.message : String(e) })
