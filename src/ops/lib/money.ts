@@ -39,7 +39,7 @@ export type Bill = {
   remind_days: number[]; active: boolean; notes: string | null
 }
 export type SalesDay = { machine_id: string; day: string; source: "haha" | "vtm"; gross: number; tax: number; refunds: number; orders: number; units: number; cogs: number; cogs_missing_units: number; updated_at: string }
-export type Terms = { machine_id: string; commission: "none" | "pct_net_sales" | "pct_profit" | "pct_profit_min"; pct: number; monthly_min: number; processing_pct: number; monthly_fee: number; equipment_cost: number | null; notes: string | null }
+export type Terms = { machine_id: string; commission: "none" | "pct_net_sales" | "pct_profit" | "pct_profit_min"; pct: number; monthly_min: number; processing_pct: number; per_order_fee: number; monthly_fee: number; equipment_cost: number | null; notes: string | null }
 export type Settings = { free_cash_floor: number; sales_tax_rate: number; remind_to: string; checks: Record<string, unknown> }
 
 const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) ? x : 0 }
@@ -107,7 +107,7 @@ export async function listBills(): Promise<Bill[]> {
 export async function listTerms(): Promise<Map<string, Terms>> {
   const { data, error } = await supabase.from("ops_money_machine_terms").select("*")
   if (error) throw error
-  return new Map((data ?? []).map((t) => [t.machine_id, { ...t, pct: n(t.pct), monthly_min: n(t.monthly_min), processing_pct: n(t.processing_pct), monthly_fee: n(t.monthly_fee), equipment_cost: nn(t.equipment_cost) } as Terms]))
+  return new Map((data ?? []).map((t) => [t.machine_id, { ...t, pct: n(t.pct), monthly_min: n(t.monthly_min), processing_pct: n(t.processing_pct), per_order_fee: n(t.per_order_fee), monthly_fee: n(t.monthly_fee), equipment_cost: nn(t.equipment_cost) } as Terms]))
 }
 
 export async function getSettings(): Promise<Settings> {
@@ -153,7 +153,15 @@ export async function loadMoney() {
     listAccounts(), listTxns(from), listSales(addMonths(t, -4)), listBills(), listTerms(), getSettings(), listMachines("all"),
     listReceipts(), listStatements(), listCategories(),
   ])
-  return { accounts, txns, sales, bills, terms, settings, machines, receipts, statements, cats }
+  return { accounts, txns, sales, bills, terms, settings, machines, receipts, statements, cats, teamOwed: await teamOwed() }
+}
+
+/** Restocker pay logged on trips in the last 60 days and not paid yet. Jordan's own trips are never owed.
+ *  Older unpaid trips are left out: they're from before the tracker and are settled or stale. */
+async function teamOwed(): Promise<number> {
+  const { data, error } = await supabase.from("ops_trips").select("owed, ops_members(role)").is("paid_at", null).is("archived_at", null).gte("trip_date", addDays(today(), -60))
+  if (error) return 0
+  return (data ?? []).filter((r) => (r.ops_members as { role?: string } | null)?.role !== "owner").reduce((s, r) => s + n(r.owed), 0)
 }
 export type MoneyData = Awaited<ReturnType<typeof loadMoney>>
 
@@ -363,7 +371,9 @@ export function machinePnl(machines: Machine[], sales: SalesDay[], terms: Map<st
     const start = live && liveFrom! > from ? liveFrom! : from
     const end = fullMonth ? monthEnd(to) : to
     const share = !live ? 0 : fullMonth && start === from ? 1 : Math.min(1, (daysBetween(start, end) + 1) / (fullMonth ? daysBetween(monthStart(end), end) + 1 : 30))
-    const fees = net * (t?.processing_pct ?? 0) + (t?.monthly_fee ?? 0) * share
+    // Card processing (Nayax, HaHa) is charged on the full amount paid, plus a per-order fee.
+    const orders = rows.reduce((s, r) => s + (r.orders ?? 0), 0)
+    const fees = live ? gross * (t?.processing_pct ?? 0) + orders * (t?.per_order_fee ?? 0) + (t?.monthly_fee ?? 0) * share : 0
     const profit = net - cogs - fees
     let commission = 0
     if (t?.commission === "pct_net_sales") commission = t.pct * net
@@ -429,12 +439,14 @@ export function overview(d: MoneyData) {
   // Free cash, as the financial health dashboard defines it: Mercury minus what's set aside for
   // sales tax, commissions and the investor pool. Cards and upcoming bills are shown next to it
   // ("after cards and bills"), not taken out of it.
-  const setAside = salesTax + commissions + investorPool
+  // Restocker pay logged but not paid yet is owed too.
+  const teamOwed = d.teamOwed ?? 0
+  const setAside = salesTax + commissions + investorPool + teamOwed
   const free = cash - setAside
   const afterCards = free - cardOwed - billsSoon
 
   const lastSync = banks.map((a) => a.balance_updated_at).filter(Boolean).sort().pop() ?? null
-  return { cash, inTransit, cardUsed, cardLimit, cardPct: cardLimit ? cardUsed / cardLimit : null, debt, salesTax, commissions, investorPool, cardOwed, billsSoon, afterCards, setAside, free, floor: d.settings.free_cash_floor, lastSync, taxFrom, commFrom }
+  return { cash, inTransit, cardUsed, cardLimit, cardPct: cardLimit ? cardUsed / cardLimit : null, debt, salesTax, commissions, investorPool, teamOwed, cardOwed, billsSoon, afterCards, setAside, free, floor: d.settings.free_cash_floor, lastSync, taxFrom, commFrom }
 }
 
 export type Due = Bill & { days: number; overdue: boolean }

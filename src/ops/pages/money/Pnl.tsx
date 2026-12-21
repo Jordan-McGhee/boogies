@@ -37,7 +37,8 @@ export default function Pnl() {
   const liveRows = rows.filter((r) => r.live)
   const sum = (k: "gross" | "tax" | "net" | "cogs" | "fees" | "commission" | "contrib") => liveRows.reduce((s, r) => s + r[k], 0)
   const expenses = expensesBetween(d.txns, d.cats, month, to)
-  const fixed = expenses.reduce((s, e) => s + e.amount, 0)
+  const costs = pnlCosts(d, month, to, isCurrent)
+  const fixed = costs.total
   const ranked = [...liveRows].filter((r) => r.hasSales).sort((a, b) => b.contrib - a.contrib)
   const max = Math.max(1, ...ranked.map((r) => Math.abs(r.contrib)))
   const missing = rows.reduce((s, r) => s + r.cogsMissing, 0)
@@ -111,11 +112,13 @@ export default function Pnl() {
             <CardAction><span className={cn("font-heading text-3xl font-bold", sum("contrib") - fixed < 0 ? "text-destructive" : "text-gold")}>{usd(sum("contrib") - fixed)}</span></CardAction></CardHeader>
           <CardContent className="space-y-1.5 text-sm">
             <div className="flex justify-between font-semibold"><span>Machine profit</span><span>{usd(sum("contrib"))}</span></div>
-            <ExpenseDetail d={d} from={month} to={to} isCurrent={isCurrent} />
+            <ExpenseDetail d={d} c={costs} from={month} />
             <div className="flex justify-between border-t pt-2 font-semibold"><span>Operating profit</span><span>{usd(sum("contrib") - fixed)}</span></div>
             <p className="pt-2 text-xs text-muted-foreground">Stock purchases aren't counted again here: goods are costed per item sold. Loan payments, card payments and owner money show on Bills & debt and the ledger, not as costs.</p>
           </CardContent>
         </Card>
+        <div className="space-y-6">
+        <Purchases d={d} from={month} to={to} goodsSold={sum("cogs")} />
         <Card>
           <CardHeader><CardTitle>Ranked</CardTitle><CardDescription>Profit per machine</CardDescription></CardHeader>
           <CardContent className="space-y-2.5">
@@ -129,6 +132,7 @@ export default function Pnl() {
             ))}
           </CardContent>
         </Card>
+        </div>
       </div>
       {terms && <TermsDialog machines={d.machines} terms={d.terms} onClose={() => setTerms(false)} onSaved={async () => { setTerms(false); await reload() }} />}
     </div>
@@ -140,7 +144,7 @@ const COMMISSION: [Terms["commission"], string][] = [["none", "No commission"], 
 function TermsDialog({ machines, terms, onClose, onSaved }: { machines: Machine[]; terms: Map<string, Terms>; onClose: () => void; onSaved: () => Promise<void> }) {
   const [rows, setRows] = useState(() => machines.map((m) => {
     const t = terms.get(m.id)
-    return { machine_id: m.id, name: m.name, commission: t?.commission ?? "none", pct: t ? String(Math.round(t.pct * 1000) / 10) : "", monthly_min: t?.monthly_min ? String(t.monthly_min) : "", processing_pct: t ? String(Math.round(t.processing_pct * 1000) / 10) : "", monthly_fee: t?.monthly_fee ? String(t.monthly_fee) : "", equipment_cost: t?.equipment_cost ? String(t.equipment_cost) : "" }
+    return { machine_id: m.id, name: m.name, commission: t?.commission ?? "none", pct: t ? String(Math.round(t.pct * 1000) / 10) : "", monthly_min: t?.monthly_min ? String(t.monthly_min) : "", processing_pct: t ? String(Math.round(t.processing_pct * 10000) / 100) : "", per_order_fee: t?.per_order_fee ? String(t.per_order_fee) : "", monthly_fee: t?.monthly_fee ? String(t.monthly_fee) : "", equipment_cost: t?.equipment_cost ? String(t.equipment_cost) : "" }
   }))
   const [busy, setBusy] = useState(false)
   const up = (i: number, k: string, v: string) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)))
@@ -149,7 +153,7 @@ function TermsDialog({ machines, terms, onClose, onSaved }: { machines: Machine[
     try {
       const { error } = await supabase.from("ops_money_machine_terms").upsert(rows.map((r) => ({
         machine_id: r.machine_id, commission: r.commission, pct: (Number(r.pct) || 0) / 100, monthly_min: Number(r.monthly_min) || 0,
-        processing_pct: (Number(r.processing_pct) || 0) / 100, monthly_fee: Number(r.monthly_fee) || 0, equipment_cost: r.equipment_cost ? Number(r.equipment_cost) : null, updated_at: new Date().toISOString(),
+        processing_pct: (Number(r.processing_pct) || 0) / 100, per_order_fee: Number(r.per_order_fee) || 0, monthly_fee: Number(r.monthly_fee) || 0, equipment_cost: r.equipment_cost ? Number(r.equipment_cost) : null, updated_at: new Date().toISOString(),
       })))
       if (error) throw error
       toast.success("Terms saved"); await onSaved()
@@ -170,6 +174,7 @@ function TermsDialog({ machines, terms, onClose, onSaved }: { machines: Machine[
                 {r.commission !== "none" && <div className="grid gap-1"><Label htmlFor={`p-${i}`} className="text-xs">Percent</Label><Input id={`p-${i}`} inputMode="decimal" value={r.pct} onChange={(e) => up(i, "pct", e.target.value)} placeholder="17.5" /></div>}
                 {r.commission === "pct_profit_min" && <div className="grid gap-1"><Label htmlFor={`m-${i}`} className="text-xs">Monthly minimum $</Label><Input id={`m-${i}`} inputMode="decimal" value={r.monthly_min} onChange={(e) => up(i, "monthly_min", e.target.value)} /></div>}
                 <div className="grid gap-1"><Label htmlFor={`f-${i}`} className="text-xs">Card fees %</Label><Input id={`f-${i}`} inputMode="decimal" value={r.processing_pct} onChange={(e) => up(i, "processing_pct", e.target.value)} placeholder="0" /></div>
+                <div className="grid gap-1"><Label htmlFor={`po-${i}`} className="text-xs">Per order $</Label><Input id={`po-${i}`} inputMode="decimal" value={r.per_order_fee} onChange={(e) => up(i, "per_order_fee", e.target.value)} placeholder="0" /></div>
                 <div className="grid gap-1"><Label htmlFor={`mf-${i}`} className="text-xs">Monthly fee $</Label><Input id={`mf-${i}`} inputMode="decimal" value={r.monthly_fee} onChange={(e) => up(i, "monthly_fee", e.target.value)} placeholder="0" /></div>
                 <div className="grid gap-1"><Label htmlFor={`e-${i}`} className="text-xs">Equipment cost $</Label><Input id={`e-${i}`} inputMode="decimal" value={r.equipment_cost} onChange={(e) => up(i, "equipment_cost", e.target.value)} /></div>
               </div>
@@ -182,10 +187,10 @@ function TermsDialog({ machines, terms, onClose, onSaved }: { machines: Machine[
   )
 }
 
-/** Business costs for the month, each category expandable to its lines, plus what may be missing. */
-function ExpenseDetail({ d, from, to, isCurrent }: { d: MoneyData; from: string; to: string; isCurrent: boolean }) {
+/** Business costs for a month: categorized lines, monthly costs that are due but not charged yet
+ *  (counted, so profit isn't flattered by timing), and what's left out. */
+function pnlCosts(d: MoneyData, from: string, to: string, isCurrent: boolean) {
   const kind = catKind(d.cats)
-  const acct = new Map(d.accounts.map((a) => [a.id, a.name]))
   const label = new Map(d.cats.map((c) => [c.id, c.label]))
   const inMonth = d.txns.filter((x) => x.posted_on >= from && x.posted_on <= to && !x.personal)
   const groups = [...new Set(inMonth.filter((x) => x.category_id && kind.get(x.category_id) === "expense").map((x) => x.category_id!))]
@@ -194,13 +199,31 @@ function ExpenseDetail({ d, from, to, isCurrent }: { d: MoneyData; from: string;
   // Costs with no category yet: not counted, because they may be stock, commissions or card payments.
   const skip = /card payment|epayment|autopay|transfer/i
   const loose = inMonth.filter((x) => x.amount < 0 && !x.category_id && !skip.test(x.description))
-  // Monthly costs seen in each of the last 2 months but not yet this month.
-  const prev = [addMonths(from, -1), addMonths(from, -2)]
-  const expected = isCurrent ? [...new Set(d.txns.filter((x) => x.category_id && kind.get(x.category_id) === "expense" && x.posted_on >= prev[1]).map((x) => x.category_id!))]
-    .filter((id) => !groups.some((g) => g.id === id) && prev.every((m) => d.txns.some((x) => x.category_id === id && x.posted_on >= m && x.posted_on <= monthEnd(m) && x.amount < 0)))
-    .map((id) => { const amts = prev.map((m) => -d.txns.filter((x) => x.category_id === id && x.posted_on >= m && x.posted_on <= monthEnd(m)).reduce((s, x) => s + x.amount, 0)); return { id, label: label.get(id) ?? id, amount: (amts[0] + amts[1]) / 2 } }) : []
+  const expected: { id: string; label: string; amount: number; why: string }[] = []
+  if (isCurrent) {
+    // Monthly costs seen in each of the last 2 months but not yet this month (e.g. the storage unit).
+    const prev = [addMonths(from, -1), addMonths(from, -2)]
+    const spent = (id: string, m: string) => -d.txns.filter((x) => x.category_id === id && x.posted_on >= m && x.posted_on <= monthEnd(m) && !x.personal).reduce((s, x) => s + x.amount, 0)
+    for (const id of new Set(d.txns.filter((x) => x.category_id && kind.get(x.category_id) === "expense" && x.posted_on >= prev[1]).map((x) => x.category_id!))) {
+      if (groups.some((g) => g.id === id) || !prev.every((m) => spent(id, m) > 0)) continue
+      expected.push({ id, label: label.get(id) ?? id, amount: (spent(id, prev[0]) + spent(id, prev[1])) / 2, why: "charged every month, not yet this month" })
+    }
+    // Overhead bills due this month that haven't posted (unless a line or estimate above already covers them).
+    const word = (x: string) => x.toLowerCase().split(/[^a-z]+/).find((w) => w.length > 3) ?? x.toLowerCase()
+    const seen = (name: string) => [...groups.map((g) => g.label), ...expected.map((e) => e.label), ...inMonth.map((x) => x.description)].some((t) => t.toLowerCase().includes(word(name)))
+    for (const b of d.bills.filter((b) => ["rent", "software", "insurance", "other"].includes(b.kind) && b.amount && b.next_due >= from && b.next_due <= monthEnd(from))) {
+      if (!seen(b.name)) expected.push({ id: `bill-${b.id}`, label: b.name, amount: b.amount!, why: `bill due ${shortDate(b.next_due)}` })
+    }
+  }
   // Cards fed by statements with no statement reaching this month: their spending (Amazon and the like) isn't in yet.
   const noStatement = d.accounts.filter((a) => a.kind === "card" && a.feed === "statement" && !d.statements.some((st) => st.account_id === a.id && st.status === "done" && (st.period_end ?? "") >= from))
+  const total = groups.reduce((s, g) => s + g.total, 0) + expected.reduce((s, e) => s + e.amount, 0)
+  return { groups, loose, expected, noStatement, total }
+}
+
+/** Each category expandable to its lines, then expected costs and what's left out. */
+function ExpenseDetail({ d, c, from }: { d: MoneyData; c: ReturnType<typeof pnlCosts>; from: string }) {
+  const acct = new Map(d.accounts.map((a) => [a.id, a.name]))
   const line = (x: Txn) => (
     <div key={x.id} className="flex justify-between gap-3 py-1 pl-6 text-xs text-muted-foreground">
       <span className="min-w-0 truncate">{shortDate(x.posted_on)} · {x.description} <span className="opacity-70">· {acct.get(x.account_id) ?? ""}</span></span>
@@ -213,21 +236,57 @@ function ExpenseDetail({ d, from, to, isCurrent }: { d: MoneyData; from: string;
         <span className="flex items-center gap-1.5"><ChevronRight className="size-4 transition-transform group-data-[state=open]:rotate-90" />{title} <span className="text-xs opacity-70">({lines.length})</span></span>
         <span className="tabular-nums">{muted ? "" : "−"}{usd(total)}</span>
       </CollapsibleTrigger>
-      <CollapsibleContent className="border-l border-border/60 ml-2">{lines.map(line)}</CollapsibleContent>
+      <CollapsibleContent className="ml-2 border-l border-border/60">{lines.map(line)}</CollapsibleContent>
     </Collapsible>
   )
   return (
     <>
-      {groups.map((g) => group(g.id, g.label, g.total, g.lines))}
-      {!groups.length && <p className="text-xs text-muted-foreground">No categorized business costs for this month yet.</p>}
-      {(loose.length > 0 || expected.length > 0 || noStatement.length > 0) && (
+      {c.groups.map((g) => group(g.id, g.label, g.total, g.lines))}
+      {c.expected.map((e) => (
+        <div key={e.id} className="flex justify-between gap-2 py-1 pl-5.5 text-muted-foreground">
+          <span>{e.label} <span className="text-xs text-warning">· expected, {e.why}</span></span><span className="tabular-nums">−{usd(e.amount)}</span>
+        </div>
+      ))}
+      {!c.groups.length && !c.expected.length && <p className="text-xs text-muted-foreground">No business costs for this month yet.</p>}
+      {(c.loose.length > 0 || c.noStatement.length > 0) && (
         <div className="mt-2 space-y-1.5 rounded-lg border border-dashed border-warning/40 bg-warning/5 p-2.5">
           <p className="text-[11px] font-bold uppercase tracking-widest text-warning">Not in the total yet</p>
-          {loose.length > 0 && group("loose", <>No category yet · <TextLink to="/money/ledger">sort them</TextLink></>, -loose.reduce((s, x) => s + x.amount, 0), loose, true)}
-          {expected.map((e) => <div key={e.id} className="flex justify-between gap-2 pl-5.5 text-sm text-warning"><span>{e.label} · usually charged monthly, not yet this month</span><span className="tabular-nums">~{usd(e.amount)}</span></div>)}
-          {noStatement.length > 0 && <p className="pl-5.5 text-xs text-warning">No {monthShort(from)} statement yet for {noStatement.map((a) => a.name).join(", ")}, so purchases on those cards (Amazon and the like) aren't here. <TextLink to="/money/ledger#statements">Upload statements</TextLink></p>}
+          {c.loose.length > 0 && group("loose", <>No category yet · <TextLink to="/money/ledger">sort them</TextLink></>, -c.loose.reduce((s, x) => s + x.amount, 0), c.loose, true)}
+          {c.noStatement.length > 0 && <p className="pl-5.5 text-xs text-warning">No {monthShort(from)} statement yet for {c.noStatement.map((a) => a.name).join(", ")}, so purchases on those cards (Amazon and the like) aren't here. <TextLink to="/money/ledger#statements">Upload statements</TextLink></p>}
         </div>
       )}
     </>
+  )
+}
+
+/** Cash that went out on stock and supplies this month, beside what the machines used up at cost. */
+function Purchases({ d, from, to, goodsSold }: { d: MoneyData; from: string; to: string; goodsSold: number }) {
+  const kind = catKind(d.cats)
+  const lines = d.txns.filter((x) => x.posted_on >= from && x.posted_on <= to && !x.personal && x.amount < 0 && x.category_id && (kind.get(x.category_id) === "cogs" || kind.get(x.category_id) === "equipment"))
+  // Receipts not matched to a ledger line yet (card statements not uploaded) still count as purchases.
+  const receipts = d.receipts.filter((r) => !r.txn_id && r.status !== "personal" && r.status !== "error" && (r.receipt_date ?? "") >= from && (r.receipt_date ?? "") <= to && r.total)
+  const byVendor = new Map<string, { amount: number; n: number }>()
+  const add = (name: string, amt: number) => { const k = name.replace(/\s*#?\d{3,}.*$/, "").trim() || name; const v = byVendor.get(k) ?? { amount: 0, n: 0 }; byVendor.set(k, { amount: v.amount + amt, n: v.n + 1 }) }
+  for (const x of lines) add(x.counterparty || x.description, -x.amount)
+  for (const r of receipts) add(r.vendor ?? "Receipt", (r.total ?? 0) - r.personal_amount)
+  const total = [...byVendor.values()].reduce((s, v) => s + v.amount, 0)
+  const rows = [...byVendor].sort((a, b) => b[1].amount - a[1].amount)
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Purchases</CardTitle>
+        <CardDescription>Stock and equipment you paid for this month, by vendor. Profit above counts goods when they sell, so this is cash, not cost.</CardDescription>
+        <CardAction><span className="font-heading text-3xl font-bold">{usd(total)}</span></CardAction>
+      </CardHeader>
+      <CardContent className="space-y-1.5 text-sm">
+        {rows.map(([k, v]) => <div key={k} className="flex justify-between gap-2 text-muted-foreground"><span className="truncate">{k} <span className="text-xs opacity-70">({v.n})</span></span><span className="tabular-nums">{usd(v.amount)}</span></div>)}
+        {!rows.length && <p className="text-xs text-muted-foreground">No stock purchases in the ledger or receipts for this month yet.</p>}
+        <div className="flex justify-between border-t pt-2 font-semibold"><span>Goods sold, at cost</span><span className="tabular-nums">{usd(goodsSold)}</span></div>
+        <p className={cn("text-xs", total - goodsSold > 0 ? "text-muted-foreground" : "text-warning")}>
+          {total >= goodsSold ? `You bought ${usd(total - goodsSold)} more than you sold: that's stock on the shelf or in storage.` : `You sold ${usd(goodsSold - total)} more than you bought: stock is running down, or some purchases (card statements, receipts) aren't in yet.`}
+        </p>
+        <p className="text-[11px] text-muted-foreground">Card purchases show here once their statement is uploaded or a receipt is added.</p>
+      </CardContent>
+    </Card>
   )
 }
