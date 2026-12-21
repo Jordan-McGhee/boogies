@@ -52,7 +52,7 @@ export default function Overview() {
             <CardTitle>Mercury, week by week</CardTitle>
             <CardDescription>Actual for the last 12 weeks, then a rough projection: your recent weekly pace minus the bills on the calendar</CardDescription>
           </CardHeader>
-          <CardContent><CashChart d={d} floor={o.floor + o.setAside} /></CardContent>
+          <CardContent><CashChart d={d} floor={o.floor + o.setAside - o.billsSoon} /></CardContent>
         </Card>
         <Card className="lg:col-span-2">
           <CardHeader>
@@ -89,10 +89,10 @@ export function MoneyTiles({ d, compact }: { d: MoneyData; compact?: boolean }) 
   return (
     <div className={cn("grid grid-cols-2 gap-3", compact ? "lg:grid-cols-5" : "lg:grid-cols-4")}>
       <Tile label="Cash in Mercury" value={noBank ? "—" : usd(o.cash)} sub={noBank ? "Press Sync to load Mercury" : o.inTransit ? `${usd(o.inTransit)} in payouts on the way` : "Bank balance now"} />
-      <Tile label="Free cash" value={noBank ? "—" : usd(o.free)} sub={`After set-asides · floor ${usd(o.floor)}`} tone={!noBank && o.free < o.floor ? "bad" : !noBank && o.free < o.floor * 1.3 ? "warn" : undefined}>
+      <Tile label="Free cash" value={noBank ? "—" : usd(o.free)} sub={`Cash minus everything set aside · floor ${usd(o.floor, false)}`} tone={!noBank && o.free < o.floor ? "bad" : !noBank && o.free < o.floor * 1.3 ? "warn" : undefined}>
         {!noBank && <Bar pct={(o.free / (o.floor * 2)) * 100} tone={o.free < o.floor ? "bad" : "warn"} />}
       </Tile>
-      <Tile label="Set aside" value={usd(o.setAside)} sub={`Sales tax ${usd(o.salesTax)} · commissions ${usd(o.commissions)}`} />
+      <Tile label="Set aside" value={usd(o.setAside)} sub={`Tax ${usd(o.salesTax)} · commissions ${usd(o.commissions)} · cards ${usd(o.cardOwed)} · bills in 14 days ${usd(o.billsSoon)}`} />
       <Tile label="Card use" value={o.cardPct === null ? "—" : `${Math.round(o.cardPct * 100)}%`} sub={o.cardPct === null ? "Add card limits on Bills & debt" : `${usd(o.cardUsed)} of ${usd(o.cardLimit)}`} tone={o.cardPct !== null && o.cardPct >= 0.9 ? "bad" : o.cardPct !== null && o.cardPct >= 0.5 ? "warn" : undefined}>
         {o.cardPct !== null && <Bar pct={o.cardPct * 100} tone={o.cardPct >= 0.9 ? "bad" : o.cardPct >= 0.5 ? "warn" : "good"} />}
       </Tile>
