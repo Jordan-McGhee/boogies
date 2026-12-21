@@ -160,7 +160,7 @@ export type MoneyData = Awaited<ReturnType<typeof loadMoney>>
 // ───────────── Writes ─────────────
 
 export async function syncNow(days?: number) {
-  return callFunction<{ mercury?: { error?: string; skipped?: string; added?: number }; haha?: { error?: string; skipped?: string } }>("money-sync", { mode: "sync", ...(days ? { days } : {}) })
+  return callFunction<{ mercury?: { error?: string; skipped?: string; added?: number }; haha?: { error?: string; skipped?: string }; vtm?: { error?: string; skipped?: string } }>("money-sync", { mode: "sync", ...(days ? { days } : {}) })
 }
 
 async function upload(folder: string, file: File): Promise<string> {
