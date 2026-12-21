@@ -2,8 +2,11 @@
 // sales pulse and machine status. Each widget hides itself if its data isn't set up yet.
 import { Link } from "react-router-dom"
 import { AlertTriangle, CircleCheck, Inbox, PackageX, TrendingDown, TrendingUp, WifiOff } from "lucide-react"
-import { useData, type Machine } from "@/ops/lib/api"
-import { addDays, shortDate, today } from "@/ops/lib/format"
+import { fetchParSales, listParOverrides, useData, type Machine } from "@/ops/lib/api"
+import { parTotals } from "@/ops/lib/parCalc"
+import { VerticalIcon } from "@/ops/lib/verticals"
+import type { LucideIcon } from "lucide-react"
+import { addDays, daysBetween, shortDate, today } from "@/ops/lib/format"
 import { loadMoney, moneyNeeds, usd, type MoneyData, type SalesDay } from "@/ops/lib/money"
 import { aisleStatus, listVtm, vtmName, type VtmMachine } from "@/ops/lib/vtm"
 import { useRequests, type ReqKind } from "@/ops/lib/requests"
@@ -91,48 +94,77 @@ function SalesPulse({ sales, machines }: { sales: SalesDay[]; machines: Machine[
   )
 }
 
+const agoText = (iso: string | null) => {
+  if (!iso) return "No restock logged"
+  const n = daysBetween(iso, today())
+  return `Restocked ${n <= 0 ? "today" : `${n} day${n === 1 ? "" : "s"} ago`}`
+}
+
+function MachineTile({ name, icon: Icon, pct, sub, restocked, offline, warn }: { name: string; icon: LucideIcon; pct: number | null; sub?: React.ReactNode; restocked: string | null; offline?: boolean; warn?: boolean }) {
+  const stale = restocked && daysBetween(restocked, today()) > 10
+  return (
+    <div className="rounded-lg border border-border p-3">
+      <p className="flex items-center gap-2 font-heading font-bold uppercase tracking-wide">
+        <Icon className="size-4 shrink-0 text-primary" aria-hidden="true" /><span className="truncate">{name}</span>
+        {offline && <WifiOff className="ml-auto size-4 shrink-0 text-destructive" aria-label="Offline" />}
+      </p>
+      <div className="mt-1.5 flex items-center gap-2">
+        {pct === null ? <Skeleton className="shimmer h-1.5 flex-1" /> : <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-secondary" aria-hidden="true"><span className={cn("block h-full rounded-full", pct <= 34 ? "bg-[#e19c13]" : "bg-gold")} style={{ width: `${pct}%` }} /></span>}
+        <span className={cn("w-20 text-right text-xs tabular-nums", warn ? "font-semibold text-warning" : "text-muted-foreground")}>{pct === null ? "" : `${pct}% stocked`}</span>
+      </div>
+      <p className={cn("mt-1 text-[11px]", stale ? "font-semibold text-warning" : "text-muted-foreground")}>{agoText(restocked)}{sub}</p>
+    </div>
+  )
+}
+
 function Machines({ machines, vtm }: { machines: Machine[]; vtm: VtmMachine[] }) {
-  const t = today()
-  const minis = machines.filter((m) => m.kind === "mini_market" && !m.soon)
+  const minis = machines.filter((m) => m.kind === "mini_market" && !m.soon && m.haha_market_id)
+  const ids = minis.map((m) => m.id).join(",")
+  const par = useData(async () => (ids ? (await fetchParSales(ids.split(","))).machines : null), [ids])
+  const ov = useData(listParOverrides)
+  const restockOf = (id: string | null) => machines.find((m) => m.id === id)?.last_restock_on ?? null
   return (
     <Card>
       <CardHeader>
         <CardTitle>Machines</CardTitle>
-        <CardDescription>Last restock, and live stock for nicotine machines</CardDescription>
+        <CardDescription>How full each machine is. Mini markets are estimated from sales since the last restock; nicotine is live from VTM.</CardDescription>
         <CardAction><TextLink to="/par">Par levels</TextLink></CardAction>
       </CardHeader>
-      <CardContent className="grid gap-2 sm:grid-cols-2">
-        {minis.map((m) => {
-          const ago = m.last_restock_on ? Math.round((new Date(t).getTime() - new Date(m.last_restock_on).getTime()) / 86400000) : null
-          return (
-            <div key={m.id} className="rounded-lg border border-border p-3">
-              <p className="font-heading font-bold uppercase tracking-wide">{m.name}</p>
-              <p className={cn("text-xs", ago !== null && ago > 10 ? "font-semibold text-warning" : "text-muted-foreground")}>
-                {ago === null ? "No restock logged" : `Restocked ${ago === 0 ? "today" : `${ago} day${ago === 1 ? "" : "s"} ago`}`}
-              </p>
+      <CardContent className="space-y-4">
+        {minis.length > 0 && (
+          <div>
+            <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground"><VerticalIcon.mini className="size-3.5" /> Mini markets</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {minis.map((m) => {
+                const d = par.data?.[m.id]
+                const t = d && ov.data ? parTotals(m, d, ov.data) : null
+                const failed = !!par.error
+                return <MachineTile key={m.id} name={m.name} icon={VerticalIcon.mini} pct={failed ? 0 : t ? t.pct : null} warn={!!t && t.short > 0}
+                  restocked={d?.last_restock ?? m.last_restock_on} sub={t && t.short > 0 ? <> · <span className="font-semibold text-warning">{t.short} low</span></> : null} />
+              })}
             </div>
-          )
-        })}
-        {vtm.map((m) => {
-          const cur = m.aisles.reduce((s, a) => s + a.current_stock, 0), max = m.aisles.reduce((s, a) => s + a.max_stock, 0)
-          const pct = max ? Math.round((cur / max) * 100) : 0
-          const offline = m.status && m.status !== "online"
-          return (
-            <div key={m.machine_no} className="rounded-lg border border-border p-3">
-              <p className="flex items-center gap-2 font-heading font-bold uppercase tracking-wide">{vtmName(m.name)}{offline && <WifiOff className="size-4 text-destructive" aria-label="Offline" />}</p>
-              <div className="mt-1 flex items-center gap-2">
-                <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-secondary" aria-hidden="true"><span className="bg-gold block h-full rounded-full" style={{ width: `${pct}%` }} /></span>
-                <span className="text-xs text-muted-foreground">{pct}% stocked</span>
-              </div>
+          </div>
+        )}
+        {vtm.length > 0 && (
+          <div>
+            <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground"><VerticalIcon.nicotine className="size-3.5" /> Nicotine &amp; tobacco</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {vtm.map((m) => {
+                const cur = m.aisles.reduce((s, a) => s + a.current_stock, 0), max = m.aisles.reduce((s, a) => s + a.max_stock, 0)
+                const low = m.aisles.filter((a) => aisleStatus(a) !== "ok").length
+                return <MachineTile key={m.machine_no} name={vtmName(m.name)} icon={VerticalIcon.nicotine} pct={max ? Math.round((cur / max) * 100) : 0}
+                  offline={!!m.status && m.status !== "online"} restocked={restockOf(m.machine_id)} warn={low > 0}
+                  sub={low > 0 ? <> · <span className="font-semibold text-warning">{low} low</span></> : null} />
+              })}
             </div>
-          )
-        })}
+          </div>
+        )}
       </CardContent>
     </Card>
   )
 }
 
-export default function HomeDashboard({ machines }: { machines: Machine[] }) {
+export default function HomeDashboard({ machines, left, right }: { machines: Machine[]; left?: React.ReactNode; right?: React.ReactNode }) {
   const money = useData(async () => { try { return await loadMoney() } catch (e) { if (missingTable(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e))) return null; throw e } })
   const vtm = useData(listVtm)
   const reqs = useRequests(true)
@@ -162,11 +194,16 @@ export default function HomeDashboard({ machines }: { machines: Machine[] }) {
           <AlertTriangle className="size-4 text-warning" /> Money isn't set up yet. Run the Money SQL, then the cash and bills strip shows here.
         </p>
       )}
+      {/* Two independent columns, so a short card never leaves a gap beside a tall one. */}
       <div className="grid items-start gap-6 lg:grid-cols-2">
-        <NeedsYou items={items} loading={money.loading || vtm.loading} />
+        <div className="space-y-6">
+          <NeedsYou items={items} loading={money.loading || vtm.loading} />
+          <Machines machines={machines} vtm={vtm.data ?? []} />
+          {left}
+        </div>
         <div className="space-y-6">
           {d && d.sales.length > 0 && <SalesPulse sales={d.sales} machines={machines} />}
-          <Machines machines={machines} vtm={vtm.data ?? []} />
+          {right}
         </div>
       </div>
     </div>

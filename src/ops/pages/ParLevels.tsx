@@ -1,10 +1,11 @@
 import { useState } from "react"
+import { useSearchParams } from "react-router-dom"
 import { ChevronDown, Info, Pencil, RefreshCw, RotateCcw } from "lucide-react"
 import { toast } from "sonner"
 import { LoadError } from "@/ops/Layout"
-import { fetchParSales, listMachines, listParOverrides, setParOverride, useData, type Machine, type ParMachine, type ParSales } from "@/ops/lib/api"
-import { defaultPar } from "@/ops/lib/parRules"
-import { addDays, daysBetween, shortDate, today } from "@/ops/lib/format"
+import { fetchParSales, listMachines, listParOverrides, setParOverride, useData, type Machine, type ParMachine } from "@/ops/lib/api"
+import { parTotals, rowsFor, type ParRow as Row, type ParStatus as Status, type When } from "@/ops/lib/parCalc"
+import { daysBetween, shortDate, today } from "@/ops/lib/format"
 import { useRole } from "@/ops/lib/auth"
 import { cn } from "@/lib/utils"
 import { Button } from "@/ops/ui/button"
@@ -12,35 +13,16 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ops/ui/co
 import { Skeleton } from "@/ops/ui/skeleton"
 import { Spinner } from "@/ops/ui/spinner"
 import ParVtm from "@/ops/pages/ParVtm"
+import { VerticalSwitch } from "@/ops/components/VerticalSwitch"
+import type { Vertical } from "@/ops/lib/verticals"
 
-type When = "now" | "next"
 type Filter = "all" | "low" | "tight" | "slow" | "hidden"
-type Status = "ok" | "low" | "out" | "slow"
-type Row = ParSales & { key: string; par: number; lanes: number; guess: boolean; edited: boolean; left: number; pct: number; need: number; status: Status }
 
 const STATUS: Record<Status, [string, string]> = {
   out: ["Out", "border-[#7a2a2a] bg-[#4a1717] text-[#ff9b9b]"],
   low: ["Low", "border-[#6b4a12] bg-[#3d2a0c] text-[#ffc46b]"],
   ok: ["OK", "border-[#2c3e2a] bg-[#1b241a] text-[#9fd49a]"],
   slow: ["Not selling", "border-[#3a3a3a] bg-[#222] text-[#b5ad9b]"],
-}
-
-function rowsFor(m: Machine, d: ParMachine, overrides: Map<string, number>, when: When) {
-  const next = addDays(d.last_restock, d.cycle_days)
-  const ahead = when === "next" ? Math.max(0, daysBetween(today(), next)) : 0
-  const rows: Row[] = d.items.map((i) => {
-    const key = `${m.id}:${i.product_id}`
-    const def = defaultPar(m.name, i.name)
-    const o = i.product_id ? overrides.get(key) : undefined
-    const par = o ?? def.par
-    const left = Math.max(0, Math.round(par - i.sold - i.rate * ahead))
-    const pct = par ? left / par : 0
-    const slow = i.in_layout && d.cycles >= 3 && i.recent.every((x) => x === 0) && i.sold === 0
-    const need = Math.ceil(Math.max(0, ...i.recent, i.rate * d.cycle_days))
-    const status: Status = slow ? "slow" : left === 0 ? "out" : pct <= 0.34 ? "low" : "ok"
-    return { ...i, key, par, lanes: def.lanes, guess: def.guess && o === undefined, edited: o !== undefined, left, pct, need, status }
-  })
-  return { rows, next, ahead }
 }
 
 function Seg<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: [T, string][]; label: string }) {
@@ -56,12 +38,8 @@ function Seg<T extends string>({ value, onChange, options, label }: { value: T; 
 }
 
 function Tile({ m, d, on, onPick, overrides, when }: { m: Machine; d: ParMachine | undefined; on: boolean; onPick: () => void; overrides: Map<string, number>; when: When }) {
-  const r = d && rowsFor(m, d, overrides, when)
-  const shown = r?.rows.filter((x) => x.par > 0) ?? []
-  const par = shown.reduce((a, x) => a + x.par, 0)
-  const left = shown.reduce((a, x) => a + x.left, 0)
-  const pct = par ? Math.round((left / par) * 100) : 0
-  const short = shown.filter((x) => x.status === "low" || x.status === "out").length
+  const r = d && parTotals(m, d, overrides, when)
+  const { par = 0, left = 0, pct = 0, short = 0 } = r ?? {}
   const ago = d ? daysBetween(d.last_restock, today()) : 0
   return (
     <button type="button" aria-pressed={on} onClick={onPick}
@@ -127,7 +105,7 @@ function Group({ title, rows, owner, onSave }: { title: string; rows: Row[]; own
           const [label, cls] = STATUS[r.status]
           const badge = (extra: string) => <span className={cn("w-fit rounded-full border px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider", cls, extra)}>{label}</span>
           return (
-            <li key={r.key + r.haha_product_id} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 border-t border-border px-4 py-3 md:grid-cols-[minmax(0,1fr)_minmax(0,38%)_104px_auto]">
+            <li key={r.key + r.haha_product_id} className={cn("grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 border-t border-border px-4 py-3 ", owner ? "md:grid-cols-[minmax(0,1fr)_minmax(0,38%)_5rem_8.5rem]" : "md:grid-cols-[minmax(0,1fr)_minmax(0,38%)_5rem_0]")}>
               <div className="min-w-0">
                 <span className="block text-[15px]">{r.name}</span>
                 <span className="block text-xs text-muted-foreground">
@@ -143,11 +121,11 @@ function Group({ title, rows, owner, onSave }: { title: string; rows: Row[]; own
                 <span className="h-2 flex-1 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
                   <span className={cn("block h-full rounded-full", r.status === "out" ? "bg-[#c0392b]" : r.status === "low" ? "bg-[#e19c13]" : "bg-gold")} style={{ width: `${Math.round(r.pct * 100)}%` }} />
                 </span>
-                <span className="w-16 text-right font-heading text-lg font-bold text-accent-foreground" aria-label={`About ${r.left} left of ${r.par}`}>
+                <span className="w-20 shrink-0 whitespace-nowrap text-right font-heading text-lg font-bold tabular-nums text-accent-foreground" aria-label={`About ${r.left} left of ${r.par}`}>
                   {r.left}<span className="text-sm text-muted-foreground"> / {r.par}</span>
                 </span>
               </div>
-              {badge("hidden md:col-start-3 md:row-start-1 md:inline-flex")}
+              {badge("hidden md:col-start-3 md:row-start-1 md:inline-flex md:justify-self-center")}
             </li>
           )
         })}
@@ -167,6 +145,9 @@ export default function ParLevels() {
   const [pick, setPick] = useState<string | null>(null)
   const [when, setWhen] = useState<When>("now")
   const [filter, setFilter] = useState<Filter>("all")
+  const [params, setParams] = useSearchParams()
+  const vert: Vertical = params.get("v") === "nicotine" ? "nicotine" : "mini"
+  const setVert = (v: Vertical) => setParams(v === "mini" ? {} : { v }, { replace: true })
 
   const m = machines.find((x) => x.id === pick) ?? machines[0]
   const d = m && sales.data?.[m.id]
@@ -197,11 +178,12 @@ export default function ParLevels() {
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-4xl leading-none md:text-5xl">Par levels</h1>
-          <p className="mt-3 font-heading text-sm font-bold tracking-wider text-primary">MINI MARKETS · <a href="#vtm-title" className="underline underline-offset-4">JUMP TO NICOTINE &amp; TOBACCO</a></p>
-          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">A rough estimate of what’s left in each machine: a full machine minus what HaHa says sold since the last logged restock.</p>
-        </div>
+        <h1 className="text-4xl leading-none md:text-5xl">Par levels</h1>
+        <VerticalSwitch value={vert} onChange={(v) => setVert(v as Vertical)} />
+      </div>
+      {vert === "nicotine" ? <div className="mt-4"><ParVtm bare /></div> : <>
+      <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
+        <p className="max-w-2xl text-sm text-muted-foreground">A rough estimate of what’s left in each machine: a full machine minus what HaHa says sold since the last logged restock.</p>
         <Button variant="outline" onClick={() => sales.reload()} disabled={sales.loading}>
           {sales.loading ? <Spinner /> : <RefreshCw />} Refresh
         </Button>
@@ -247,8 +229,7 @@ export default function ParLevels() {
           <p>HaHa’s own stock counts can’t be used: machines are restocked by remote unlock, so HaHa shows negative stock. This assumes each trip fills items back to par. If a trip leaves something short, the estimate runs high until the next full fill.</p>
         </CollapsibleContent>
       </Collapsible>
-
-      <ParVtm />
+      </>}
     </div>
   )
 }

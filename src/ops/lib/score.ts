@@ -19,15 +19,20 @@ export function healthScore(d: MoneyData) {
   const t = today()
   const o = overview(d)
   const from30 = addDays(t, -29)
-  const pnl = machinePnl(d.machines, d.sales, d.terms, from30, t, d.settings.sales_tax_rate, true)
+  const pnl = machinePnl(d.machines, d.sales, d.terms, from30, t, d.settings.sales_tax_rate, false)
   const haveSales = d.sales.some((s) => s.day <= addDays(t, -20))
   const netSales = pnl.reduce((s, r) => s + r.net, 0)
   const contrib = pnl.reduce((s, r) => s + r.contrib, 0)
   // Fixed costs: average monthly business expenses over the last 90 days of the ledger.
   const ledgerDays = d.txns.length ? Math.min(90, daysBetween(d.txns[d.txns.length - 1].posted_on, t) + 1) : 0
-  const fixed = ledgerDays >= 28 ? expensesBetween(d.txns, d.cats, addDays(t, -ledgerDays + 1), t).reduce((s, e) => s + e.amount, 0) * 30 / ledgerDays : null
-  const gen = fixed !== null && haveSales ? contrib - fixed : null
   const checks = d.settings.checks as Record<string, unknown>
+  // The owner's own monthly number wins: costs taken out of payouts (HaHa, VTM wireless), restock labor
+  // and uncategorized lines never show as "expense" in the ledger, so the ledger alone runs low.
+  const ledgerFixed = ledgerDays >= 28 ? expensesBetween(d.txns, d.cats, addDays(t, -ledgerDays + 1), t).reduce((s, e) => s + e.amount, 0) * 30 / ledgerDays : null
+  const setFixed = typeof checks.fixed_monthly === "number" && checks.fixed_monthly > 0 ? checks.fixed_monthly : null
+  const fixed = setFixed ?? ledgerFixed
+  const uncategorized = d.txns.filter((x) => x.posted_on >= addDays(t, -89) && x.amount < 0 && !x.personal && !x.category_id).length
+  const gen = fixed !== null && haveSales ? contrib - fixed : null
 
   const areas: Area[] = []
   {
@@ -87,7 +92,7 @@ export function healthScore(d: MoneyData) {
   const scored = areas.filter((a) => a.score !== null)
   const w = scored.reduce((s, a) => s + a.weight, 0)
   const total = w ? Math.round(scored.reduce((s, a) => s + (a.score! / 5) * a.weight, 0) / w * 100) : null
-  return { total, band: total === null ? null : band(total), areas, missing: areas.length - scored.length }
+  return { total, band: total === null ? null : band(total), areas, missing: areas.length - scored.length, fixed, ledgerFixed, fixedIsSet: setFixed !== null, uncategorized }
 }
 
 export function booksChecks(d: MoneyData) {

@@ -333,11 +333,25 @@ export async function saveBill(b: Partial<Bill> & { name: string; next_due: stri
 export type MachinePnl = {
   machine: Machine; gross: number; tax: number; net: number; cogs: number; fees: number; commission: number; contrib: number
   margin: number | null; cogsMissing: number; hasSales: boolean
+  /** False when the machine hadn't made a real sale by the end of the period: shown greyed, left out of totals. */
+  live: boolean; liveFrom: string | null
 }
 
-/** Profit per machine for the days in [from, to], with each venue's terms applied. */
+/** First day each machine made a real sale (over $1, so test vends don't count). */
+export const firstSales = (sales: SalesDay[]) => {
+  const first = new Map<string, string>()
+  for (const s of sales) if (s.gross > 1 && (!first.has(s.machine_id) || s.day < first.get(s.machine_id)!)) first.set(s.machine_id, s.day)
+  return first
+}
+
+/** Profit per machine for the days in [from, to], with each venue's terms applied.
+ *  A machine counts only from its first real sale: monthly minimums and fees are prorated from that day,
+ *  and a machine that wasn't live yet comes back with zeros and live: false. */
 export function machinePnl(machines: Machine[], sales: SalesDay[], terms: Map<string, Terms>, from: string, to: string, taxRate: number, fullMonth: boolean): MachinePnl[] {
+  const first = firstSales(sales)
   return machines.map((m) => {
+    const liveFrom = first.get(m.id) ?? null
+    const live = !!liveFrom && liveFrom <= to
     const rows = sales.filter((s) => s.machine_id === m.id && s.day >= from && s.day <= to)
     const gross = rows.reduce((s, r) => s + r.gross, 0)
     // VTM rows may not carry tax; estimate it from the sales tax rate.
@@ -345,7 +359,10 @@ export function machinePnl(machines: Machine[], sales: SalesDay[], terms: Map<st
     const net = gross - tax
     const cogs = rows.reduce((s, r) => s + r.cogs, 0)
     const t = terms.get(m.id)
-    const share = fullMonth ? 1 : Math.min(1, (daysBetween(from, to) + 1) / 30)
+    // Share of a month the period covers, counted from the day the machine went live.
+    const start = live && liveFrom! > from ? liveFrom! : from
+    const end = fullMonth ? monthEnd(to) : to
+    const share = !live ? 0 : fullMonth && start === from ? 1 : Math.min(1, (daysBetween(start, end) + 1) / (fullMonth ? daysBetween(monthStart(end), end) + 1 : 30))
     const fees = net * (t?.processing_pct ?? 0) + (t?.monthly_fee ?? 0) * share
     const profit = net - cogs - fees
     let commission = 0
@@ -355,7 +372,7 @@ export function machinePnl(machines: Machine[], sales: SalesDay[], terms: Map<st
     const contrib = profit - commission
     return {
       machine: m, gross, tax, net, cogs, fees, commission, contrib, margin: net > 0 ? contrib / net : null,
-      cogsMissing: rows.reduce((s, r) => s + r.cogs_missing_units, 0), hasSales: rows.length > 0,
+      cogsMissing: rows.reduce((s, r) => s + r.cogs_missing_units, 0), hasSales: rows.length > 0, live, liveFrom,
     }
   })
 }

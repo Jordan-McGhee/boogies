@@ -1,12 +1,14 @@
 import { useState } from "react"
-import { Lock, LockOpen, Settings2 } from "lucide-react"
+import { ChevronRight, Lock, LockOpen, Settings2 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { supabase } from "@/ops/lib/supabase"
-import { today } from "@/ops/lib/format"
+import { shortDate, today } from "@/ops/lib/format"
 import { useData, type Machine } from "@/ops/lib/api"
-import { addMonths, closeMonth, closedMonths, expensesBetween, machinePnl, monthEnd, monthLabel, monthShort, monthStart, reopenMonth, usd, type Terms } from "@/ops/lib/money"
+import { addMonths, catKind, closeMonth, closedMonths, expensesBetween, machinePnl, monthEnd, monthLabel, monthShort, monthStart, reopenMonth, usd, type MoneyData, type Terms, type Txn } from "@/ops/lib/money"
+import { TextLink } from "@/ops/components/TextLink"
 import { Badge } from "@/ops/ui/badge"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ops/ui/collapsible"
 import { Button } from "@/ops/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/ops/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/ops/ui/dialog"
@@ -31,10 +33,12 @@ export default function Pnl() {
   const isClosed = closed.data?.has(month) ?? false
   const machines = d.machines.filter((m) => vert === "all" || m.kind === vert)
   const rows = machinePnl(machines, d.sales, d.terms, month, to, d.settings.sales_tax_rate, !isCurrent)
-  const sum = (k: "gross" | "tax" | "net" | "cogs" | "fees" | "commission" | "contrib") => rows.reduce((s, r) => s + r[k], 0)
+  // Machines that weren't live yet in this month show greyed and stay out of every total.
+  const liveRows = rows.filter((r) => r.live)
+  const sum = (k: "gross" | "tax" | "net" | "cogs" | "fees" | "commission" | "contrib") => liveRows.reduce((s, r) => s + r[k], 0)
   const expenses = expensesBetween(d.txns, d.cats, month, to)
   const fixed = expenses.reduce((s, e) => s + e.amount, 0)
-  const ranked = [...rows].filter((r) => r.hasSales).sort((a, b) => b.contrib - a.contrib)
+  const ranked = [...liveRows].filter((r) => r.hasSales).sort((a, b) => b.contrib - a.contrib)
   const max = Math.max(1, ...ranked.map((r) => Math.abs(r.contrib)))
   const missing = rows.reduce((s, r) => s + r.cogsMissing, 0)
   const noVtm = machines.some((m) => m.kind === "nicotine_tobacco") && !d.sales.some((s) => s.source === "vtm")
@@ -43,7 +47,7 @@ export default function Pnl() {
     setBusy(true)
     try {
       if (isClosed) { await reopenMonth(month); toast(`${monthLabel(month)} reopened`, { description: "Its ledger lines can be changed again. The edit log keeps the history." }) }
-      else { const all = machinePnl(d.machines, d.sales, d.terms, month, to, d.settings.sales_tax_rate, true); await closeMonth(month, { machines: all.map((r) => ({ machine_id: r.machine.id, name: r.machine.name, gross: r.gross, tax: r.tax, net: r.net, cogs: r.cogs, fees: r.fees, commission: r.commission, profit: r.contrib })), expenses, operating_profit: all.reduce((s, r) => s + r.contrib, 0) - fixed }); toast.success(`${monthLabel(month)} closed`, { description: "Its ledger lines are locked. Reopen it here if something needs fixing." }) }
+      else { const all = machinePnl(d.machines, d.sales, d.terms, month, to, d.settings.sales_tax_rate, true).filter((r) => r.live); await closeMonth(month, { machines: all.map((r) => ({ machine_id: r.machine.id, name: r.machine.name, gross: r.gross, tax: r.tax, net: r.net, cogs: r.cogs, fees: r.fees, commission: r.commission, profit: r.contrib })), expenses, operating_profit: all.reduce((s, r) => s + r.contrib, 0) - fixed }); toast.success(`${monthLabel(month)} closed`, { description: "Its ledger lines are locked. Reopen it here if something needs fixing." }) }
       await closed.reload(); await reload()
     } catch (e) { toast.error("Couldn't save", { description: e instanceof Error ? e.message : String(e) }) }
     finally { setBusy(false) }
@@ -81,8 +85,9 @@ export default function Pnl() {
             <TableHeader><TableRow><TableHead>Machine</TableHead><TableHead className="text-right">Gross</TableHead><TableHead className="text-right">Less tax</TableHead><TableHead className="text-right">Goods</TableHead><TableHead className="text-right">Venue</TableHead><TableHead className="text-right">Fees</TableHead><TableHead className="text-right">Profit</TableHead><TableHead className="text-right">Margin</TableHead></TableRow></TableHeader>
             <TableBody>
               {rows.map((r) => (
-                <TableRow key={r.machine.id}>
-                  <TableCell><p className="font-semibold">{r.machine.name}</p><p className="text-[11px] text-muted-foreground">{r.machine.kind === "nicotine_tobacco" ? "Nicotine & Tobacco" : "Mini market"}</p></TableCell>
+                <TableRow key={r.machine.id} className={cn(!r.live && "opacity-40")} title={r.live ? undefined : "Not live yet this month. Left out of the totals."}>
+                  <TableCell><p className="font-semibold">{r.machine.name}</p><p className="text-[11px] text-muted-foreground">{r.machine.kind === "nicotine_tobacco" ? "Nicotine & Tobacco" : "Mini market"}
+                    {!r.live ? " · not live yet" : r.liveFrom && r.liveFrom > month ? ` · live from ${shortDate(r.liveFrom)}` : ""}</p></TableCell>
                   <TableCell className="text-right tabular-nums">{usd(r.gross)}</TableCell>
                   <TableCell className="text-right tabular-nums text-muted-foreground">{usd(r.net)}</TableCell>
                   <TableCell className="text-right tabular-nums text-muted-foreground">{usd(r.cogs)}</TableCell>
@@ -106,8 +111,7 @@ export default function Pnl() {
             <CardAction><span className={cn("font-heading text-3xl font-bold", sum("contrib") - fixed < 0 ? "text-destructive" : "text-gold")}>{usd(sum("contrib") - fixed)}</span></CardAction></CardHeader>
           <CardContent className="space-y-1.5 text-sm">
             <div className="flex justify-between font-semibold"><span>Machine profit</span><span>{usd(sum("contrib"))}</span></div>
-            {expenses.map((e) => <div key={e.id} className="flex justify-between text-muted-foreground"><span>{e.label}</span><span>−{usd(e.amount)}</span></div>)}
-            {!expenses.length && <p className="text-xs text-muted-foreground">No business costs in the ledger for this month yet.</p>}
+            <ExpenseDetail d={d} from={month} to={to} isCurrent={isCurrent} />
             <div className="flex justify-between border-t pt-2 font-semibold"><span>Operating profit</span><span>{usd(sum("contrib") - fixed)}</span></div>
             <p className="pt-2 text-xs text-muted-foreground">Stock purchases aren't counted again here: goods are costed per item sold. Loan payments, card payments and owner money show on Bills & debt and the ledger, not as costs.</p>
           </CardContent>
@@ -175,5 +179,55 @@ function TermsDialog({ machines, terms, onClose, onSaved }: { machines: Machine[
         <DialogFooter><Badge className="mr-auto bg-muted text-muted-foreground">Closed months keep a saved copy of their P&L</Badge><Button disabled={busy} onClick={save}>{busy && <Spinner />} Save</Button></DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** Business costs for the month, each category expandable to its lines, plus what may be missing. */
+function ExpenseDetail({ d, from, to, isCurrent }: { d: MoneyData; from: string; to: string; isCurrent: boolean }) {
+  const kind = catKind(d.cats)
+  const acct = new Map(d.accounts.map((a) => [a.id, a.name]))
+  const label = new Map(d.cats.map((c) => [c.id, c.label]))
+  const inMonth = d.txns.filter((x) => x.posted_on >= from && x.posted_on <= to && !x.personal)
+  const groups = [...new Set(inMonth.filter((x) => x.category_id && kind.get(x.category_id) === "expense").map((x) => x.category_id!))]
+    .map((id) => { const lines = inMonth.filter((x) => x.category_id === id); return { id, label: label.get(id) ?? id, lines, total: -lines.reduce((s, x) => s + x.amount, 0) } })
+    .sort((a, b) => b.total - a.total)
+  // Costs with no category yet: not counted, because they may be stock, commissions or card payments.
+  const skip = /card payment|epayment|autopay|transfer/i
+  const loose = inMonth.filter((x) => x.amount < 0 && !x.category_id && !skip.test(x.description))
+  // Monthly costs seen in each of the last 2 months but not yet this month.
+  const prev = [addMonths(from, -1), addMonths(from, -2)]
+  const expected = isCurrent ? [...new Set(d.txns.filter((x) => x.category_id && kind.get(x.category_id) === "expense" && x.posted_on >= prev[1]).map((x) => x.category_id!))]
+    .filter((id) => !groups.some((g) => g.id === id) && prev.every((m) => d.txns.some((x) => x.category_id === id && x.posted_on >= m && x.posted_on <= monthEnd(m) && x.amount < 0)))
+    .map((id) => { const amts = prev.map((m) => -d.txns.filter((x) => x.category_id === id && x.posted_on >= m && x.posted_on <= monthEnd(m)).reduce((s, x) => s + x.amount, 0)); return { id, label: label.get(id) ?? id, amount: (amts[0] + amts[1]) / 2 } }) : []
+  // Cards fed by statements with no statement reaching this month: their spending (Amazon and the like) isn't in yet.
+  const noStatement = d.accounts.filter((a) => a.kind === "card" && a.feed === "statement" && !d.statements.some((st) => st.account_id === a.id && st.status === "done" && (st.period_end ?? "") >= from))
+  const line = (x: Txn) => (
+    <div key={x.id} className="flex justify-between gap-3 py-1 pl-6 text-xs text-muted-foreground">
+      <span className="min-w-0 truncate">{shortDate(x.posted_on)} · {x.description} <span className="opacity-70">· {acct.get(x.account_id) ?? ""}</span></span>
+      <span className="whitespace-nowrap tabular-nums">{usd(-x.amount)}</span>
+    </div>
+  )
+  const group = (key: string, title: React.ReactNode, total: number, lines: Txn[], muted?: boolean) => (
+    <Collapsible key={key}>
+      <CollapsibleTrigger className={cn("group flex w-full items-center justify-between gap-2 py-1 text-left normal-case tracking-normal", muted ? "text-warning" : "text-muted-foreground hover:text-foreground")}>
+        <span className="flex items-center gap-1.5"><ChevronRight className="size-4 transition-transform group-data-[state=open]:rotate-90" />{title} <span className="text-xs opacity-70">({lines.length})</span></span>
+        <span className="tabular-nums">{muted ? "" : "−"}{usd(total)}</span>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="border-l border-border/60 ml-2">{lines.map(line)}</CollapsibleContent>
+    </Collapsible>
+  )
+  return (
+    <>
+      {groups.map((g) => group(g.id, g.label, g.total, g.lines))}
+      {!groups.length && <p className="text-xs text-muted-foreground">No categorized business costs for this month yet.</p>}
+      {(loose.length > 0 || expected.length > 0 || noStatement.length > 0) && (
+        <div className="mt-2 space-y-1.5 rounded-lg border border-dashed border-warning/40 bg-warning/5 p-2.5">
+          <p className="text-[11px] font-bold uppercase tracking-widest text-warning">Not in the total yet</p>
+          {loose.length > 0 && group("loose", <>No category yet · <TextLink to="/money/ledger">sort them</TextLink></>, -loose.reduce((s, x) => s + x.amount, 0), loose, true)}
+          {expected.map((e) => <div key={e.id} className="flex justify-between gap-2 pl-5.5 text-sm text-warning"><span>{e.label} · usually charged monthly, not yet this month</span><span className="tabular-nums">~{usd(e.amount)}</span></div>)}
+          {noStatement.length > 0 && <p className="pl-5.5 text-xs text-warning">No {monthShort(from)} statement yet for {noStatement.map((a) => a.name).join(", ")}, so purchases on those cards (Amazon and the like) aren't here. <TextLink to="/money/ledger#statements">Upload statements</TextLink></p>}
+        </div>
+      )}
+    </>
   )
 }

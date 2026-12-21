@@ -1,8 +1,12 @@
 import { useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
-import { Plus, ChevronRight, Camera, PencilLine, StickyNote, Archive, CalendarDays, List } from "lucide-react"
+import { Users, Plus, ChevronRight, Camera, PencilLine, StickyNote, Archive, CalendarDays, List } from "lucide-react"
 import { TripsCalendar } from "@/ops/components/TripsCalendar"
 import { ToggleGroup, ToggleGroupItem } from "@/ops/ui/toggle-group"
+import { VerticalSwitch } from "@/ops/components/VerticalSwitch"
+import { VerticalIcon, verticalOf } from "@/ops/lib/verticals"
+import { selectCls } from "@/ops/lib/moneyUi"
+import { cn } from "@/lib/utils"
 import { LoadError, PageTitle } from "@/ops/Layout"
 import { KIND_LABEL, listMachines, listMembers, listTrips, shortName, useData, type Trip, type TripKind } from "@/ops/lib/api"
 import { longDate, money, plural, shortDate, today, tsDay } from "@/ops/lib/format"
@@ -24,8 +28,8 @@ export function PaidBadge({ paid, ownerTrip }: { paid: string | null; ownerTrip?
 
 export function KindBadge({ kind }: { kind: TripKind }) {
   return kind === "nicotine_tobacco"
-    ? <Badge className="bg-pink-500/15 text-pink-300 hover:bg-pink-100">{KIND_LABEL[kind]}</Badge>
-    : <Badge className="bg-secondary text-primary hover:bg-secondary">{KIND_LABEL[kind]}</Badge>
+    ? <Badge className="bg-pink-500/15 text-pink-300 hover:bg-pink-500/15"><VerticalIcon.nicotine />{KIND_LABEL[kind]}</Badge>
+    : <Badge className="bg-secondary text-primary hover:bg-secondary"><VerticalIcon.mini />{KIND_LABEL[kind]}</Badge>
 }
 
 function ArchivedBadge() {
@@ -79,23 +83,19 @@ export default function MyTrips() {
           ))}
         </ToggleGroup>
       </PageTitle>
-      {owner && people.length > 1 && (
-        <div className="-mt-2 mb-5 flex flex-wrap gap-2" role="group" aria-label="Show trips for">
-          {[["everyone", "Everyone"] as const, ...people].map(([id, name]) => (
-            <button key={id} type="button" aria-pressed={person === id} onClick={() => setPerson(id)}
-              className={`rounded-full border px-4 py-1.5 text-xs font-bold uppercase tracking-wider transition-colors ${person === id ? "border-primary bg-primary text-primary-foreground" : "bg-card text-primary hover:border-primary"}`}>
-              {name}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="-mt-1 mb-5 flex flex-wrap gap-2" role="group" aria-label="Trip type">
-        {([["all", "All types"], ["mini_market", KIND_LABEL.mini_market], ["nicotine_tobacco", KIND_LABEL.nicotine_tobacco]] as const).map(([k, label]) => (
-          <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}
-            className={`rounded-full border px-3.5 py-1 text-[11px] font-bold uppercase tracking-wider transition-colors ${kind === k ? "border-brand-pink bg-brand-pink text-[#121212]" : "bg-card text-primary hover:border-primary"}`}>
-            {label}
-          </button>
-        ))}
+      {/* One filter row: who (dropdown) and which line (segmented, same icons as everywhere else). */}
+      <div className="-mt-2 mb-5 flex flex-wrap items-center gap-3">
+        {owner && people.length > 1 && (
+          <label className="flex items-center gap-2">
+            <span className="sr-only">Show trips for</span>
+            <Users className="size-4 text-primary" aria-hidden="true" />
+            <select className={cn(selectCls, "h-10 min-w-40 bg-card font-heading text-[14px] font-bold uppercase tracking-wider text-primary")} value={person} onChange={(e) => setPerson(e.target.value)}>
+              <option value="everyone">Everyone</option>
+              {people.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+            </select>
+          </label>
+        )}
+        <VerticalSwitch all value={kind === "all" ? "all" : verticalOf(kind)} onChange={(v) => setKind(v === "all" ? "all" : v === "nicotine" ? "nicotine_tobacco" : "mini_market")} />
       </div>
       {trips.error && <div className="mb-4"><LoadError message={trips.error} retry={trips.reload} /></div>}
 
@@ -187,7 +187,7 @@ export default function MyTrips() {
         </Card>
       )}
       </>}
-      <p className="mt-3 text-xs text-muted-foreground">{owner ? (personName ? `Only ${personName}'s trips. Tap Everyone to see all.` : "Every trip from every helper.") : "You can see only your own trips."}</p>
+      <p className="mt-3 text-xs text-muted-foreground">{owner ? (personName ? `Only ${personName}'s trips. Pick Everyone to see all.` : "Every trip from every helper.") : "You can see only your own trips."}</p>
     </>
   )
 }
