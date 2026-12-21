@@ -23,6 +23,7 @@ const MoneyReceipts = lazy(() => import("@/ops/pages/money/Receipts"))
 const MoneyLedger = lazy(() => import("@/ops/pages/money/Ledger"))
 const MoneyBills = lazy(() => import("@/ops/pages/money/Bills"))
 const MoneyPnl = lazy(() => import("@/ops/pages/money/Pnl"))
+const MoneyPlan = lazy(() => import("@/ops/pages/money/Plan"))
 import Notifications from "@/ops/pages/Notifications"
 
 function Loading() {
@@ -54,6 +55,7 @@ function Gate() {
           <Route path="requests" element={ownerOnly(<Requests />)} />
           <Route path="money" element={ownerOnly(<MoneyShell />)}>
             <Route index element={<MoneyOverview />} />
+            <Route path="plan" element={<MoneyPlan />} />
             <Route path="receipts" element={<MoneyReceipts />} />
             <Route path="ledger" element={<MoneyLedger />} />
             <Route path="bills" element={<MoneyBills />} />
