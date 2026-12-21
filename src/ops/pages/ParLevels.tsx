@@ -11,6 +11,7 @@ import { Button } from "@/ops/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ops/ui/collapsible"
 import { Skeleton } from "@/ops/ui/skeleton"
 import { Spinner } from "@/ops/ui/spinner"
+import ParVtm from "@/ops/pages/ParVtm"
 
 type When = "now" | "next"
 type Filter = "all" | "low" | "tight" | "slow" | "hidden"
@@ -198,6 +199,7 @@ export default function ParLevels() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-4xl leading-none md:text-5xl">Par levels</h1>
+          <p className="mt-3 font-heading text-sm font-bold tracking-wider text-primary">MINI MARKETS · <a href="#vtm-title" className="underline underline-offset-4">JUMP TO NICOTINE &amp; TOBACCO</a></p>
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">A rough estimate of what’s left in each machine: a full machine minus what HaHa says sold since the last logged restock.</p>
         </div>
         <Button variant="outline" onClick={() => sales.reload()} disabled={sales.loading}>
@@ -245,6 +247,8 @@ export default function ParLevels() {
           <p>HaHa’s own stock counts can’t be used: machines are restocked by remote unlock, so HaHa shows negative stock. This assumes each trip fills items back to par. If a trip leaves something short, the estimate runs high until the next full fill.</p>
         </CollapsibleContent>
       </Collapsible>
+
+      <ParVtm />
     </div>
   )
 }

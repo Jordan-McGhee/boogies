@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from "react-router-dom"
-import { Home, PackageSearch, ClipboardPlus, Receipt, Route, Boxes, Bell, LogOut, MessageSquareHeart, Gauge } from "lucide-react"
+import { Home, PackageSearch, ClipboardPlus, Receipt, Route, Boxes, Bell, LogOut, MessageSquareHeart, Gauge, Landmark } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { NotifBell } from "@/ops/pages/Notifications"
 import { useAuth, useMember } from "@/ops/lib/auth"
@@ -14,12 +14,14 @@ const RESTOCKER = [
   { to: "/log", label: "Log", icon: ClipboardPlus },
   { to: "/trips", label: "My trips", icon: Route },
 ]
+// Jordan's order (2026-12-20): Home, Money, Par, Pack, Trips, Stock, Requests.
 const OWNER = [
   { to: "/home", label: "Home", icon: Home },
-  { to: "/pack", label: "Pack", icon: PackageSearch },
+  { to: "/money", label: "Money", icon: Landmark },
   { to: "/par", label: "Par", icon: Gauge },
-  { to: "/stock", label: "Stock", icon: Boxes },
+  { to: "/pack", label: "Pack", icon: PackageSearch },
   { to: "/trips", label: "Trips", icon: Receipt },
+  { to: "/stock", label: "Stock", icon: Boxes },
   { to: "/requests", label: "Requests", icon: MessageSquareHeart },
 ]
 
@@ -80,10 +82,10 @@ export default function Layout() {
       <nav className="no-print fixed inset-x-0 bottom-0 z-40 grid border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>
         {nav.map(({ to, label, icon: Icon }) => (
           <NavLink key={to} to={p(to)} className={({ isActive }) => cn(
-            "flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold uppercase tracking-wider",
+            "flex h-16 flex-col items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-wide",
             isActive ? "text-primary" : "text-muted-foreground")}>
             {({ isActive }) => (<>
-              <span className={cn("relative flex h-7 w-12 items-center justify-center rounded-full transition-colors", isActive && "bg-secondary")}><Icon className="size-5" />
+              <span className={cn("relative flex h-7 w-10 items-center justify-center rounded-full transition-colors", isActive && "bg-secondary")}><Icon className="size-5" />
                 {to === "/requests" && newReqs > 0 && <span className="absolute -right-0.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-pink px-1 text-[9px] font-bold text-[#121212]" aria-label={`${newReqs} new`}>{newReqs}</span>}</span>
               {label}
             </>)}
@@ -103,7 +105,7 @@ export function Logo({ big }: { big?: boolean }) {
     </span>
   )
 }
-export function PageTitle({ title, sub, children }: { title: string; sub?: string; children?: React.ReactNode }) {
+export function PageTitle({ title, sub, children }: { title: string; sub?: React.ReactNode; children?: React.ReactNode }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>

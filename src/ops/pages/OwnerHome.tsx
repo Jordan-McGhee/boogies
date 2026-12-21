@@ -18,6 +18,7 @@ import { Checkbox } from "@/ops/ui/checkbox"
 import { Separator } from "@/ops/ui/separator"
 import { Skeleton } from "@/ops/ui/skeleton"
 import { Spinner } from "@/ops/ui/spinner"
+import HomeDashboard from "@/ops/pages/home/HomeDashboard"
 
 export default function OwnerHome() {
   const t = today()
@@ -75,6 +76,8 @@ export default function OwnerHome() {
       )}
 
       {!!drafts.data?.length && <InProgress drafts={drafts.data} venue={(id) => machines.data?.find((m) => m.id === id)?.name ?? ""} />}
+
+      <HomeDashboard machines={machines.data ?? []} />
 
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <Card>
