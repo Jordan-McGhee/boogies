@@ -71,6 +71,7 @@ export function ReceiptButton({ onDone, variant = "default" }: { onDone?: () => 
 
 const TABS = [
   { to: "/money", label: "Overview", end: true },
+  { to: "/money/plan", label: "Plan" },
   { to: "/money/receipts", label: "Receipts" },
   { to: "/money/ledger", label: "Ledger" },
   { to: "/money/bills", label: "Bills & debt" },

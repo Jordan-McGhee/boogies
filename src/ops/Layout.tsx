@@ -1,11 +1,13 @@
-import { NavLink, Outlet } from "react-router-dom"
-import { Home, PackageSearch, ClipboardPlus, Receipt, Route, Boxes, Bell, LogOut, MessageSquareHeart, Gauge, Landmark } from "lucide-react"
+import { useState } from "react"
+import { NavLink, Outlet, useLocation } from "react-router-dom"
+import { Home, PackageSearch, ClipboardPlus, Receipt, Route, Boxes, Bell, LogOut, MessageSquareHeart, Gauge, Landmark, Menu, ChevronRight } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { NotifBell } from "@/ops/pages/Notifications"
 import { useAuth, useMember } from "@/ops/lib/auth"
 import { useNotifs } from "@/ops/lib/notifs"
 import { newCount, useRequests } from "@/ops/lib/requests"
 import { p } from "@/ops/lib/paths"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/ops/ui/sheet"
 import mascot from "@/ops/assets/gold-mascot.webp"
 
 const RESTOCKER = [
@@ -24,6 +26,8 @@ const OWNER = [
   { to: "/stock", label: "Stock", icon: Boxes },
   { to: "/requests", label: "Requests", icon: MessageSquareHeart },
 ]
+// Phone bar for the owner (2026-12-21): four tabs plus More; the rest live in the More sheet.
+const OWNER_BAR = ["/home", "/money", "/par", "/trips"]
 
 export default function Layout() {
   const { signOut } = useAuth()
@@ -79,20 +83,54 @@ export default function Layout() {
       </main>
 
       {/* Mobile bottom nav */}
-      <nav className="no-print fixed inset-x-0 bottom-0 z-40 grid border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>
-        {nav.map(({ to, label, icon: Icon }) => (
-          <NavLink key={to} to={p(to)} className={({ isActive }) => cn(
-            "flex h-16 flex-col items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-wide",
-            isActive ? "text-primary" : "text-muted-foreground")}>
-            {({ isActive }) => (<>
-              <span className={cn("relative flex h-7 w-10 items-center justify-center rounded-full transition-colors", isActive && "bg-secondary")}><Icon className="size-5" />
-                {to === "/requests" && newReqs > 0 && <span className="absolute -right-0.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-pink px-1 text-[9px] font-bold text-[#121212]" aria-label={`${newReqs} new`}>{newReqs}</span>}</span>
-              {label}
-            </>)}
+      <MobileNav nav={nav} owner={owner} newReqs={newReqs} />
+    </div>
+  )
+}
+
+type NavItem = (typeof OWNER)[number]
+
+function MobileNav({ nav, owner, newReqs }: { nav: NavItem[]; owner: boolean; newReqs: number }) {
+  const [more, setMore] = useState(false)
+  const { pathname } = useLocation()
+  const bar = owner ? nav.filter((n) => OWNER_BAR.includes(n.to)) : nav
+  const rest = owner ? nav.filter((n) => !OWNER_BAR.includes(n.to)) : []
+  const inMore = rest.some((n) => pathname.startsWith(p(n.to)))
+  const cols = bar.length + (rest.length ? 1 : 0)
+  const item = "flex h-16 flex-col items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-wide"
+  const pill = (on: boolean) => cn("relative flex h-7 w-10 items-center justify-center rounded-full transition-colors", on && "bg-secondary")
+  const badge = (n: number) => n > 0 && <span className="absolute -right-0.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-pink px-1 text-[9px] font-bold text-[#121212]" aria-label={`${n} new`}>{n}</span>
+  return (
+    <>
+      <nav className="no-print fixed inset-x-0 bottom-0 z-40 grid border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+        {bar.map(({ to, label, icon: Icon }) => (
+          <NavLink key={to} to={p(to)} className={({ isActive }) => cn(item, isActive ? "text-primary" : "text-muted-foreground")}>
+            {({ isActive }) => (<><span className={pill(isActive)}><Icon className="size-5" />{to === "/requests" && badge(newReqs)}</span>{label}</>)}
           </NavLink>
         ))}
+        {rest.length > 0 && (
+          <button type="button" onClick={() => setMore(true)} className={cn(item, inMore || more ? "text-primary" : "text-muted-foreground")} aria-label={newReqs ? `More, ${newReqs} new requests` : "More"}>
+            <span className={pill(inMore || more)}><Menu className="size-5" />{badge(newReqs)}</span>More
+          </button>
+        )}
       </nav>
-    </div>
+      {rest.length > 0 && (
+        <Sheet open={more} onOpenChange={setMore}>
+          <SheetContent side="bottom" className="gap-0 rounded-t-2xl pb-[calc(env(safe-area-inset-bottom)+1rem)] md:hidden">
+            <SheetHeader><SheetTitle>More</SheetTitle><SheetDescription className="sr-only">Other pages</SheetDescription></SheetHeader>
+            <div className="divide-y px-4">
+              {rest.map(({ to, label, icon: Icon }) => (
+                <NavLink key={to} to={p(to)} onClick={() => setMore(false)} className={({ isActive }) => cn("flex items-center gap-3 py-3.5 font-heading text-[17px] font-semibold uppercase tracking-wider", isActive ? "text-primary" : "text-foreground")}>
+                  <Icon className="size-5 text-primary" />{label}
+                  {to === "/requests" && newReqs > 0 && <span className="rounded-full bg-brand-pink px-2 text-[11px] font-bold text-[#121212]">{newReqs} new</span>}
+                  <ChevronRight className="ml-auto size-4 text-muted-foreground" />
+                </NavLink>
+              ))}
+            </div>
+          </SheetContent>
+        </Sheet>
+      )}
+    </>
   )
 }
 
