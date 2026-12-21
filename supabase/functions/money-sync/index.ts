@@ -399,6 +399,16 @@ async function reminders() {
   return { sent: due.length };
 }
 
+async function isOwner(req: Request) {
+  const auth = req.headers.get("Authorization");
+  if (!auth) return false;
+  const asUser = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+    global: { headers: { Authorization: auth } }, auth: { persistSession: false },
+  });
+  const { data } = await asUser.rpc("ops_role");
+  return data === "owner";
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "POST only" }, 405);
@@ -406,8 +416,12 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { /* empty body = sync */ }
   const mode = body.mode ?? "sync";
   const days = Math.min(120, Math.max(1, Math.round(num(body.days) || 4)));
+  // Cron calls this with no sign-in (the hourly read and the once-a-day reminder check are both
+  // safe to repeat). A longer backfill is the owner's call only.
+  const owner = await isOwner(req);
+  if (days > 4 && !owner) return json({ error: "Only the owner can sync more than 4 days" }, 403);
   try {
-    if (mode === "reminders") return json({ reminders: await reminders() });
+    if (mode === "reminders") { const r = await reminders(); return json(owner ? { reminders: r } : { ok: true }); }
     if (mode !== "sync") return json({ error: "Unknown mode" }, 400);
     const [m, h, v] = await Promise.allSettled([syncMercury(days), syncHaha(days), syncVtm(days)]);
     const out = {
@@ -416,8 +430,10 @@ Deno.serve(async (req) => {
       vtm: v.status === "fulfilled" ? v.value : { error: (v.reason as Error)?.message ?? "failed" },
       at: new Date().toISOString(),
     };
-    return json(out);
+    console.log(JSON.stringify(out));
+    // Only the owner sees the details (counts, error text); cron just needs a 200.
+    return json(owner ? out : { ok: true });
   } catch (e) {
-    return json({ error: e instanceof Error ? e.message : String(e) }, 500);
+    return json({ error: owner && e instanceof Error ? e.message : "Sync failed" }, 500);
   }
 });
