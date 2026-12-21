@@ -88,7 +88,7 @@ export function MoneyTiles({ d, compact }: { d: MoneyData; compact?: boolean }) 
   const score = compact ? healthScore(d) : null
   return (
     <div className={cn("grid grid-cols-2 gap-3", compact ? "lg:grid-cols-5" : "lg:grid-cols-4")}>
-      <Tile label="Cash in Mercury" value={noBank ? "—" : usd(o.cash)} sub={noBank ? "Add MERCURY_API_TOKEN, then Sync" : o.inTransit ? `${usd(o.inTransit)} in payouts on the way` : "Bank balance now"} />
+      <Tile label="Cash in Mercury" value={noBank ? "—" : usd(o.cash)} sub={noBank ? "Press Sync to load Mercury" : o.inTransit ? `${usd(o.inTransit)} in payouts on the way` : "Bank balance now"} />
       <Tile label="Free cash" value={noBank ? "—" : usd(o.free)} sub={`After set-asides · floor ${usd(o.floor)}`} tone={!noBank && o.free < o.floor ? "bad" : !noBank && o.free < o.floor * 1.3 ? "warn" : undefined}>
         {!noBank && <Bar pct={(o.free / (o.floor * 2)) * 100} tone={o.free < o.floor ? "bad" : "warn"} />}
       </Tile>
