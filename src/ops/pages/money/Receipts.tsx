@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from "react"
+import { Input } from "@/ops/ui/input"
+import { Pager } from "@/ops/components/Paged"
+import { PAGE_SIZE, usePaged } from "@/ops/lib/paged"
 import { Package, Trash2, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
@@ -53,7 +56,11 @@ export default function Receipts() {
     finally { setBusy(false) }
   }
 
-  const list = d.receipts.filter((r) => filter === "all" || (filter === "open" ? ["reading", "review", "error"].includes(r.status) : ["done", "personal"].includes(r.status)))
+  const [q, setQ] = useState("")
+  const list = d.receipts.filter((r) => (filter === "all" || (filter === "open" ? ["reading", "review", "error"].includes(r.status) : ["done", "personal"].includes(r.status)))
+    && (!q.trim() || `${r.vendor ?? ""} ${(r.lines ?? []).map((l) => l.name).join(" ")}`.toLowerCase().includes(q.trim().toLowerCase())))
+    .sort((a, b) => (b.receipt_date ?? b.created_at).localeCompare(a.receipt_date ?? a.created_at))
+  const paged = usePaged(list, PAGE_SIZE, `${filter}|${q}`)
   const month = d.receipts.filter((r) => (r.receipt_date ?? r.created_at).slice(0, 7) === new Date().toISOString().slice(0, 7))
 
   return (
@@ -88,8 +95,9 @@ export default function Receipts() {
           </CardAction>
         </CardHeader>
         <CardContent className="divide-y">
-          {!list.length && <p className="py-6 text-center text-sm text-muted-foreground">{filter === "open" ? "Nothing to check." : "No receipts yet."}</p>}
-          {list.map((r) => (
+          <div className="pb-3"><Input aria-label="Search receipts" placeholder="Search store or item" value={q} onChange={(e) => setQ(e.target.value)} className="h-9 w-64 max-w-full" /></div>
+          {!list.length && <p className="py-6 text-center text-sm text-muted-foreground">{q ? "Nothing matches." : filter === "open" ? "Nothing to check." : "No receipts yet."}</p>}
+          {paged.rows.map((r) => (
             <button key={r.id} type="button" disabled={r.status === "reading"} onClick={() => setOpen(r)} className="flex w-full items-center gap-3 py-3 text-left normal-case tracking-normal hover:bg-muted/40 disabled:opacity-70">
               <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-secondary/50 text-[10px] font-bold uppercase text-primary">{r.status === "reading" ? <Spinner className="size-4" /> : r.via}</div>
               <div className="min-w-0 flex-1">
@@ -103,6 +111,7 @@ export default function Receipts() {
               <Badge className={cn("w-24 justify-center", STATUS[r.status][1])}>{STATUS[r.status][0]}</Badge>
             </button>
           ))}
+          <Pager {...paged} className="border-0" />
         </CardContent>
       </Card>
 
@@ -122,7 +131,8 @@ function ReceiptSheet({ r, onClose, onSaved, products }: { r: Receipt | null; on
 
   useEffect(() => {
     if (!r) return
-    setLines(r.lines ?? []); setCat(r.category_id); setTxn(r.txn_id); setAddStock(!r.stock_added_at); setUrl(null)
+    setLines(r.lines ?? []); setCat(r.category_id); setTxn(r.txn_id); // An old receipt's stock is long gone: don't add it to storage (or its dates to Dating out) unless asked.
+    setAddStock(!r.stock_added_at && (!r.receipt_date || Date.now() - new Date(r.receipt_date).getTime() < 14 * 864e5)); setUrl(null)
     if (r.storage_path) receiptUrl(r.storage_path).then(setUrl)
   }, [r])
 

@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react"
-import { ChevronDown, Printer, RefreshCw, ListChecks, MapPin, Refrigerator, LayoutGrid, Plus } from "lucide-react"
+import { ChevronDown, CircleAlert, Printer, RefreshCw, ListChecks, MapPin, Refrigerator, LayoutGrid, Plus } from "lucide-react"
 import { toast } from "sonner"
 import { LoadError, PageTitle } from "@/ops/Layout"
 import { MachinePicker } from "@/ops/components/MachinePicker"
 import { DatePicker } from "@/ops/components/DatePicker"
 import { lastVisitNotes, listMachines, listNotices, listProducts, useData, type Category, type LastVisit, type Machine, type Notice } from "@/ops/lib/api"
 import { LastVisitLine, NoticeBanner, NoticeDialog, PulseDot } from "@/ops/components/Notices"
+import { HoverNote } from "@/ops/components/Paged"
 import { ExpiringSoon } from "@/ops/components/ExpiringSoon"
 import { addDays, daysBetween, plural, shortDate, today } from "@/ops/lib/format"
 import { callFunction, supabase } from "@/ops/lib/supabase"
@@ -82,6 +83,11 @@ function MachineCard({ m, since, sales, loading, onSince, owner, onCategory, not
               </div>
               <p className="mt-1.5 flex items-center gap-1 text-xs text-muted-foreground"><MapPin className="size-3" />{m.city}</p>
             </div>
+            {lastVisit && (
+              <HoverNote icon={CircleAlert} tone="gold" label={`Note from the last visit to ${m.name}`} className="no-print -mt-1 shrink-0">
+                <LastVisitLine lv={lastVisit} className="bg-transparent p-0 text-sm" />
+              </HoverNote>
+            )}
             <CollapsibleTrigger asChild>
               <Button variant="ghost" size="icon" className="no-print -mr-2 -mt-1" aria-label={open ? `Collapse ${m.name}` : `Expand ${m.name}`}>
                 <ChevronDown className={cn("transition-transform", open && "rotate-180")} />
@@ -94,7 +100,7 @@ function MachineCard({ m, since, sales, loading, onSince, owner, onCategory, not
             <span className="whitespace-nowrap">12 AM · {plural(d, "day")}</span>
           </div>
           <p className="hidden text-xs text-muted-foreground print:block">Since {shortDate(since)}, 12 AM</p>
-          {lastVisit && <LastVisitLine lv={lastVisit} className="mt-3 border border-primary/20 bg-[#1f1a10]" />}
+          {lastVisit && <LastVisitLine lv={lastVisit} className="mt-3 hidden border border-primary/20 bg-[#1f1a10] print:flex" />}
         </CardHeader>
         <CollapsibleContent>
           <NoticeBanner notices={notices} onEdit={onEditNotice} onCleared={onNoticesChanged} />
