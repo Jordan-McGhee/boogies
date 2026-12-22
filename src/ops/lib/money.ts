@@ -39,7 +39,9 @@ export type Bill = {
   remind_days: number[]; active: boolean; notes: string | null
 }
 export type SalesDay = { machine_id: string; day: string; source: "haha" | "vtm"; gross: number; tax: number; refunds: number; orders: number; units: number; cogs: number; cogs_missing_units: number; updated_at: string }
-export type Terms = { machine_id: string; commission: "none" | "pct_net_sales" | "pct_profit" | "pct_profit_min"; pct: number; monthly_min: number; processing_pct: number; per_order_fee: number; monthly_fee: number; equipment_cost: number | null; notes: string | null }
+export type Terms = { machine_id: string; commission: "none" | "pct_net_sales" | "pct_profit" | "pct_profit_min"; pct: number; monthly_min: number; processing_pct: number; per_order_fee: number; monthly_fee: number; equipment_cost: number | null; notes: string | null
+  /** Owner-set go-live day (settings.checks.live_from), when it differs from the first real sale. */
+  live_from?: string | null }
 export type Settings = { free_cash_floor: number; sales_tax_rate: number; remind_to: string; checks: Record<string, unknown> }
 
 const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) ? x : 0 }
@@ -153,6 +155,12 @@ export async function loadMoney() {
     listAccounts(), listTxns(from), listSales(addMonths(t, -4)), listBills(), listTerms(), getSettings(), listMachines("all"),
     listReceipts(), listStatements(), listCategories(),
   ])
+  // Owner-set go-live days (e.g. a venue's terms start before its first real sale).
+  const liveFrom = (settings.checks.live_from ?? {}) as Record<string, string>
+  for (const [id, day] of Object.entries(liveFrom)) {
+    const t = terms.get(id)
+    terms.set(id, { ...(t ?? { machine_id: id, commission: "none", pct: 0, monthly_min: 0, processing_pct: 0, per_order_fee: 0, monthly_fee: 0, equipment_cost: null, notes: null }), live_from: day })
+  }
   return { accounts, txns, sales, bills, terms, settings, machines, receipts, statements, cats, teamOwed: await teamOwed() }
 }
 
@@ -358,7 +366,7 @@ export const firstSales = (sales: SalesDay[]) => {
 export function machinePnl(machines: Machine[], sales: SalesDay[], terms: Map<string, Terms>, from: string, to: string, taxRate: number, fullMonth: boolean): MachinePnl[] {
   const first = firstSales(sales)
   return machines.map((m) => {
-    const liveFrom = first.get(m.id) ?? null
+    const liveFrom = terms.get(m.id)?.live_from ?? first.get(m.id) ?? null
     const live = !!liveFrom && liveFrom <= to
     const rows = sales.filter((s) => s.machine_id === m.id && s.day >= from && s.day <= to)
     const gross = rows.reduce((s, r) => s + r.gross, 0)

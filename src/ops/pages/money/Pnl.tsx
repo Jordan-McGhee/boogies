@@ -3,9 +3,9 @@ import { ChevronRight, Lock, LockOpen, Settings2 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { supabase } from "@/ops/lib/supabase"
-import { shortDate, today } from "@/ops/lib/format"
+import { daysBetween, shortDate, today } from "@/ops/lib/format"
 import { useData, type Machine } from "@/ops/lib/api"
-import { addMonths, catKind, closeMonth, closedMonths, expensesBetween, machinePnl, monthEnd, monthLabel, monthShort, monthStart, reopenMonth, usd, type MoneyData, type Terms, type Txn } from "@/ops/lib/money"
+import { addMonths, catKind, closeMonth, closedMonths, expensesBetween, machinePnl, monthEnd, monthLabel, monthShort, monthStart, reopenMonth, usd, type MoneyData, type Receipt, type Terms, type Txn } from "@/ops/lib/money"
 import { TextLink } from "@/ops/components/TextLink"
 import { Badge } from "@/ops/ui/badge"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ops/ui/collapsible"
@@ -264,7 +264,10 @@ function Purchases({ d, from, to, goodsSold }: { d: MoneyData; from: string; to:
   const kind = catKind(d.cats)
   const lines = d.txns.filter((x) => x.posted_on >= from && x.posted_on <= to && !x.personal && x.amount < 0 && x.category_id && (kind.get(x.category_id) === "cogs" || kind.get(x.category_id) === "equipment"))
   // Receipts not matched to a ledger line yet (card statements not uploaded) still count as purchases.
-  const receipts = d.receipts.filter((r) => !r.txn_id && r.status !== "personal" && r.status !== "error" && (r.receipt_date ?? "") >= from && (r.receipt_date ?? "") <= to && r.total)
+  // A receipt counts only if no ledger line (bank, IO or an uploaded card statement) already has the same charge,
+  // so a purchase is never counted twice. Card balances themselves are never added in here.
+  const inLedger = (r: Receipt) => d.txns.some((x) => x.amount < 0 && Math.abs(-x.amount - (r.total ?? 0)) < 0.01 && Math.abs(daysBetween(x.posted_on, r.receipt_date!)) <= 5)
+  const receipts = d.receipts.filter((r) => !r.txn_id && r.status !== "personal" && r.status !== "error" && (r.receipt_date ?? "") >= from && (r.receipt_date ?? "") <= to && r.total && !inLedger(r))
   const byVendor = new Map<string, { amount: number; n: number }>()
   const add = (name: string, amt: number) => { const k = name.replace(/\s*#?\d{3,}.*$/, "").trim() || name; const v = byVendor.get(k) ?? { amount: 0, n: 0 }; byVendor.set(k, { amount: v.amount + amt, n: v.n + 1 }) }
   for (const x of lines) add(x.counterparty || x.description, -x.amount)
