@@ -39,6 +39,9 @@ export default function Pnl() {
   const expenses = expensesBetween(d.txns, d.cats, month, to)
   const costs = pnlCosts(d, month, to, isCurrent)
   const fixed = costs.total
+  // Machine financing and the investor pool: not operating costs, but they leave the account every month.
+  const obligations = d.bills.filter((b) => b.active && b.repeat === "monthly" && (b.kind === "loan" || b.kind === "investor") && b.amount)
+  const owedOut = obligations.reduce((s, b) => s + (b.amount ?? 0), 0)
   const ranked = [...liveRows].filter((r) => r.hasSales).sort((a, b) => b.contrib - a.contrib)
   const max = Math.max(1, ...ranked.map((r) => Math.abs(r.contrib)))
   const missing = rows.reduce((s, r) => s + r.cogsMissing, 0)
@@ -114,7 +117,12 @@ export default function Pnl() {
             <div className="flex justify-between font-semibold"><span>Machine profit</span><span>{usd(sum("contrib"))}</span></div>
             <ExpenseDetail d={d} c={costs} from={month} />
             <div className="flex justify-between border-t pt-2 font-semibold"><span>Operating profit</span><span>{usd(sum("contrib") - fixed)}</span></div>
-            <p className="pt-2 text-xs text-muted-foreground">Stock purchases aren't counted again here: goods are costed per item sold. Loan payments, card payments and owner money show on Bills & debt and the ledger, not as costs.</p>
+            {obligations.length > 0 && <>
+              <p className="pt-3 font-heading text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">Below the line: monthly schedule</p>
+              {obligations.map((b) => <div key={b.id} className="flex justify-between text-muted-foreground"><span>{b.name}{b.amount_is_estimate ? " (estimate)" : ""}</span><span>−{usd(b.amount ?? 0)}</span></div>)}
+              <div className="flex justify-between border-t pt-2 font-semibold"><span>Left for you after payments</span><span className={cn(sum("contrib") - fixed - owedOut < 0 && "text-destructive")}>{usd(sum("contrib") - fixed - owedOut)}</span></div>
+            </>}
+            <p className="pt-2 text-xs text-muted-foreground">Stock purchases aren't counted again here: goods are costed per item sold. Machine payments pay down what you owe on equipment and investor payouts are their share of profit, so neither is a cost in operating profit. They come out below the line so you can see what's really left. Card payments and owner money stay on Bills & debt and the ledger.</p>
           </CardContent>
         </Card>
         <div className="space-y-6">

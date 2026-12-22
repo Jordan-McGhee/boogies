@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils"
 import { LoadError, PageTitle } from "@/ops/Layout"
 import { KIND_LABEL, listMachines, listMembers, listTrips, shortName, useData, type Trip, type TripKind } from "@/ops/lib/api"
 import { longDate, money, plural, shortDate, today, tsDay } from "@/ops/lib/format"
-import { useRole } from "@/ops/lib/auth"
+import { useMember } from "@/ops/lib/auth"
 import { p } from "@/ops/lib/paths"
 import { Button } from "@/ops/ui/button"
 import { Card, CardContent } from "@/ops/ui/card"
@@ -37,7 +37,8 @@ function ArchivedBadge() {
 }
 
 export default function MyTrips() {
-  const owner = useRole() === "owner"
+  const me = useMember()
+  const owner = me.role === "owner"
   const trips = useData(listTrips)
   const machines = useData(() => listMachines("all"))
   const members = useData(() => (owner ? listMembers() : Promise.resolve([])), [owner])
@@ -48,7 +49,7 @@ export default function MyTrips() {
   const setView = (v: string) => setParams(v === "calendar" ? { view: "calendar" } : {}, { replace: true })
   const [person, setPerson] = useState("everyone")
   const [kind, setKind] = useState<"all" | TripKind>("all")
-  const mine = (trips.data ?? []).filter((t) => (person === "everyone" || t.member_id === person) && (kind === "all" || t.kind === kind))
+  const mine = (trips.data ?? []).filter((t) => (owner || t.member_id === me.id) && (person === "everyone" || t.member_id === person) && (kind === "all" || t.kind === kind))
   // Archived trips only show under their own tab and never count toward totals.
   const all = mine.filter((t) => !t.archived_at)
   const archived = owner ? mine.filter((t) => t.archived_at) : []

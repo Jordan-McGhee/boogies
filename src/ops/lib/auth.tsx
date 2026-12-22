@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useState } from "react"
+import { createContext, useContext, useEffect, useLayoutEffect, useState } from "react"
 import type { Session } from "@supabase/supabase-js"
-import { linkType, supabase } from "@/ops/lib/supabase"
+import { linkType, preview, supabase } from "@/ops/lib/supabase"
 
 export type Role = "owner" | "restocker"
 export type Member = { id: string; email: string; display_name: string; role: Role; is_paid: boolean; active: boolean }
@@ -9,18 +9,31 @@ type Auth = {
   loading: boolean
   session: Session | null
   member: Member | null
+  /** The person actually signed in (differs from member while the owner previews someone else). */
+  realMember: Member | null
+  /** Owner only: the teammate (or a sample role) being previewed. Nothing saves while set. */
+  viewAs: Member | null
+  setViewAs: (m: Member | null) => void
   /** Signed in from an invite or reset link and still needs to choose a password. */
   needsPassword: boolean
   passwordSet: () => void
   signOut: () => Promise<void>
 }
 
+const VIEW_KEY = "boogies-ops-view-as"
 const Ctx = createContext<Auth | null>(null)
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [member, setMember] = useState<Member | null>(null)
   const [loading, setLoading] = useState(true)
+  const [viewAs, setViewAsState] = useState<Member | null>(() => {
+    try { return JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? "null") } catch { return null }
+  })
+  const setViewAs = (m: Member | null) => {
+    if (m) sessionStorage.setItem(VIEW_KEY, JSON.stringify(m)); else sessionStorage.removeItem(VIEW_KEY)
+    setViewAsState(m)
+  }
   const [needsPassword, setNeedsPassword] = useState(linkType === "invite" || linkType === "recovery")
 
   useEffect(() => {
@@ -45,10 +58,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => { alive = false; sub.subscription.unsubscribe() }
   }, [])
 
+  const previewing = member?.role === "owner" && viewAs ? viewAs : null
+  // Turn the save guard on before the preview's first data loads run.
+  useLayoutEffect(() => { Object.assign(preview, { on: !!previewing }) }, [previewing])
   const value: Auth = {
-    loading, session, member, needsPassword,
+    loading, session, member: previewing ?? member, realMember: member, viewAs: previewing, setViewAs, needsPassword,
     passwordSet: () => setNeedsPassword(false),
-    signOut: async () => { await supabase.auth.signOut(); setMember(null); setSession(null) },
+    signOut: async () => { setViewAs(null); await supabase.auth.signOut(); setMember(null); setSession(null) },
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

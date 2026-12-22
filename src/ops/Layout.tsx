@@ -7,6 +7,7 @@ import { useAuth, useMember } from "@/ops/lib/auth"
 import { useNotifs } from "@/ops/lib/notifs"
 import { newCount, useRequests } from "@/ops/lib/requests"
 import { p } from "@/ops/lib/paths"
+import { ViewAsBanner, ViewAsPicker } from "@/ops/components/ViewAs"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/ops/ui/sheet"
 import mascot from "@/ops/assets/gold-mascot.webp"
 
@@ -38,6 +39,8 @@ export default function Layout() {
   const newReqs = newCount(useRequests(owner).list)
 
   return (
+    <>
+    <ViewAsBanner />
     <div className="min-h-svh md:flex">
       {/* Desktop sidebar */}
       <aside className="no-print sticky top-0 hidden h-svh w-80 shrink-0 flex-col border-r border-border bg-[#191919] p-5 text-foreground md:flex">
@@ -53,6 +56,7 @@ export default function Layout() {
           ))}
         </nav>
         <div className="mt-auto" />
+        <ViewAsPicker className="mb-3 px-3" />
         {owner && (
           <NavLink to={p("/alerts")} className={({ isActive }) => cn(
             "flex items-center gap-3 rounded-lg px-3 py-2.5 font-heading text-[17px] font-semibold uppercase tracking-wider transition-colors",
@@ -85,6 +89,7 @@ export default function Layout() {
       {/* Mobile bottom nav */}
       <MobileNav nav={nav} owner={owner} newReqs={newReqs} />
     </div>
+    </>
   )
 }
 
@@ -118,6 +123,7 @@ function MobileNav({ nav, owner, newReqs }: { nav: NavItem[]; owner: boolean; ne
         <Sheet open={more} onOpenChange={setMore}>
           <SheetContent side="bottom" className="gap-0 rounded-t-2xl pb-[calc(env(safe-area-inset-bottom)+1rem)] md:hidden">
             <SheetHeader><SheetTitle>More</SheetTitle><SheetDescription className="sr-only">Other pages</SheetDescription></SheetHeader>
+            <ViewAsPicker className="px-4 pb-3" onPicked={() => setMore(false)} />
             <div className="divide-y px-4">
               {rest.map(({ to, label, icon: Icon }) => (
                 <NavLink key={to} to={p(to)} onClick={() => setMore(false)} className={({ isActive }) => cn("flex items-center gap-3 py-3.5 font-heading text-[17px] font-semibold uppercase tracking-wider", isActive ? "text-primary" : "text-foreground")}>
