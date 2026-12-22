@@ -66,14 +66,14 @@ export default function Hero({ currentIndustry, setIndustry }: SectionProps) {
                                 industry="pickleball"
                                 currentIndustry={currentIndustry}
                                 setIndustry={() => setIndustry("pickleball")}
-                                icon={<PickleballIcon className="size-7" strokeWidth={0.5} />}
+                                icon={<PickleballIcon className="size-7 text-[#fad458]" strokeWidth={0.5} />}
                                 label="Pickleball Vending"
                             />
                             <IndustryButton
                                 industry="nicotine"
                                 currentIndustry={currentIndustry}
                                 setIndustry={() => setIndustry("nicotine")}
-                                icon={<SmokingIcon className="size-7" />}
+                                icon={<SmokingIcon className="size-7 text-[#fad458]" />}
                                 label="Nicotine & Tobacco"
                             />
                         </div>

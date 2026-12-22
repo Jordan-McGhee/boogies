@@ -19,8 +19,8 @@ const SOCIALS = [
 
 const INDUSTRIES: { id: Industry; label: string; icon: React.ReactNode }[] = [
     { id: "mini-market", label: "AI Markets", icon: <ShoppingBasket className="text-[#fad458] size-6" strokeWidth={1.5} /> },
-    { id: "pickleball", label: "Pickleball", icon: <PickleballIcon className="size-6" /> },
-    { id: "nicotine", label: "Nicotine & Tobacco", icon: <SmokingIcon className="size-6" /> },
+    { id: "pickleball", label: "Pickleball", icon: <PickleballIcon className="size-6 text-[#fad458]" /> },
+    { id: "nicotine", label: "Nicotine & Tobacco", icon: <SmokingIcon className="size-6 text-[#fad458]" /> },
 ];
 
 /** Gold mascot plus the stacked gold wordmark. */
