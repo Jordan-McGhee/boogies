@@ -95,7 +95,7 @@ export function pace(d: MoneyData, plan: PlanSettings) {
   const billed = d.bills.filter((b) => ["rent", "software", "insurance", "other"].includes(b.kind) && !chargedToCard(d, b)).reduce((s, b) => s + (b.amount ?? 0) * perWeek[b.repeat], 0)
   const spendAuto = Math.max(0, spent - billed)
   // Sales tax and commissions build up with sales; they move into "set aside", not free cash.
-  const tax = machinePnl(d.machines, d.sales, d.terms, from, t, d.settings.sales_tax_rate, true).reduce((s, r) => s + r.tax, 0) / (LOOKBACK / 7)
+  const tax = machinePnl(d.machines, d.sales, d.terms, from, t, d.settings.sales_tax_rate, false).reduce((s, r) => s + r.tax, 0) / (LOOKBACK / 7)
   const comm = machinePnl(d.machines, d.sales, d.terms, addDays(t, -27), t, d.settings.sales_tax_rate, false).reduce((s, r) => s + r.commission, 0) / 4
   return { cashIn, spendAuto, spend: plan.spend ?? spendAuto, setAside: tax + comm, tax, comm }
 }

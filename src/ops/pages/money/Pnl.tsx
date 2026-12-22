@@ -1,12 +1,14 @@
 import { useState } from "react"
-import { Lock, LockOpen, Settings2 } from "lucide-react"
+import { ChevronRight, Lock, LockOpen, Settings2 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { supabase } from "@/ops/lib/supabase"
-import { today } from "@/ops/lib/format"
+import { daysBetween, shortDate, today } from "@/ops/lib/format"
 import { useData, type Machine } from "@/ops/lib/api"
-import { addMonths, closeMonth, closedMonths, expensesBetween, machinePnl, monthEnd, monthLabel, monthShort, monthStart, reopenMonth, usd, type Terms } from "@/ops/lib/money"
+import { addMonths, catKind, closeMonth, closedMonths, expensesBetween, machinePnl, monthEnd, monthLabel, monthShort, monthStart, reopenMonth, usd, type MoneyData, type Receipt, type Terms, type Txn } from "@/ops/lib/money"
+import { TextLink } from "@/ops/components/TextLink"
 import { Badge } from "@/ops/ui/badge"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ops/ui/collapsible"
 import { Button } from "@/ops/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/ops/ui/card"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/ops/ui/dialog"
@@ -31,10 +33,16 @@ export default function Pnl() {
   const isClosed = closed.data?.has(month) ?? false
   const machines = d.machines.filter((m) => vert === "all" || m.kind === vert)
   const rows = machinePnl(machines, d.sales, d.terms, month, to, d.settings.sales_tax_rate, !isCurrent)
-  const sum = (k: "gross" | "tax" | "net" | "cogs" | "fees" | "commission" | "contrib") => rows.reduce((s, r) => s + r[k], 0)
+  // Machines that weren't live yet in this month show greyed and stay out of every total.
+  const liveRows = rows.filter((r) => r.live)
+  const sum = (k: "gross" | "tax" | "net" | "cogs" | "fees" | "commission" | "contrib") => liveRows.reduce((s, r) => s + r[k], 0)
   const expenses = expensesBetween(d.txns, d.cats, month, to)
-  const fixed = expenses.reduce((s, e) => s + e.amount, 0)
-  const ranked = [...rows].filter((r) => r.hasSales).sort((a, b) => b.contrib - a.contrib)
+  const costs = pnlCosts(d, month, to, isCurrent)
+  const fixed = costs.total
+  // Machine financing and the investor pool: not operating costs, but they leave the account every month.
+  const obligations = d.bills.filter((b) => b.active && b.repeat === "monthly" && (b.kind === "loan" || b.kind === "investor") && b.amount)
+  const owedOut = obligations.reduce((s, b) => s + (b.amount ?? 0), 0)
+  const ranked = [...liveRows].filter((r) => r.hasSales).sort((a, b) => b.contrib - a.contrib)
   const max = Math.max(1, ...ranked.map((r) => Math.abs(r.contrib)))
   const missing = rows.reduce((s, r) => s + r.cogsMissing, 0)
   const noVtm = machines.some((m) => m.kind === "nicotine_tobacco") && !d.sales.some((s) => s.source === "vtm")
@@ -43,7 +51,7 @@ export default function Pnl() {
     setBusy(true)
     try {
       if (isClosed) { await reopenMonth(month); toast(`${monthLabel(month)} reopened`, { description: "Its ledger lines can be changed again. The edit log keeps the history." }) }
-      else { const all = machinePnl(d.machines, d.sales, d.terms, month, to, d.settings.sales_tax_rate, true); await closeMonth(month, { machines: all.map((r) => ({ machine_id: r.machine.id, name: r.machine.name, gross: r.gross, tax: r.tax, net: r.net, cogs: r.cogs, fees: r.fees, commission: r.commission, profit: r.contrib })), expenses, operating_profit: all.reduce((s, r) => s + r.contrib, 0) - fixed }); toast.success(`${monthLabel(month)} closed`, { description: "Its ledger lines are locked. Reopen it here if something needs fixing." }) }
+      else { const all = machinePnl(d.machines, d.sales, d.terms, month, to, d.settings.sales_tax_rate, true).filter((r) => r.live); await closeMonth(month, { machines: all.map((r) => ({ machine_id: r.machine.id, name: r.machine.name, gross: r.gross, tax: r.tax, net: r.net, cogs: r.cogs, fees: r.fees, commission: r.commission, profit: r.contrib })), expenses, operating_profit: all.reduce((s, r) => s + r.contrib, 0) - fixed }); toast.success(`${monthLabel(month)} closed`, { description: "Its ledger lines are locked. Reopen it here if something needs fixing." }) }
       await closed.reload(); await reload()
     } catch (e) { toast.error("Couldn't save", { description: e instanceof Error ? e.message : String(e) }) }
     finally { setBusy(false) }
@@ -78,23 +86,24 @@ export default function Pnl() {
         </CardHeader>
         <CardContent className="overflow-x-auto">
           <Table>
-            <TableHeader><TableRow><TableHead>Machine</TableHead><TableHead className="text-right">Gross</TableHead><TableHead className="text-right">Less tax</TableHead><TableHead className="text-right">Goods</TableHead><TableHead className="text-right">Venue</TableHead><TableHead className="text-right">Fees</TableHead><TableHead className="text-right">Profit</TableHead><TableHead className="text-right">Margin</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>Machine</TableHead><TableHead className="text-right">Gross</TableHead><TableHead className="text-right">Sales tax</TableHead><TableHead className="text-right">Goods</TableHead><TableHead className="text-right">Venue</TableHead><TableHead className="text-right">Fees</TableHead><TableHead className="text-right">Profit</TableHead><TableHead className="text-right">Margin</TableHead></TableRow></TableHeader>
             <TableBody>
               {rows.map((r) => (
-                <TableRow key={r.machine.id}>
-                  <TableCell><p className="font-semibold">{r.machine.name}</p><p className="text-[11px] text-muted-foreground">{r.machine.kind === "nicotine_tobacco" ? "Nicotine & Tobacco" : "Mini market"}</p></TableCell>
+                <TableRow key={r.machine.id} className={cn(!r.live && "opacity-40")} title={r.live ? undefined : "Not live yet this month. Left out of the totals."}>
+                  <TableCell><p className="font-semibold">{r.machine.name}</p><p className="text-[11px] text-muted-foreground">{r.machine.kind === "nicotine_tobacco" ? "Nicotine & Tobacco" : "Mini market"}
+                    {!r.live ? " · not live yet" : r.liveFrom && r.liveFrom > month ? ` · live from ${shortDate(r.liveFrom)}` : ""}</p></TableCell>
                   <TableCell className="text-right tabular-nums">{usd(r.gross)}</TableCell>
-                  <TableCell className="text-right tabular-nums text-muted-foreground">{usd(r.net)}</TableCell>
-                  <TableCell className="text-right tabular-nums text-muted-foreground">{usd(r.cogs)}</TableCell>
-                  <TableCell className="text-right tabular-nums text-muted-foreground">{usd(r.commission)}</TableCell>
-                  <TableCell className="text-right tabular-nums text-muted-foreground">{usd(r.fees)}</TableCell>
+                  <TableCell className="text-right tabular-nums text-muted-foreground">{less(r.tax)}</TableCell>
+                  <TableCell className="text-right tabular-nums text-muted-foreground">{less(r.cogs)}</TableCell>
+                  <TableCell className="text-right tabular-nums text-muted-foreground">{less(r.commission)}</TableCell>
+                  <TableCell className="text-right tabular-nums text-muted-foreground">{less(r.fees)}</TableCell>
                   <TableCell className={cn("text-right font-semibold tabular-nums", r.contrib < 0 && "text-destructive")}>{usd(r.contrib)}</TableCell>
                   <TableCell className={cn("text-right tabular-nums", r.margin !== null && r.margin < 0.1 ? "text-warning" : "text-muted-foreground")}>{r.margin === null ? "—" : `${Math.round(r.margin * 100)}%`}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
             <TableFooter>
-              <TableRow><TableCell className="font-semibold">Machines</TableCell><TableCell className="text-right">{usd(sum("gross"))}</TableCell><TableCell className="text-right">{usd(sum("net"))}</TableCell><TableCell className="text-right">{usd(sum("cogs"))}</TableCell><TableCell className="text-right">{usd(sum("commission"))}</TableCell><TableCell className="text-right">{usd(sum("fees"))}</TableCell><TableCell className="text-right font-bold">{usd(sum("contrib"))}</TableCell><TableCell /></TableRow>
+              <TableRow><TableCell className="font-semibold">Machines</TableCell><TableCell className="text-right">{usd(sum("gross"))}</TableCell><TableCell className="text-right">{less(sum("tax"))}</TableCell><TableCell className="text-right">{less(sum("cogs"))}</TableCell><TableCell className="text-right">{less(sum("commission"))}</TableCell><TableCell className="text-right">{less(sum("fees"))}</TableCell><TableCell className="text-right font-bold">{usd(sum("contrib"))}</TableCell><TableCell /></TableRow>
             </TableFooter>
           </Table>
         </CardContent>
@@ -105,13 +114,26 @@ export default function Pnl() {
           <CardHeader><CardTitle>Bottom line</CardTitle><CardDescription>{monthLabel(month)}{isCurrent ? " so far" : ""}{isClosed ? " · closed" : ""}</CardDescription>
             <CardAction><span className={cn("font-heading text-3xl font-bold", sum("contrib") - fixed < 0 ? "text-destructive" : "text-gold")}>{usd(sum("contrib") - fixed)}</span></CardAction></CardHeader>
           <CardContent className="space-y-1.5 text-sm">
-            <div className="flex justify-between font-semibold"><span>Machine profit</span><span>{usd(sum("contrib"))}</span></div>
-            {expenses.map((e) => <div key={e.id} className="flex justify-between text-muted-foreground"><span>{e.label}</span><span>−{usd(e.amount)}</span></div>)}
-            {!expenses.length && <p className="text-xs text-muted-foreground">No business costs in the ledger for this month yet.</p>}
+            <div className="flex justify-between font-semibold"><span>Gross sales</span><span>{usd(sum("gross"))}</span></div>
+            <Step label="Less sales tax" amount={sum("tax")} />
+            <div className="flex justify-between text-muted-foreground"><span className="pl-3">Sales after tax</span><span>{usd(sum("net"))}</span></div>
+            <Step label="Less goods (cost of what sold)" amount={sum("cogs")} />
+            <Step label="Less venue commissions" amount={sum("commission")} />
+            <Step label="Less card and platform fees" amount={sum("fees")} />
+            <div className="flex justify-between border-t pt-2 font-semibold"><span>Machine profit</span><span>{usd(sum("contrib"))}</span></div>
+            <div className="flex justify-between pt-2 font-heading text-[12px] font-semibold uppercase tracking-wider text-muted-foreground"><span>Less business costs</span><span className="tabular-nums">{less(fixed)}</span></div>
+            <ExpenseDetail d={d} c={costs} from={month} />
             <div className="flex justify-between border-t pt-2 font-semibold"><span>Operating profit</span><span>{usd(sum("contrib") - fixed)}</span></div>
-            <p className="pt-2 text-xs text-muted-foreground">Stock purchases aren't counted again here: goods are costed per item sold. Loan payments, card payments and owner money show on Bills & debt and the ledger, not as costs.</p>
+            {obligations.length > 0 && <>
+              <p className="pt-3 font-heading text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">Below the line: monthly schedule</p>
+              {obligations.map((b) => <div key={b.id} className="flex justify-between text-muted-foreground"><span>{b.name}{b.amount_is_estimate ? " (estimate)" : ""}</span><span>−{usd(b.amount ?? 0)}</span></div>)}
+              <div className="flex justify-between border-t pt-2 font-semibold"><span>Left for you after payments</span><span className={cn(sum("contrib") - fixed - owedOut < 0 && "text-destructive")}>{usd(sum("contrib") - fixed - owedOut)}</span></div>
+            </>}
+            <p className="pt-2 text-xs text-muted-foreground">Stock purchases aren't counted again here: goods are costed per item sold. Machine payments pay down what you owe on equipment and investor payouts are their share of profit, so neither is a cost in operating profit. They come out below the line so you can see what's really left. Card payments and owner money stay on Bills & debt and the ledger.</p>
           </CardContent>
         </Card>
+        <div className="space-y-6">
+        <Purchases d={d} from={month} to={to} goodsSold={sum("cogs")} />
         <Card>
           <CardHeader><CardTitle>Ranked</CardTitle><CardDescription>Profit per machine</CardDescription></CardHeader>
           <CardContent className="space-y-2.5">
@@ -125,6 +147,7 @@ export default function Pnl() {
             ))}
           </CardContent>
         </Card>
+        </div>
       </div>
       {terms && <TermsDialog machines={d.machines} terms={d.terms} onClose={() => setTerms(false)} onSaved={async () => { setTerms(false); await reload() }} />}
     </div>
@@ -136,7 +159,7 @@ const COMMISSION: [Terms["commission"], string][] = [["none", "No commission"], 
 function TermsDialog({ machines, terms, onClose, onSaved }: { machines: Machine[]; terms: Map<string, Terms>; onClose: () => void; onSaved: () => Promise<void> }) {
   const [rows, setRows] = useState(() => machines.map((m) => {
     const t = terms.get(m.id)
-    return { machine_id: m.id, name: m.name, commission: t?.commission ?? "none", pct: t ? String(Math.round(t.pct * 1000) / 10) : "", monthly_min: t?.monthly_min ? String(t.monthly_min) : "", processing_pct: t ? String(Math.round(t.processing_pct * 1000) / 10) : "", monthly_fee: t?.monthly_fee ? String(t.monthly_fee) : "", equipment_cost: t?.equipment_cost ? String(t.equipment_cost) : "" }
+    return { machine_id: m.id, name: m.name, commission: t?.commission ?? "none", pct: t ? String(Math.round(t.pct * 1000) / 10) : "", monthly_min: t?.monthly_min ? String(t.monthly_min) : "", processing_pct: t ? String(Math.round(t.processing_pct * 10000) / 100) : "", per_order_fee: t?.per_order_fee ? String(t.per_order_fee) : "", monthly_fee: t?.monthly_fee ? String(t.monthly_fee) : "", equipment_cost: t?.equipment_cost ? String(t.equipment_cost) : "" }
   }))
   const [busy, setBusy] = useState(false)
   const up = (i: number, k: string, v: string) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)))
@@ -145,7 +168,7 @@ function TermsDialog({ machines, terms, onClose, onSaved }: { machines: Machine[
     try {
       const { error } = await supabase.from("ops_money_machine_terms").upsert(rows.map((r) => ({
         machine_id: r.machine_id, commission: r.commission, pct: (Number(r.pct) || 0) / 100, monthly_min: Number(r.monthly_min) || 0,
-        processing_pct: (Number(r.processing_pct) || 0) / 100, monthly_fee: Number(r.monthly_fee) || 0, equipment_cost: r.equipment_cost ? Number(r.equipment_cost) : null, updated_at: new Date().toISOString(),
+        processing_pct: (Number(r.processing_pct) || 0) / 100, per_order_fee: Number(r.per_order_fee) || 0, monthly_fee: Number(r.monthly_fee) || 0, equipment_cost: r.equipment_cost ? Number(r.equipment_cost) : null, updated_at: new Date().toISOString(),
       })))
       if (error) throw error
       toast.success("Terms saved"); await onSaved()
@@ -166,6 +189,7 @@ function TermsDialog({ machines, terms, onClose, onSaved }: { machines: Machine[
                 {r.commission !== "none" && <div className="grid gap-1"><Label htmlFor={`p-${i}`} className="text-xs">Percent</Label><Input id={`p-${i}`} inputMode="decimal" value={r.pct} onChange={(e) => up(i, "pct", e.target.value)} placeholder="17.5" /></div>}
                 {r.commission === "pct_profit_min" && <div className="grid gap-1"><Label htmlFor={`m-${i}`} className="text-xs">Monthly minimum $</Label><Input id={`m-${i}`} inputMode="decimal" value={r.monthly_min} onChange={(e) => up(i, "monthly_min", e.target.value)} /></div>}
                 <div className="grid gap-1"><Label htmlFor={`f-${i}`} className="text-xs">Card fees %</Label><Input id={`f-${i}`} inputMode="decimal" value={r.processing_pct} onChange={(e) => up(i, "processing_pct", e.target.value)} placeholder="0" /></div>
+                <div className="grid gap-1"><Label htmlFor={`po-${i}`} className="text-xs">Per order $</Label><Input id={`po-${i}`} inputMode="decimal" value={r.per_order_fee} onChange={(e) => up(i, "per_order_fee", e.target.value)} placeholder="0" /></div>
                 <div className="grid gap-1"><Label htmlFor={`mf-${i}`} className="text-xs">Monthly fee $</Label><Input id={`mf-${i}`} inputMode="decimal" value={r.monthly_fee} onChange={(e) => up(i, "monthly_fee", e.target.value)} placeholder="0" /></div>
                 <div className="grid gap-1"><Label htmlFor={`e-${i}`} className="text-xs">Equipment cost $</Label><Input id={`e-${i}`} inputMode="decimal" value={r.equipment_cost} onChange={(e) => up(i, "equipment_cost", e.target.value)} /></div>
               </div>
@@ -176,4 +200,117 @@ function TermsDialog({ machines, terms, onClose, onSaved }: { machines: Machine[
       </DialogContent>
     </Dialog>
   )
+}
+
+/** Business costs for a month: categorized lines, monthly costs that are due but not charged yet
+ *  (counted, so profit isn't flattered by timing), and what's left out. */
+function pnlCosts(d: MoneyData, from: string, to: string, isCurrent: boolean) {
+  const kind = catKind(d.cats)
+  const label = new Map(d.cats.map((c) => [c.id, c.label]))
+  const inMonth = d.txns.filter((x) => x.posted_on >= from && x.posted_on <= to && !x.personal)
+  const groups = [...new Set(inMonth.filter((x) => x.category_id && kind.get(x.category_id) === "expense").map((x) => x.category_id!))]
+    .map((id) => { const lines = inMonth.filter((x) => x.category_id === id); return { id, label: label.get(id) ?? id, lines, total: -lines.reduce((s, x) => s + x.amount, 0) } })
+    .sort((a, b) => b.total - a.total)
+  // Costs with no category yet: not counted, because they may be stock, commissions or card payments.
+  const skip = /card payment|epayment|autopay|transfer/i
+  const loose = inMonth.filter((x) => x.amount < 0 && !x.category_id && !skip.test(x.description))
+  const expected: { id: string; label: string; amount: number; why: string }[] = []
+  if (isCurrent) {
+    // Monthly costs seen in each of the last 2 months but not yet this month (e.g. the storage unit).
+    const prev = [addMonths(from, -1), addMonths(from, -2)]
+    const spent = (id: string, m: string) => -d.txns.filter((x) => x.category_id === id && x.posted_on >= m && x.posted_on <= monthEnd(m) && !x.personal).reduce((s, x) => s + x.amount, 0)
+    for (const id of new Set(d.txns.filter((x) => x.category_id && kind.get(x.category_id) === "expense" && x.posted_on >= prev[1]).map((x) => x.category_id!))) {
+      if (groups.some((g) => g.id === id) || !prev.every((m) => spent(id, m) > 0)) continue
+      expected.push({ id, label: label.get(id) ?? id, amount: (spent(id, prev[0]) + spent(id, prev[1])) / 2, why: "charged every month, not yet this month" })
+    }
+    // Overhead bills due this month that haven't posted (unless a line or estimate above already covers them).
+    const word = (x: string) => x.toLowerCase().split(/[^a-z]+/).find((w) => w.length > 3) ?? x.toLowerCase()
+    const seen = (name: string) => [...groups.map((g) => g.label), ...expected.map((e) => e.label), ...inMonth.map((x) => x.description)].some((t) => t.toLowerCase().includes(word(name)))
+    for (const b of d.bills.filter((b) => ["rent", "software", "insurance", "other"].includes(b.kind) && b.amount && b.next_due >= from && b.next_due <= monthEnd(from))) {
+      if (!seen(b.name)) expected.push({ id: `bill-${b.id}`, label: b.name, amount: b.amount!, why: `bill due ${shortDate(b.next_due)}` })
+    }
+  }
+  // Cards fed by statements with no statement reaching this month: their spending (Amazon and the like) isn't in yet.
+  const noStatement = d.accounts.filter((a) => a.kind === "card" && a.feed === "statement" && !d.statements.some((st) => st.account_id === a.id && st.status === "done" && (st.period_end ?? "") >= from))
+  const total = groups.reduce((s, g) => s + g.total, 0) + expected.reduce((s, e) => s + e.amount, 0)
+  return { groups, loose, expected, noStatement, total }
+}
+
+/** Each category expandable to its lines, then expected costs and what's left out. */
+function ExpenseDetail({ d, c, from }: { d: MoneyData; c: ReturnType<typeof pnlCosts>; from: string }) {
+  const acct = new Map(d.accounts.map((a) => [a.id, a.name]))
+  const line = (x: Txn) => (
+    <div key={x.id} className="flex justify-between gap-3 py-1 pl-6 text-xs text-muted-foreground">
+      <span className="min-w-0 truncate">{shortDate(x.posted_on)} · {x.description} <span className="opacity-70">· {acct.get(x.account_id) ?? ""}</span></span>
+      <span className="whitespace-nowrap tabular-nums">{usd(-x.amount)}</span>
+    </div>
+  )
+  const group = (key: string, title: React.ReactNode, total: number, lines: Txn[], muted?: boolean) => (
+    <Collapsible key={key}>
+      <CollapsibleTrigger className={cn("group flex w-full items-center justify-between gap-2 py-1 text-left normal-case tracking-normal", muted ? "text-warning" : "text-muted-foreground hover:text-foreground")}>
+        <span className="flex items-center gap-1.5"><ChevronRight className="size-4 transition-transform group-data-[state=open]:rotate-90" />{title} <span className="text-xs opacity-70">({lines.length})</span></span>
+        <span className="tabular-nums">{muted ? "" : "−"}{usd(total)}</span>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="ml-2 border-l border-border/60">{lines.map(line)}</CollapsibleContent>
+    </Collapsible>
+  )
+  return (
+    <>
+      {c.groups.map((g) => group(g.id, g.label, g.total, g.lines))}
+      {c.expected.map((e) => (
+        <div key={e.id} className="flex justify-between gap-2 py-1 pl-5.5 text-muted-foreground">
+          <span>{e.label} <span className="text-xs text-warning">· expected, {e.why}</span></span><span className="tabular-nums">−{usd(e.amount)}</span>
+        </div>
+      ))}
+      {!c.groups.length && !c.expected.length && <p className="text-xs text-muted-foreground">No business costs for this month yet.</p>}
+      {(c.loose.length > 0 || c.noStatement.length > 0) && (
+        <div className="mt-2 space-y-1.5 rounded-lg border border-dashed border-warning/40 bg-warning/5 p-2.5">
+          <p className="text-[11px] font-bold uppercase tracking-widest text-warning">Not in the total yet</p>
+          {c.loose.length > 0 && group("loose", <>No category yet · <TextLink to="/money/ledger">sort them</TextLink></>, -c.loose.reduce((s, x) => s + x.amount, 0), c.loose, true)}
+          {c.noStatement.length > 0 && <p className="pl-5.5 text-xs text-warning">No {monthShort(from)} statement yet for {c.noStatement.map((a) => a.name).join(", ")}, so purchases on those cards (Amazon and the like) aren't here. <TextLink to="/money/ledger#statements">Upload statements</TextLink></p>}
+        </div>
+      )}
+    </>
+  )
+}
+
+/** Cash that went out on stock and supplies this month, beside what the machines used up at cost. */
+function Purchases({ d, from, to, goodsSold }: { d: MoneyData; from: string; to: string; goodsSold: number }) {
+  const kind = catKind(d.cats)
+  const lines = d.txns.filter((x) => x.posted_on >= from && x.posted_on <= to && !x.personal && x.amount < 0 && x.category_id && (kind.get(x.category_id) === "cogs" || kind.get(x.category_id) === "equipment"))
+  // Receipts not matched to a ledger line yet (card statements not uploaded) still count as purchases.
+  // A receipt counts only if no ledger line (bank, IO or an uploaded card statement) already has the same charge,
+  // so a purchase is never counted twice. Card balances themselves are never added in here.
+  const inLedger = (r: Receipt) => d.txns.some((x) => x.amount < 0 && Math.abs(-x.amount - (r.total ?? 0)) < 0.01 && Math.abs(daysBetween(x.posted_on, r.receipt_date!)) <= 5)
+  const receipts = d.receipts.filter((r) => !r.txn_id && r.status !== "personal" && r.status !== "error" && (r.receipt_date ?? "") >= from && (r.receipt_date ?? "") <= to && r.total && !inLedger(r))
+  const byVendor = new Map<string, { amount: number; n: number }>()
+  const add = (name: string, amt: number) => { const k = name.replace(/\s*#?\d{3,}.*$/, "").trim() || name; const v = byVendor.get(k) ?? { amount: 0, n: 0 }; byVendor.set(k, { amount: v.amount + amt, n: v.n + 1 }) }
+  for (const x of lines) add(x.counterparty || x.description, -x.amount)
+  for (const r of receipts) add(r.vendor ?? "Receipt", (r.total ?? 0) - r.personal_amount)
+  const total = [...byVendor.values()].reduce((s, v) => s + v.amount, 0)
+  const rows = [...byVendor].sort((a, b) => b[1].amount - a[1].amount)
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Purchases</CardTitle>
+        <CardDescription>Stock and equipment you paid for this month, by vendor. Profit above counts goods when they sell, so this is cash, not cost.</CardDescription>
+        <CardAction><span className="font-heading text-3xl font-bold">{usd(total)}</span></CardAction>
+      </CardHeader>
+      <CardContent className="space-y-1.5 text-sm">
+        {rows.map(([k, v]) => <div key={k} className="flex justify-between gap-2 text-muted-foreground"><span className="truncate">{k} <span className="text-xs opacity-70">({v.n})</span></span><span className="tabular-nums">{usd(v.amount)}</span></div>)}
+        {!rows.length && <p className="text-xs text-muted-foreground">No stock purchases in the ledger or receipts for this month yet.</p>}
+        <div className="flex justify-between border-t pt-2 font-semibold"><span>Goods sold, at cost</span><span className="tabular-nums">{usd(goodsSold)}</span></div>
+        <p className={cn("text-xs", total - goodsSold > 0 ? "text-muted-foreground" : "text-warning")}>
+          {total >= goodsSold ? `You bought ${usd(total - goodsSold)} more than you sold: that's stock on the shelf or in storage.` : `You sold ${usd(goodsSold - total)} more than you bought: stock is running down, or some purchases (card statements, receipts) aren't in yet.`}
+        </p>
+        <p className="text-[11px] text-muted-foreground">Card purchases show here once their statement is uploaded or a receipt is added.</p>
+      </CardContent>
+    </Card>
+  )
+}
+
+const less = (n: number) => (Math.abs(n) < 0.005 ? "—" : `−${usd(n)}`)
+
+function Step({ label, amount }: { label: string; amount: number }) {
+  return <div className="flex justify-between text-muted-foreground"><span className="pl-3">{label}</span><span className="tabular-nums">{less(amount)}</span></div>
 }

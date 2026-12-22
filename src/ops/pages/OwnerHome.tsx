@@ -53,33 +53,7 @@ export default function OwnerHome() {
     } finally { setBusy(false) }
   }
 
-  return (
-    <>
-      <PageTitle title="Home" sub={todayLong()} />
-      {editNote && (
-        <Alert className="relative mb-6 border-[#5c4a1e] bg-[#1f1a10] pr-12 text-[#fefdd3]">
-          <PencilLine />
-          <AlertTitle className="uppercase tracking-wider">{editNote.title}</AlertTitle>
-          <AlertDescription className="text-[#e8c46a]">
-            <p>{editNote.body} · {when(editNote.created_at)}</p>
-            <div className="mt-2 flex gap-2">
-              <Button asChild size="sm" variant="outline" className="h-8 border-[#5c4a1e] bg-transparent"><Link to={dbLink(editNote.link)} onClick={() => notifs.markRead(editNote.id)}>Review</Link></Button>
-              <TextLink to="/alerts" className="self-center px-2 text-[#e8c46a]">All notifications</TextLink>
-            </div>
-          </AlertDescription>
-          <Button variant="ghost" size="icon" className="absolute right-2 top-2 size-8 text-[#e8c46a] hover:bg-[#2a2418]" aria-label="Clear this notice"
-            onClick={() => {
-              notifs.dismiss(editNote.id)
-              toast("Cleared", { description: <>Still in the <TextLink to={appPath(editNote.link)}>trip edit history</TextLink>.</>, action: { label: "Undo", onClick: () => notifs.restore(editNote) } })
-            }}><X className="size-4" /></Button>
-        </Alert>
-      )}
-
-      {!!drafts.data?.length && <InProgress drafts={drafts.data} venue={(id) => machines.data?.find((m) => m.id === id)?.name ?? ""} />}
-
-      <HomeDashboard machines={machines.data ?? []} />
-
-      <div className="grid items-start gap-6 lg:grid-cols-2">
+  const expiringCard = (
         <Card>
           <CardHeader>
             <CardTitle>Expiring soon</CardTitle>
@@ -104,7 +78,8 @@ export default function OwnerHome() {
             })}
           </CardContent>
         </Card>
-
+  )
+  const owedCard = (
         <Card>
           <CardHeader>
             <CardTitle>Owed</CardTitle>
@@ -146,7 +121,33 @@ export default function OwnerHome() {
             {recentPaid.length > 0 && <p className="pt-2 text-xs"><TextLink to="/trips">See all trips</TextLink></p>}
           </CardContent>
         </Card>
-      </div>
+  )
+
+  return (
+    <>
+      <PageTitle title="Home" sub={todayLong()} />
+      {editNote && (
+        <Alert className="relative mb-6 border-[#5c4a1e] bg-[#1f1a10] pr-12 text-[#fefdd3]">
+          <PencilLine />
+          <AlertTitle className="uppercase tracking-wider">{editNote.title}</AlertTitle>
+          <AlertDescription className="text-[#e8c46a]">
+            <p>{editNote.body} · {when(editNote.created_at)}</p>
+            <div className="mt-2 flex gap-2">
+              <Button asChild size="sm" variant="outline" className="h-8 border-[#5c4a1e] bg-transparent"><Link to={dbLink(editNote.link)} onClick={() => notifs.markRead(editNote.id)}>Review</Link></Button>
+              <TextLink to="/alerts" className="self-center px-2 text-[#e8c46a]">All notifications</TextLink>
+            </div>
+          </AlertDescription>
+          <Button variant="ghost" size="icon" className="absolute right-2 top-2 size-8 text-[#e8c46a] hover:bg-[#2a2418]" aria-label="Clear this notice"
+            onClick={() => {
+              notifs.dismiss(editNote.id)
+              toast("Cleared", { description: <>Still in the <TextLink to={appPath(editNote.link)}>trip edit history</TextLink>.</>, action: { label: "Undo", onClick: () => notifs.restore(editNote) } })
+            }}><X className="size-4" /></Button>
+        </Alert>
+      )}
+
+      {!!drafts.data?.length && <InProgress drafts={drafts.data} venue={(id) => machines.data?.find((m) => m.id === id)?.name ?? ""} />}
+
+      <HomeDashboard machines={machines.data ?? []} left={expiringCard} right={owedCard} />
     </>
   )
 }

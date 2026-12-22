@@ -72,7 +72,7 @@ function AisleRow({ a }: { a: VtmAisle }) {
         <span className="h-2 flex-1 overflow-hidden rounded-full bg-secondary" aria-hidden="true">
           <span className={cn("block h-full rounded-full", st === "out" || st === "fault" ? "bg-[#c0392b]" : st === "low" ? "bg-[#e19c13]" : "bg-gold")} style={{ width: `${Math.round(pct * 100)}%` }} />
         </span>
-        <span className="w-16 text-right font-heading text-lg font-bold text-accent-foreground" aria-label={`${a.current_stock} of ${a.max_stock}`}>
+        <span className="w-20 shrink-0 whitespace-nowrap text-right font-heading text-lg font-bold tabular-nums text-accent-foreground" aria-label={`${a.current_stock} of ${a.max_stock}`}>
           {a.current_stock}<span className="text-sm text-muted-foreground"> / {a.max_stock}</span>
         </span>
       </div>
@@ -80,22 +80,22 @@ function AisleRow({ a }: { a: VtmAisle }) {
   )
 }
 
-export default function ParVtm() {
+export default function ParVtm({ bare }: { bare?: boolean }) {
   const q = useData(listVtm)
   const [pick, setPick] = useState<string | null>(null)
   const [shortOnly, setShortOnly] = useState(false)
   const list = q.data ?? []
   const m = list.find((x) => x.machine_no === pick) ?? list[0]
   const updated = list.reduce<string | null>((a, x) => (!a || x.updated_at > a ? x.updated_at : a), null)
-  if (!q.loading && !q.error && !list.length) return null
+  if (!q.loading && !q.error && !list.length) return bare ? <p className="py-8 text-center text-sm text-muted-foreground">No nicotine machines linked to VTM yet.</p> : null
   const rows = (m?.aisles ?? []).filter((a) => !shortOnly || aisleStatus(a) !== "ok")
     .sort((a, b) => RANK[aisleStatus(a)] - RANK[aisleStatus(b)] || a.aisle_no - b.aisle_no)
 
   return (
-    <section className="mt-12" aria-labelledby="vtm-title">
+    <section className={bare ? "" : "mt-12"} aria-labelledby={bare ? undefined : "vtm-title"} aria-label={bare ? "Nicotine & tobacco" : undefined}>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 id="vtm-title" className="text-3xl leading-none md:text-4xl">Nicotine &amp; tobacco</h2>
+          {!bare && <h2 id="vtm-title" className="text-3xl leading-none md:text-4xl">Nicotine &amp; tobacco</h2>}
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Real counts from VTM, aisle by aisle. Copied every hour{updated && `, last ${ago(updated)}`}.</p>
         </div>
         <Button variant="outline" onClick={() => q.reload()} disabled={q.loading}>{q.loading ? <Spinner /> : <RefreshCw />} Refresh</Button>
