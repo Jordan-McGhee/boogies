@@ -143,7 +143,7 @@ export default function LogStock() {
 
   return (
     <>
-      <PageTitle title="Log new stock" sub="Scan a receipt. Expiration dates fill in from each item’s usual shelf life" />
+      <PageTitle title="Log new stock" sub={<>Scan a receipt. Expiration dates fill in from each item’s usual shelf life. <TextLink to="/stock">Back to Stock</TextLink></>} />
       <datalist id="ops-products">{products.data?.map((x) => <option key={x.id} value={x.name} />)}</datalist>
       <input ref={scanInput} type="file" accept="image/*" capture="environment" hidden onChange={pick} />
       <input ref={uploadInput} type="file" accept="image/*,application/pdf" hidden onChange={pick} />

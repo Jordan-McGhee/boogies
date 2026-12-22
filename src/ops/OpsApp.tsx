@@ -15,6 +15,7 @@ const MyTrips = lazy(() => import("@/ops/pages/MyTrips"))
 const TripDetail = lazy(() => import("@/ops/pages/TripDetail"))
 const OwnerHome = lazy(() => import("@/ops/pages/OwnerHome"))
 const LogStock = lazy(() => import("@/ops/pages/LogStock"))
+const Stock = lazy(() => import("@/ops/pages/Stock"))
 const Requests = lazy(() => import("@/ops/pages/Requests"))
 const ParLevels = lazy(() => import("@/ops/pages/ParLevels"))
 const MoneyShell = lazy(() => import("@/ops/pages/money/parts"))
@@ -50,7 +51,8 @@ function Gate() {
           <Route path="trips" element={<MyTrips />} />
           <Route path="trips/:id" element={<TripDetail />} />
           <Route path="home" element={ownerOnly(<OwnerHome />)} />
-          <Route path="stock" element={ownerOnly(<LogStock />)} />
+          <Route path="stock" element={ownerOnly(<Stock />)} />
+          <Route path="stock/log" element={ownerOnly(<LogStock />)} />
           <Route path="alerts" element={ownerOnly(<Notifications />)} />
           <Route path="requests" element={ownerOnly(<Requests />)} />
           <Route path="money" element={ownerOnly(<MoneyShell />)}>
