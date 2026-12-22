@@ -86,24 +86,24 @@ export default function Pnl() {
         </CardHeader>
         <CardContent className="overflow-x-auto">
           <Table>
-            <TableHeader><TableRow><TableHead>Machine</TableHead><TableHead className="text-right">Gross</TableHead><TableHead className="text-right">Less tax</TableHead><TableHead className="text-right">Goods</TableHead><TableHead className="text-right">Venue</TableHead><TableHead className="text-right">Fees</TableHead><TableHead className="text-right">Profit</TableHead><TableHead className="text-right">Margin</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>Machine</TableHead><TableHead className="text-right">Gross</TableHead><TableHead className="text-right">Sales tax</TableHead><TableHead className="text-right">Goods</TableHead><TableHead className="text-right">Venue</TableHead><TableHead className="text-right">Fees</TableHead><TableHead className="text-right">Profit</TableHead><TableHead className="text-right">Margin</TableHead></TableRow></TableHeader>
             <TableBody>
               {rows.map((r) => (
                 <TableRow key={r.machine.id} className={cn(!r.live && "opacity-40")} title={r.live ? undefined : "Not live yet this month. Left out of the totals."}>
                   <TableCell><p className="font-semibold">{r.machine.name}</p><p className="text-[11px] text-muted-foreground">{r.machine.kind === "nicotine_tobacco" ? "Nicotine & Tobacco" : "Mini market"}
                     {!r.live ? " · not live yet" : r.liveFrom && r.liveFrom > month ? ` · live from ${shortDate(r.liveFrom)}` : ""}</p></TableCell>
                   <TableCell className="text-right tabular-nums">{usd(r.gross)}</TableCell>
-                  <TableCell className="text-right tabular-nums text-muted-foreground">{usd(r.net)}</TableCell>
-                  <TableCell className="text-right tabular-nums text-muted-foreground">{usd(r.cogs)}</TableCell>
-                  <TableCell className="text-right tabular-nums text-muted-foreground">{usd(r.commission)}</TableCell>
-                  <TableCell className="text-right tabular-nums text-muted-foreground">{usd(r.fees)}</TableCell>
+                  <TableCell className="text-right tabular-nums text-muted-foreground">{less(r.tax)}</TableCell>
+                  <TableCell className="text-right tabular-nums text-muted-foreground">{less(r.cogs)}</TableCell>
+                  <TableCell className="text-right tabular-nums text-muted-foreground">{less(r.commission)}</TableCell>
+                  <TableCell className="text-right tabular-nums text-muted-foreground">{less(r.fees)}</TableCell>
                   <TableCell className={cn("text-right font-semibold tabular-nums", r.contrib < 0 && "text-destructive")}>{usd(r.contrib)}</TableCell>
                   <TableCell className={cn("text-right tabular-nums", r.margin !== null && r.margin < 0.1 ? "text-warning" : "text-muted-foreground")}>{r.margin === null ? "—" : `${Math.round(r.margin * 100)}%`}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
             <TableFooter>
-              <TableRow><TableCell className="font-semibold">Machines</TableCell><TableCell className="text-right">{usd(sum("gross"))}</TableCell><TableCell className="text-right">{usd(sum("net"))}</TableCell><TableCell className="text-right">{usd(sum("cogs"))}</TableCell><TableCell className="text-right">{usd(sum("commission"))}</TableCell><TableCell className="text-right">{usd(sum("fees"))}</TableCell><TableCell className="text-right font-bold">{usd(sum("contrib"))}</TableCell><TableCell /></TableRow>
+              <TableRow><TableCell className="font-semibold">Machines</TableCell><TableCell className="text-right">{usd(sum("gross"))}</TableCell><TableCell className="text-right">{less(sum("tax"))}</TableCell><TableCell className="text-right">{less(sum("cogs"))}</TableCell><TableCell className="text-right">{less(sum("commission"))}</TableCell><TableCell className="text-right">{less(sum("fees"))}</TableCell><TableCell className="text-right font-bold">{usd(sum("contrib"))}</TableCell><TableCell /></TableRow>
             </TableFooter>
           </Table>
         </CardContent>
@@ -114,7 +114,14 @@ export default function Pnl() {
           <CardHeader><CardTitle>Bottom line</CardTitle><CardDescription>{monthLabel(month)}{isCurrent ? " so far" : ""}{isClosed ? " · closed" : ""}</CardDescription>
             <CardAction><span className={cn("font-heading text-3xl font-bold", sum("contrib") - fixed < 0 ? "text-destructive" : "text-gold")}>{usd(sum("contrib") - fixed)}</span></CardAction></CardHeader>
           <CardContent className="space-y-1.5 text-sm">
-            <div className="flex justify-between font-semibold"><span>Machine profit</span><span>{usd(sum("contrib"))}</span></div>
+            <div className="flex justify-between font-semibold"><span>Gross sales</span><span>{usd(sum("gross"))}</span></div>
+            <Step label="Less sales tax" amount={sum("tax")} />
+            <div className="flex justify-between text-muted-foreground"><span className="pl-3">Sales after tax</span><span>{usd(sum("net"))}</span></div>
+            <Step label="Less goods (cost of what sold)" amount={sum("cogs")} />
+            <Step label="Less venue commissions" amount={sum("commission")} />
+            <Step label="Less card and platform fees" amount={sum("fees")} />
+            <div className="flex justify-between border-t pt-2 font-semibold"><span>Machine profit</span><span>{usd(sum("contrib"))}</span></div>
+            <div className="flex justify-between pt-2 font-heading text-[12px] font-semibold uppercase tracking-wider text-muted-foreground"><span>Less business costs</span><span className="tabular-nums">{less(fixed)}</span></div>
             <ExpenseDetail d={d} c={costs} from={month} />
             <div className="flex justify-between border-t pt-2 font-semibold"><span>Operating profit</span><span>{usd(sum("contrib") - fixed)}</span></div>
             {obligations.length > 0 && <>
@@ -300,4 +307,10 @@ function Purchases({ d, from, to, goodsSold }: { d: MoneyData; from: string; to:
       </CardContent>
     </Card>
   )
+}
+
+const less = (n: number) => (Math.abs(n) < 0.005 ? "—" : `−${usd(n)}`)
+
+function Step({ label, amount }: { label: string; amount: number }) {
+  return <div className="flex justify-between text-muted-foreground"><span className="pl-3">{label}</span><span className="tabular-nums">{less(amount)}</span></div>
 }
