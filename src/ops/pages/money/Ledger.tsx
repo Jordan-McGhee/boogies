@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import { Pager } from "@/ops/components/Paged"
+import { PAGE_SIZE, usePaged } from "@/ops/lib/paged"
 import { Download, FileUp, Lock, Paperclip, Plus } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
@@ -23,12 +25,12 @@ export default function Ledger() {
   const [f, setF] = useState("all")
   const [acct, setAcct] = useState("")
   const [q, setQ] = useState("")
-  const [shown, setShown] = useState(100)
   const closed = useData(closedMonths)
   const att = new Set(needsAttention(d.txns, d.cats).map((t) => t.id))
   const rows = d.txns.filter((t) => (!acct || t.account_id === acct)
     && (f === "all" || (f === "needs" ? att.has(t.id) : f === "in" ? t.amount > 0 : t.amount < 0))
     && (!q || `${t.description} ${t.counterparty ?? ""}`.toLowerCase().includes(q.toLowerCase())))
+  const paged = usePaged(rows, PAGE_SIZE, `${f}|${acct}|${q}`)
   const acctName = (id: string) => d.accounts.find((a) => a.id === id)?.name ?? ""
   const isClosed = (day: string) => closed.data?.has(day.slice(0, 7) + "-01") ?? false
 
@@ -65,7 +67,7 @@ export default function Ledger() {
               <Table>
                 <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Description</TableHead><TableHead className="hidden md:table-cell">Account</TableHead><TableHead>Category</TableHead><TableHead className="text-right">Amount</TableHead></TableRow></TableHeader>
                 <TableBody>
-                  {rows.slice(0, shown).map((t) => {
+                  {paged.rows.map((t) => {
                     const locked = isClosed(t.posted_on)
                     return (
                       <TableRow key={t.id} className={cn(t.personal && "opacity-60")}>
@@ -86,7 +88,7 @@ export default function Ledger() {
                   })}
                 </TableBody>
               </Table>
-              {rows.length > shown && <Button variant="ghost" className="mt-2 w-full" onClick={() => setShown(shown + 200)}>Show more ({rows.length - shown})</Button>}
+              <Pager {...paged} />
             </div>
           )}
           <p className="text-xs text-muted-foreground">Card payments from Mercury are transfers, not costs, so nothing counts twice. Picking "Owner draw / personal" keeps a line out of business costs.</p>

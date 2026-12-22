@@ -63,13 +63,13 @@ export default function Plan() {
 
   return (
     <div className="space-y-6">
-      <div className="grid items-start gap-6 lg:grid-cols-5">
-        <Card className="lg:col-span-3">
+      <div className="grid gap-6 lg:grid-cols-5">
+        <Card className="self-start lg:col-span-3 lg:self-stretch">
           <CardHeader>
             <CardTitle>This week · Fri {shortDate(now.friday)}</CardTitle>
             <CardDescription>Pay these and tick them off. The plan is worked out again from your real balance every time Mercury syncs, so if sales come in light, Friday's paydown gets smaller by itself.</CardDescription>
           </CardHeader>
-          <CardContent className="divide-y">
+          <CardContent className="flex flex-1 flex-col divide-y">
             {!thisWeek.length && <p className="py-3 text-sm text-muted-foreground">Nothing due and no safe paydown this week. Hold the cash.</p>}
             {thisWeek.map((x) => (
               <label key={x.key} className="flex cursor-pointer items-center gap-3 py-3">
@@ -81,11 +81,11 @@ export default function Plan() {
                 <span className={cn("font-heading text-lg font-bold tabular-nums", x.kind === "paydown" && "text-gold", x.kind === "card" && "text-muted-foreground")}>{usd(x.amount)}</span>
               </label>
             ))}
-            <p className="pt-3 text-sm">Free cash after Friday: <b className={cn(now.under ? "text-destructive" : "text-gold")}>{usd(now.freeAfter)}</b> <span className="text-muted-foreground">(floor {usd(now.floor, false)})</span></p>
+            <p className="mt-auto pt-3 text-sm">Free cash after Friday: <b className={cn(now.under ? "text-destructive" : "text-gold")}>{usd(now.freeAfter)}</b> <span className="text-muted-foreground">(floor {usd(now.floor, false)})</span></p>
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-2">
+        <Card className="self-start lg:col-span-2">
           <CardHeader>
             <CardTitle>The rules</CardTitle>
             <CardDescription>Change any of them and the plan reworks itself.</CardDescription>

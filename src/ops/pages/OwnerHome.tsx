@@ -147,7 +147,7 @@ export default function OwnerHome() {
 
       {!!drafts.data?.length && <InProgress drafts={drafts.data} venue={(id) => machines.data?.find((m) => m.id === id)?.name ?? ""} />}
 
-      <HomeDashboard machines={machines.data ?? []} left={expiringCard} right={owedCard} />
+      <HomeDashboard machines={machines.data ?? []} right={<>{owedCard}{expiringCard}</>} />
     </>
   )
 }

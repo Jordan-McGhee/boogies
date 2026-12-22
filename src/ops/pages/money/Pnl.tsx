@@ -40,7 +40,10 @@ export default function Pnl() {
   const costs = pnlCosts(d, month, to, isCurrent)
   const fixed = costs.total
   // Machine financing and the investor pool: not operating costs, but they leave the account every month.
-  const obligations = d.bills.filter((b) => b.active && b.repeat === "monthly" && (b.kind === "loan" || b.kind === "investor") && b.amount)
+  // Each one counts from the month of its first payment (a recorded one, else its next due date), never before.
+  const firstPaid = useData(firstPayments)
+  const startOf = (b: { id: string; next_due: string }) => [firstPaid.data?.get(b.id), b.next_due].filter(Boolean).sort()[0]!.slice(0, 7)
+  const obligations = d.bills.filter((b) => b.active && b.repeat === "monthly" && (b.kind === "loan" || b.kind === "investor") && b.amount && startOf(b) <= month.slice(0, 7))
   const owedOut = obligations.reduce((s, b) => s + (b.amount ?? 0), 0)
   const ranked = [...liveRows].filter((r) => r.hasSales).sort((a, b) => b.contrib - a.contrib)
   const max = Math.max(1, ...ranked.map((r) => Math.abs(r.contrib)))
@@ -313,4 +316,12 @@ const less = (n: number) => (Math.abs(n) < 0.005 ? "—" : `−${usd(n)}`)
 
 function Step({ label, amount }: { label: string; amount: number }) {
   return <div className="flex justify-between text-muted-foreground"><span className="pl-3">{label}</span><span className="tabular-nums">{less(amount)}</span></div>
+}
+
+async function firstPayments() {
+  const { data, error } = await supabase.from("ops_money_bill_payments").select("bill_id, due_on").order("due_on")
+  if (error) throw error
+  const m = new Map<string, string>()
+  for (const r of data ?? []) if (!m.has(r.bill_id)) m.set(r.bill_id, r.due_on)
+  return m
 }

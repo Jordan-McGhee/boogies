@@ -18,6 +18,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/ops/ui/input"
 import { Skeleton } from "@/ops/ui/skeleton"
 import { Spinner } from "@/ops/ui/spinner"
+import { Pager } from "@/ops/components/Paged"
+import { PAGE_SIZE, usePaged } from "@/ops/lib/paged"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ops/ui/table"
 
 const BADGE: Record<StockStatus, string> = {
@@ -85,61 +87,81 @@ export default function Stock() {
   )
 }
 
+const SHOW = 4
+const CARD = "h-[22rem] border-[#3d2f12] [&>[data-slot=card-content]]:flex-1 [&>[data-slot=card-content]]:overflow-hidden"
+
+function ViewAll({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false)
+  if (n <= SHOW) return null
+  return <>
+    <button type="button" onClick={() => setOpen(true)} className="mt-auto pt-2 text-left text-xs text-primary underline underline-offset-2 normal-case tracking-normal">View all {n}</button>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-5xl">
+        <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
+        <div className="grid gap-x-8 text-sm sm:grid-cols-2 lg:grid-cols-3 [&>*]:border-b [&>*]:border-border">{children}</div>
+      </DialogContent>
+    </Dialog>
+  </>
+}
+
 function BuyCard({ rows, counted }: { rows: StockRow[]; counted: boolean }) {
   const buy = rows.filter((r) => r.status === "short")
+  const line = (r: StockRow) => <div key={r.vertical + r.item} className="flex justify-between gap-3 py-2"><span className="truncate">{r.name}</span><span className="whitespace-nowrap text-[#ff9b9b]">short {r.short}</span></div>
   return (
-    <Card className="border-[#3d2f12]">
+    <Card className={CARD}>
       <CardHeader><CardTitle className="text-gold">Buy before next run</CardTitle>
         <CardDescription>Storage won't cover what the machines need on the next trips.</CardDescription>
         {buy.length > 0 && <CardAction><span className={cn("rounded-full border px-2 py-0.5 text-xs font-semibold", BADGE.short)}>{buy.length} item{buy.length === 1 ? "" : "s"}</span></CardAction>}
       </CardHeader>
-      <CardContent className="divide-y text-sm">
+      <CardContent className="flex flex-col divide-y text-sm">
         {!counted && <p className="text-muted-foreground">Shows up after your first storage count.</p>}
         {counted && !buy.length && <p className="text-muted-foreground">Nothing short.</p>}
-        {buy.map((r) => <div key={r.vertical + r.item} className="flex justify-between gap-3 py-2"><span>{r.name}</span><span className="whitespace-nowrap text-[#ff9b9b]">short {r.short}</span></div>)}
+        {buy.slice(0, SHOW).map(line)}
+        <ViewAll n={buy.length} title="Buy before next run">{buy.map(line)}</ViewAll>
       </CardContent>
     </Card>
   )
 }
 
 function DatingCard({ data }: { data: StockData }) {
+  const line = (x: StockData["dating"][number]) => (
+    <div key={x.id} className="flex justify-between gap-3 py-2">
+      <span className="min-w-0"><span className="block truncate">{x.name}</span><span className="text-xs text-muted-foreground">{x.where}, {x.qty}</span></span>
+      <span className={cn("whitespace-nowrap", x.days < 0 ? "text-[#ff9b9b]" : "text-gold")}>{x.days < 0 ? `expired ${shortDate(x.expires_on)}` : shortDate(x.expires_on)}</span>
+    </div>
+  )
   return (
-    <Card className="border-[#3d2f12]">
+    <Card className={CARD}>
       <CardHeader><CardTitle className="text-gold">Dating out</CardTitle>
         <CardDescription>Expires within 14 days (7 for short shelf life). Load these first or pull them.</CardDescription>
         {data.dating.length > 0 && <CardAction><span className={cn("rounded-full border px-2 py-0.5 text-xs font-semibold", BADGE.thin)}>{data.dating.length} batch{data.dating.length === 1 ? "" : "es"}</span></CardAction>}
       </CardHeader>
-      <CardContent className="divide-y text-sm">
+      <CardContent className="flex flex-col divide-y text-sm">
         {!data.dating.length && <p className="text-muted-foreground">Nothing dated in the next two weeks.</p>}
-        {data.dating.map((x) => (
-          <div key={x.id} className="flex justify-between gap-3 py-2">
-            <span>{x.name} <span className="text-muted-foreground">· {x.where}, {x.qty}</span></span>
-            <span className={cn("whitespace-nowrap", x.days < 0 ? "text-[#ff9b9b]" : "text-gold")}>{x.days < 0 ? `expired ${shortDate(x.expires_on)}` : shortDate(x.expires_on)}</span>
-          </div>
-        ))}
+        {data.dating.slice(0, SHOW).map(line)}
+        <ViewAll n={data.dating.length} title="Dating out">{data.dating.map(line)}</ViewAll>
       </CardContent>
     </Card>
   )
 }
 
 function CostCard({ data }: { data: StockData }) {
-  const [all, setAll] = useState(false)
   const up = data.costs.filter((c) => c.pct > 0)
-  const shown = all ? data.costs : up.slice(0, 6)
+  const line = (c: StockData["costs"][number]) => (
+    <div key={c.vendor + c.name + c.fromDate} className="flex justify-between gap-3 py-2">
+      <span className="min-w-0"><span className="block truncate">{c.name}</span><span className="text-xs text-muted-foreground">{c.vendor} · {shortDate(c.fromDate)} to {shortDate(c.toDate)}</span></span>
+      <span className="whitespace-nowrap tabular-nums">${c.from.toFixed(2)} → ${c.to.toFixed(2)} <span className={c.pct > 0 ? "text-[#ff9b9b]" : "text-[#9fd49a]"}>{c.pct > 0 ? "+" : ""}{Math.round(c.pct * 100)}%</span></span>
+    </div>
+  )
   return (
-    <Card>
-      <CardHeader><CardTitle className="text-gold">{all ? "Cost changes" : "Cost went up"}</CardTitle>
+    <Card className={cn(CARD, "border-border")}>
+      <CardHeader><CardTitle className="text-gold">Cost went up</CardTitle>
         <CardDescription>Price per case on your latest receipt vs. the first time you bought it there.</CardDescription>
       </CardHeader>
-      <CardContent className="divide-y text-sm">
-        {!shown.length && <p className="text-muted-foreground">No price changes in your receipts yet.</p>}
-        {shown.map((c) => (
-          <div key={c.vendor + c.name} className="flex justify-between gap-3 py-2">
-            <span className="min-w-0"><span className="block truncate">{c.name}</span><span className="text-xs text-muted-foreground">{c.vendor} · {shortDate(c.fromDate)} to {shortDate(c.toDate)}</span></span>
-            <span className="whitespace-nowrap tabular-nums">${c.from.toFixed(2)} → ${c.to.toFixed(2)} <span className={c.pct > 0 ? "text-[#ff9b9b]" : "text-[#9fd49a]"}>{c.pct > 0 ? "+" : ""}{Math.round(c.pct * 100)}%</span></span>
-          </div>
-        ))}
-        {data.costs.length > shown.length || all ? <button type="button" onClick={() => setAll(!all)} className="pt-2 text-left text-xs text-primary underline underline-offset-2 normal-case tracking-normal">{all ? "Only show increases" : `Show all ${data.costs.length} changes`}</button> : null}
+      <CardContent className="flex flex-col divide-y text-sm">
+        {!up.length && <p className="text-muted-foreground">No price increases in your receipts yet.</p>}
+        {up.slice(0, SHOW).map(line)}
+        <ViewAll n={data.costs.length} title="Cost changes, ups and downs">{data.costs.map(line)}</ViewAll>
       </CardContent>
     </Card>
   )
@@ -163,17 +185,42 @@ function CaseCell({ r, reload }: { r: StockRow; reload: () => Promise<void> }) {
   )
 }
 
-function StorageTable({ rows, reload }: { rows: StockRow[]; reload: () => Promise<void> }) {
+type Sort = "status" | "name" | "expiry" | "bought"
+const SORTS: [Sort, string][] = [["status", "Needs it most"], ["name", "Name"], ["expiry", "Soonest expiry"], ["bought", "Last bought"]]
+
+function StorageTable({ rows: all, reload }: { rows: StockRow[]; reload: () => Promise<void> }) {
+  const [q, setQ] = useState("")
+  const [sort, setSort] = useState<Sort>("status")
+  const rows = useMemo(() => {
+    const f = all.filter((r) => r.name.toLowerCase().includes(q.trim().toLowerCase()))
+    const by: Record<Sort, (a: StockRow, b: StockRow) => number> = {
+      status: () => 0,
+      name: (a, b) => a.name.localeCompare(b.name),
+      expiry: (a, b) => (a.soonest ?? "9999").localeCompare(b.soonest ?? "9999"),
+      bought: (a, b) => (b.lastBought ?? "").localeCompare(a.lastBought ?? ""),
+    }
+    return sort === "status" ? f : [...f].sort(by[sort])
+  }, [all, q, sort])
+  const paged = usePaged(rows, PAGE_SIZE, `${q}|${sort}`)
   return (
     <Card className="mb-6">
       <CardHeader><CardTitle>In storage</CardTitle>
         <CardDescription>"Need" refills every machine to par on its next trip. Units per case turns Log stock cases into single units.</CardDescription></CardHeader>
       <CardContent className="overflow-x-auto">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <Input placeholder="Search products" value={q} onChange={(e) => setQ(e.target.value)} className="h-10 w-64 max-w-full" aria-label="Search products" />
+          <label className="flex items-center gap-2 text-sm text-muted-foreground">Sort
+            <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="h-10 rounded-md border border-input bg-card px-2 text-sm text-foreground">
+              {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </label>
+          <span className="ml-auto text-xs text-muted-foreground">{rows.length} product{rows.length === 1 ? "" : "s"}</span>
+        </div>
         <Table className="min-w-[760px]">
           <TableHeader><TableRow><TableHead>Product</TableHead><TableHead className="text-right">In storage</TableHead><TableHead className="text-right">Need next trip</TableHead><TableHead>Covers</TableHead><TableHead>Soonest expiry</TableHead><TableHead>Units per case</TableHead><TableHead>Last bought</TableHead></TableRow></TableHeader>
           <TableBody>
             {!rows.length && <TableRow><TableCell colSpan={7} className="text-muted-foreground">Nothing here yet.</TableCell></TableRow>}
-            {rows.map((r) => (
+            {paged.rows.map((r) => (
               <TableRow key={r.vertical + r.item}>
                 <TableCell><p className="font-semibold">{r.name}</p><p className="text-xs text-muted-foreground">{r.vertical === "mini_market" ? "Mini market" : "Nicotine"}</p></TableCell>
                 <TableCell className="text-right tabular-nums" title={r.count ? `Count ${r.count.qty} on ${shortDate(r.count.on_date)} + bought ${r.bought} − loaded ~${r.loaded}` : undefined}>{r.have ?? "—"}</TableCell>
@@ -186,6 +233,7 @@ function StorageTable({ rows, reload }: { rows: StockRow[]; reload: () => Promis
             ))}
           </TableBody>
         </Table>
+        <Pager {...paged} />
       </CardContent>
     </Card>
   )
@@ -226,7 +274,7 @@ function MovesDialog({ mode, data, vert, onClose, onSaved }: { mode: "count" | "
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[94svh] overflow-y-auto sm:max-w-[min(96vw,1400px)]">
         <DialogHeader>
           <DialogTitle>{mode === "count" ? "Count storage" : "Add bought"}</DialogTitle>
           <DialogDescription>{mode === "count"
@@ -237,13 +285,13 @@ function MovesDialog({ mode, data, vert, onClose, onSaved }: { mode: "count" | "
           <DatePicker value={day} onChange={setDay} max={today()} label={mode === "count" ? "Count date" : "Bought on"} />
           <Input placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} className="h-10 min-w-0 flex-1" />
         </div>
-        <div className="divide-y">
+        <div className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {list.map((r) => {
             const k = r.vertical + r.item
             return (
-              <label key={k} className="flex items-center justify-between gap-3 py-2 text-sm">
-                <span className="min-w-0"><span className="block truncate">{r.name}</span><span className="text-xs text-muted-foreground">{r.vertical === "mini_market" ? "Mini market" : "Nicotine"}{r.have !== null ? ` · now ~${r.have}` : ""}</span></span>
-                <Input inputMode="numeric" value={vals[k] ?? ""} onChange={(e) => setVals({ ...vals, [k]: e.target.value.replace(/[^0-9]/g, "") })} className="h-10 w-20 text-right" />
+              <label key={k} className="flex items-center justify-between gap-2 border-b border-border py-1 text-sm" title={r.name}>
+                <span className="min-w-0 truncate">{r.name}{r.have !== null && <span className="text-xs text-muted-foreground"> · ~{r.have}</span>}</span>
+                <Input inputMode="numeric" aria-label={r.name} value={vals[k] ?? ""} onChange={(e) => setVals({ ...vals, [k]: e.target.value.replace(/[^0-9]/g, "") })} className="h-8 w-16 shrink-0 text-right" />
               </label>
             )
           })}

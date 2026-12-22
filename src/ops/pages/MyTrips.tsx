@@ -18,6 +18,8 @@ import { Badge } from "@/ops/ui/badge"
 import { Skeleton } from "@/ops/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/ops/ui/tabs"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ops/ui/table"
+import { HoverNote, Pager } from "@/ops/components/Paged"
+import { usePaged } from "@/ops/lib/paged"
 
 export function PaidBadge({ paid, ownerTrip }: { paid: string | null; ownerTrip?: boolean }) {
   if (ownerTrip && !paid) return <Badge variant="outline" className="text-muted-foreground">Owner trip · not paid out</Badge>
@@ -54,6 +56,7 @@ export default function MyTrips() {
   const all = mine.filter((t) => !t.archived_at)
   const archived = owner ? mine.filter((t) => t.archived_at) : []
   const shown = filter === "archived" ? archived : all.filter((t) => filter === "all" || (filter === "paid" ? t.paid_at : !t.paid_at && !t.owner_trip))
+  const paged = usePaged(shown, 50, `${filter}|${person}|${kind}`)
   // Everyone on the team who could have trips, plus anyone with a trip who's since left.
   const people = [...new Map([
     ...(members.data ?? []).map((m) => [m.id, m.display_name] as const),
@@ -146,7 +149,7 @@ export default function MyTrips() {
 
       {/* Phone: cards */}
       <div className="space-y-3 md:hidden">
-        {shown.map((t) => (
+        {paged.rows.map((t) => (
           <Link key={t.id} to={p(`/trips/${t.id}`)} className="block">
             <Card className="gap-2 px-4 py-4 transition-shadow hover:shadow-md">
               <div className="flex items-center justify-between"><span className="font-semibold">{longDate(t.trip_date)}</span><span className="font-heading font-bold">{money(t.owed)}</span></div>
@@ -169,7 +172,7 @@ export default function MyTrips() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {shown.map((t) => (
+                {paged.rows.map((t) => (
                   <TableRow key={t.id} className="h-14">
                     <TableCell className="px-5 font-semibold"><Link to={p(`/trips/${t.id}`)} className="text-primary underline decoration-2 underline-offset-[3px] hover:decoration-brand-pink">{longDate(t.trip_date)}</Link></TableCell>
                     {owner && <TableCell className="px-5">{t.member_name ?? "—"}</TableCell>}
@@ -177,7 +180,7 @@ export default function MyTrips() {
                     <TableCell className="px-5">{t.hours}</TableCell>
                     <TableCell className="px-5">{t.miles}{t.edited && <Badge variant="outline" className="ml-2 gap-1"><PencilLine className="size-3" />Edited</Badge>}</TableCell>
                     <TableCell className="px-5"><span className="inline-flex items-center gap-1 text-muted-foreground"><Camera className="size-3.5" />{t.photo_count}</span></TableCell>
-                    <TableCell className="max-w-72 whitespace-normal px-5 text-sm text-muted-foreground">{t.notes ?? "—"}</TableCell>
+                    <TableCell className="px-5 text-sm text-muted-foreground">{t.notes ? <HoverNote icon={StickyNote} label="Trip note"><p className="whitespace-pre-line">{t.notes}</p></HoverNote> : "—"}</TableCell>
                     <TableCell className="px-5 font-heading font-bold">{money(t.owed)}</TableCell>
                     <TableCell className="px-5"><div className="flex flex-wrap gap-1.5"><KindBadge kind={t.kind} /><PaidBadge paid={t.paid_at} ownerTrip={t.owner_trip} />{t.archived_at && <ArchivedBadge />}</div></TableCell>
                   </TableRow>
@@ -188,6 +191,7 @@ export default function MyTrips() {
         </Card>
       )}
       </>}
+      {view === "list" && <Pager {...paged} />}
       <p className="mt-3 text-xs text-muted-foreground">{owner ? (personName ? `Only ${personName}'s trips. Pick Everyone to see all.` : "Every trip from every helper.") : "You can see only your own trips."}</p>
     </>
   )

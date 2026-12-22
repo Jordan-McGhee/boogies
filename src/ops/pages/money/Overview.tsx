@@ -25,8 +25,37 @@ export default function Overview() {
   return (
     <div className="space-y-6">
       <MoneyTiles d={d} />
+      {/* Two independent columns, so neither side leaves a gap when the other is short. */}
       <div className="grid items-start gap-6 lg:grid-cols-5">
-        <NeedsYou d={d} className="lg:col-span-3" />
+        <div className="space-y-6 lg:col-span-3">
+          <Card>
+            <CardHeader>
+              <CardTitle>Mercury, week by week</CardTitle>
+              <CardDescription>Actual for the last 12 weeks, then a rough projection: your recent weekly pace minus the bills on the calendar</CardDescription>
+            </CardHeader>
+            <CardContent><CashChart d={d} floor={o.floor + o.setAside} /></CardContent>
+          </Card>
+          <NeedsYou d={d} />
+          <Card>
+            <CardHeader>
+              <CardTitle>Due next 30 days</CardTitle>
+              <CardDescription>Emails go out on each bill's reminder days</CardDescription>
+              <CardAction><TextLink to="/money/bills">All bills</TextLink></CardAction>
+            </CardHeader>
+            <CardContent className="divide-y">
+              {!due.length && <p className="flex items-center gap-2 py-3 text-sm text-muted-foreground"><CircleCheck className="size-4 text-success" /> Nothing due. Add bills on <TextLink to="/money/bills">Bills & debt</TextLink>.</p>}
+              {due.slice(0, 7).map((b) => (
+                <div key={b.id} className="flex items-center justify-between gap-3 py-2.5">
+                  <div className="min-w-0"><p className="truncate text-sm font-medium">{b.name}</p><p className="text-xs text-muted-foreground">{longDate(b.next_due)}{b.autopay ? " · autopay" : ""}</p></div>
+                  <div className="flex items-center gap-2 whitespace-nowrap">
+                    {b.amount ? <span className="text-sm tabular-nums">{usd(b.amount, true)}</span> : null}
+                    <DueBadge days={b.days} />
+                  </div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        </div>
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>Health score</CardTitle>
@@ -46,34 +75,6 @@ export default function Overview() {
             ))}
             <FixedCosts d={d} reload={reload} score={score} />
             <BooksChecklist d={d} reload={reload} />
-          </CardContent>
-        </Card>
-      </div>
-      <div className="grid items-start gap-6 lg:grid-cols-5">
-        <Card className="lg:col-span-3">
-          <CardHeader>
-            <CardTitle>Mercury, week by week</CardTitle>
-            <CardDescription>Actual for the last 12 weeks, then a rough projection: your recent weekly pace minus the bills on the calendar</CardDescription>
-          </CardHeader>
-          <CardContent><CashChart d={d} floor={o.floor + o.setAside} /></CardContent>
-        </Card>
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>Due next 30 days</CardTitle>
-            <CardDescription>Emails go out on each bill's reminder days</CardDescription>
-            <CardAction><TextLink to="/money/bills">All bills</TextLink></CardAction>
-          </CardHeader>
-          <CardContent className="divide-y">
-            {!due.length && <p className="flex items-center gap-2 py-3 text-sm text-muted-foreground"><CircleCheck className="size-4 text-success" /> Nothing due. Add bills on <TextLink to="/money/bills">Bills & debt</TextLink>.</p>}
-            {due.slice(0, 7).map((b) => (
-              <div key={b.id} className="flex items-center justify-between gap-3 py-2.5">
-                <div className="min-w-0"><p className="truncate text-sm font-medium">{b.name}</p><p className="text-xs text-muted-foreground">{longDate(b.next_due)}{b.autopay ? " · autopay" : ""}</p></div>
-                <div className="flex items-center gap-2 whitespace-nowrap">
-                  {b.amount ? <span className="text-sm tabular-nums">{usd(b.amount, true)}</span> : null}
-                  <DueBadge days={b.days} />
-                </div>
-              </div>
-            ))}
           </CardContent>
         </Card>
       </div>
