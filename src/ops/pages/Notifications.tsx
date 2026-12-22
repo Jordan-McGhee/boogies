@@ -5,7 +5,10 @@ import { toast } from "sonner"
 import { PageTitle } from "@/ops/Layout"
 import { notifs, useNotifs, useNotifsLoaded, type Notif } from "@/ops/lib/notifs"
 import { dbLink, p } from "@/ops/lib/paths"
-import { when } from "@/ops/lib/format"
+import { shortDate, when } from "@/ops/lib/format"
+import { useData } from "@/ops/lib/api"
+import { useRole } from "@/ops/lib/auth"
+import { loadStock, stockSummary } from "@/ops/lib/stock"
 import { cn } from "@/lib/utils"
 import { Button } from "@/ops/ui/button"
 import { Card, CardContent } from "@/ops/ui/card"
@@ -89,6 +92,7 @@ export default function Notifications() {
           <TabsTrigger value="unread" className="text-[11px] font-bold">Unread <Badge variant="secondary" className="ml-1">{list.filter((n) => !n.read_at).length}</Badge></TabsTrigger>
         </TabsList>
       </Tabs>
+      <StockAlerts />
       <Card className="py-2">
         <CardContent className="space-y-1 px-2">
           {shown.length ? shown.map((n) => <NotifRow key={n.id} n={n} />)
@@ -101,4 +105,31 @@ export default function Notifications() {
 
 function NotifSkeleton() {
   return <div className="space-y-3 p-3">{[0, 1, 2].map((i) => <div key={i} className="flex gap-3"><Skeleton className="shimmer size-9 rounded-full" /><div className="flex-1 space-y-2"><Skeleton className="shimmer h-4 w-1/2" /><Skeleton className="shimmer h-4 w-3/4" /></div></div>)}</div>
+}
+
+/** Stock alerts are worked out live (not stored), so they sit above the list and clear on their own. */
+function StockAlerts() {
+  const owner = useRole() === "owner"
+  const d = useData(async () => (owner ? await loadStock().catch(() => null) : null), [owner])
+  if (!d.data) return null
+  const s = stockSummary(d.data)
+  if (!s.buy.length && !s.dating.length) return null
+  return (
+    <Card className="mb-4 border-[#3d2f12] py-2">
+      <CardContent className="space-y-1 px-2">
+        {s.buy.length > 0 && <StockRow kind="low" title={`Buy ${s.buy.length} item${s.buy.length === 1 ? "" : "s"} before the next run`} body={s.buy.slice(0, 5).map((r) => `${r.name} (short ${r.short})`).join(", ")} />}
+        {s.dating.length > 0 && <StockRow kind="expiry" title={`${s.dating.length} batch${s.dating.length === 1 ? "" : "es"} dating out`} body={s.dating.slice(0, 4).map((x) => `${x.name} ${shortDate(x.expires_on)}`).join(" · ")} />}
+      </CardContent>
+    </Card>
+  )
+}
+
+function StockRow({ kind, title, body }: { kind: "low" | "expiry"; title: string; body: string }) {
+  const Icon = ICON[kind]
+  return (
+    <Link to={p("/stock")} className="flex items-start gap-3 rounded-xl p-3 transition-colors hover:bg-muted/60">
+      <span className={cn("mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full", TINT[kind])}><Icon className="size-4" /></span>
+      <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{title}</span><span className="mt-0.5 block text-sm text-muted-foreground">{body}</span><span className="mt-1 block text-xs text-muted-foreground">Stock · updates live</span></span>
+    </Link>
+  )
 }

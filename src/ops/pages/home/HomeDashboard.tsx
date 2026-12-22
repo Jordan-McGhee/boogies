@@ -1,8 +1,9 @@
 // Owner Home, top half: the one list of things that need Jordan, the money strip,
 // sales pulse and machine status. Each widget hides itself if its data isn't set up yet.
 import { Link } from "react-router-dom"
-import { AlertTriangle, CircleCheck, Inbox, PackageX, TrendingDown, TrendingUp, WifiOff } from "lucide-react"
-import { fetchParSales, listParOverrides, useData, type Machine } from "@/ops/lib/api"
+import { AlertTriangle, CalendarClock, CircleCheck, ClipboardList, Inbox, PackageX, ShoppingCart, TrendingDown, TrendingUp, WifiOff } from "lucide-react"
+import { listParOverrides, useData, type Machine } from "@/ops/lib/api"
+import { loadStock, parFor, stockSummary } from "@/ops/lib/stock"
 import { parTotals } from "@/ops/lib/parCalc"
 import { VerticalIcon } from "@/ops/lib/verticals"
 import type { LucideIcon } from "lucide-react"
@@ -120,7 +121,7 @@ function MachineTile({ name, icon: Icon, pct, sub, restocked, offline, warn }: {
 function Machines({ machines, vtm }: { machines: Machine[]; vtm: VtmMachine[] }) {
   const minis = machines.filter((m) => m.kind === "mini_market" && !m.soon && m.haha_market_id)
   const ids = minis.map((m) => m.id).join(",")
-  const par = useData(async () => (ids ? (await fetchParSales(ids.split(","))).machines : null), [ids])
+  const par = useData(async () => (ids ? await parFor(ids.split(",")) : null), [ids])
   const ov = useData(listParOverrides)
   const restockOf = (id: string | null) => machines.find((m) => m.id === id)?.last_restock_on ?? null
   return (
@@ -167,6 +168,7 @@ function Machines({ machines, vtm }: { machines: Machine[]; vtm: VtmMachine[] })
 export default function HomeDashboard({ machines, left, right }: { machines: Machine[]; left?: React.ReactNode; right?: React.ReactNode }) {
   const money = useData(async () => { try { return await loadMoney() } catch (e) { if (missingTable(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e))) return null; throw e } })
   const vtm = useData(listVtm)
+  const stock = useData(async () => { try { return await loadStock() } catch { return null } })
   const reqs = useRequests(true)
   const d: MoneyData | null = money.data ?? null
 
@@ -183,6 +185,12 @@ export default function HomeDashboard({ machines, left, right }: { machines: Mac
     if (m.status && m.status !== "online") items.push({ key: `off-${m.machine_no}`, icon: <WifiOff className="text-destructive" />, urgent: true, title: `${vtmName(m.name)} is offline`, sub: m.last_seen ? `Last seen ${shortDate(m.last_seen.slice(0, 10))}` : "Check the machine", to: "/par", action: "Check" })
     const bad = m.aisles.filter((a) => aisleStatus(a) === "out" || aisleStatus(a) === "fault")
     if (bad.length) items.push({ key: `out-${m.machine_no}`, icon: <PackageX className="text-warning" />, title: `${vtmName(m.name)}: ${bad.length} aisle${bad.length === 1 ? "" : "s"} empty or faulted`, sub: bad.slice(0, 3).map((a) => a.product_name ?? `Aisle ${a.aisle_no}`).join(", "), to: "/par", action: "See aisles" })
+  }
+  if (stock.data) {
+    const s = stockSummary(stock.data)
+    if (s.buy.length) items.push({ key: "stock-buy", icon: <ShoppingCart className="text-warning" />, title: `Buy ${s.buy.length} item${s.buy.length === 1 ? "" : "s"} before the next run`, sub: s.buy.slice(0, 4).map((r) => r.name).join(", "), to: "/stock", action: "See stock" })
+    if (s.dating.length) items.push({ key: "stock-dating", icon: <CalendarClock className="text-warning" />, title: `${s.dating.length} batch${s.dating.length === 1 ? "" : "es"} dating out`, sub: s.dating.slice(0, 3).map((x) => `${x.name} ${shortDate(x.expires_on)}`).join(" · "), to: "/stock", action: "See stock" })
+    if (!stock.data.missingSql && s.stale) items.push({ key: "stock-count", icon: <ClipboardList className="text-muted-foreground" />, title: s.countAge === null ? "Count the storage unit" : `Storage count is ${s.countAge} days old`, sub: "A quick count keeps the buy list right.", to: "/stock", action: "Count" })
   }
   items.sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent))
 

@@ -1,0 +1,202 @@
+// Stock page: what's in the storage unit, what the next trips need, what's dating out, and what
+// costs more than it used to. Storage is an estimate:
+//   in storage = last shelf count + bought since − loaded into machines since.
+// Trips don't record quantities, so "loaded" comes from sales: mini markets from HaHa (sales rate
+// up to each machine's last restock), nicotine from VTM units sold since the count.
+import { addDays, daysBetween, today } from "@/ops/lib/format"
+import { fetchParSales, listMachines, listParOverrides, type Machine, type ParMachine } from "@/ops/lib/api"
+import { rowsFor } from "@/ops/lib/parCalc"
+import { listVtm, type VtmMachine } from "@/ops/lib/vtm"
+import { supabase } from "@/ops/lib/supabase"
+
+export type Vert = "mini_market" | "nicotine_tobacco"
+export type Move = { id: string; vertical: Vert; item: string; name: string; kind: "count" | "bought"; qty: number; on_date: string; created_at: string }
+type Prod = { id: string; name: string; category: string | null; shelf_life_days: number | null; case_units: number | null }
+type Batch = { id: string; qty: number; expires_on: string | null; purchased_on: string | null; location: string; machine_id: string | null; product_id: string | null }
+type Line = { name: string; qty: number; amount: number; type: string }
+
+export type StockStatus = "short" | "thin" | "ok" | "uncounted" | "idle"
+export type StockRow = {
+  vertical: Vert; item: string; name: string; productId: string | null; caseUnits: number | null
+  count: Move | null; bought: number; loaded: number; have: number | null; need: number
+  status: StockStatus; short: number; trips: number | null; lastBought: string | null; soonest: string | null
+}
+export type Dating = { id: string; name: string; qty: number; where: string; expires_on: string; days: number }
+export type CostChange = { name: string; vendor: string; from: number; to: number; fromDate: string; toDate: string; pct: number }
+export type StockData = {
+  rows: StockRow[]; dating: Dating[]; costs: CostChange[]; lastCount: string | null
+  missingSql: boolean; vtmUnitsReady: boolean; machines: Machine[]
+}
+
+const missing = (e: { code?: string; message?: string } | null) => !!e && (e.code === "42P01" || e.code === "42703" || /does not exist|schema cache/i.test(e.message ?? ""))
+/** Snacks: 14 days. Short shelf life (fresh food, pastries): 7 days. */
+export const datingWindow = (shelf: number | null) => (shelf && shelf <= 21 ? 7 : 14)
+
+// haha-par is slow and Home asks for it too: share one answer for two minutes.
+let parCache: { key: string; at: number; p: Promise<Record<string, ParMachine>> } | null = null
+export function parFor(ids: string[]) {
+  const key = ids.join(",")
+  if (!parCache || parCache.key !== key || Date.now() - parCache.at > 120_000) {
+    parCache = { key, at: Date.now(), p: fetchParSales(ids).then((r) => r.machines) }
+    parCache.p.catch(() => { parCache = null })
+  }
+  return parCache.p
+}
+
+export async function loadStock(): Promise<StockData> {
+  const t = today()
+  const machines = await listMachines("all")
+  const minis = machines.filter((m) => m.kind === "mini_market" && !m.soon && m.haha_market_id)
+  const [par, ov, vtm, prods, moves, batches, receipts] = await Promise.all([
+    minis.length ? parFor(minis.map((m) => m.id)).catch(() => ({} as Record<string, ParMachine>)) : Promise.resolve({} as Record<string, ParMachine>),
+    listParOverrides(),
+    listVtm().catch(() => [] as VtmMachine[]),
+    supabase.from("ops_products").select("id, name, category, shelf_life_days, case_units"),
+    supabase.from("ops_storage_moves").select("*").order("on_date").order("created_at"),
+    supabase.from("ops_stock_items").select("id, qty, expires_on, purchased_on, location, machine_id, product_id").is("removed_at", null),
+    supabase.from("ops_money_receipts").select("vendor, receipt_date, lines, status").not("receipt_date", "is", null).order("receipt_date"),
+  ])
+  let missingSql = missing(moves.error) || missing(prods.error)
+  let products = (prods.data ?? []) as Prod[]
+  if (prods.error) {
+    if (!missing(prods.error)) throw prods.error
+    const p2 = await supabase.from("ops_products").select("id, name, category, shelf_life_days")
+    if (p2.error) throw p2.error
+    products = (p2.data ?? []).map((p) => ({ ...p, case_units: null })) as Prod[]
+  }
+  if (moves.error && !missing(moves.error)) throw moves.error
+  if (batches.error) throw batches.error
+  const allMoves = (moves.data ?? []) as Move[]
+  const stock = (batches.data ?? []) as Batch[]
+  const prodById = new Map(products.map((p) => [p.id, p]))
+
+  // Latest count per item, and manual purchases after it.
+  const key = (v: Vert, item: string) => `${v}|${item}`
+  const counts = new Map<string, Move>()
+  for (const m of allMoves) if (m.kind === "count") counts.set(key(m.vertical, m.item), m)
+  const after = (c: Move | null, day: string, created?: string) => !c || day > c.on_date || (day === c.on_date && !!created && created > c.created_at)
+
+  // Mini markets: need per product across machines (refill to par at the next trip) and the
+  // estimated units loaded since the count (sales rate up to each machine's last restock).
+  const mini = new Map<string, { name: string; need: number; rates: { rate: number; last: string }[] }>()
+  for (const m of minis) {
+    const d = par[m.id]
+    if (!d) continue
+    const { rows } = rowsFor(m, d, ov, "next")
+    for (const r of rows) {
+      if (!r.product_id || r.par <= 0) continue
+      const e = mini.get(r.product_id) ?? { name: r.name, need: 0, rates: [] }
+      e.need += Math.max(0, r.par - r.left)
+      e.rates.push({ rate: r.rate, last: d.last_restock })
+      mini.set(r.product_id, e)
+    }
+  }
+  // Products bought or counted but not in any layout still get a row.
+  for (const m of allMoves) if (m.vertical === "mini_market" && !mini.has(m.item)) mini.set(m.item, { name: m.name, need: 0, rates: [] })
+
+  const rows: StockRow[] = []
+  for (const [pid, e] of mini) {
+    const p = prodById.get(pid)
+    const c = counts.get(key("mini_market", pid)) ?? null
+    const cu = p?.case_units ?? 1
+    const mine = stock.filter((s) => s.product_id === pid && s.location === "storage")
+    const bought = mine.filter((s) => s.purchased_on && after(c, s.purchased_on)).reduce((a, s) => a + s.qty * cu, 0)
+      + allMoves.filter((m) => m.vertical === "mini_market" && m.item === pid && m.kind === "bought" && after(c, m.on_date, m.created_at)).reduce((a, m) => a + m.qty, 0)
+    const loaded = c ? Math.round(e.rates.reduce((a, r) => a + r.rate * Math.max(0, daysBetween(c.on_date, r.last)), 0)) : 0
+    rows.push(build("mini_market", pid, p?.name ?? e.name, pid, p?.case_units ?? null, c, bought, loaded, Math.round(e.need),
+      mine.map((s) => s.purchased_on).filter(Boolean).sort().pop() ?? null,
+      mine.map((s) => s.expires_on).filter(Boolean).sort()[0] ?? null))
+  }
+
+  // Nicotine: real gaps per product from VTM aisles; loaded = units sold since the count.
+  const nic = new Map<string, number>()
+  for (const m of vtm) for (const a of m.aisles) if (a.product_name) nic.set(a.product_name, (nic.get(a.product_name) ?? 0) + Math.max(0, a.max_stock - a.current_stock))
+  for (const m of allMoves) if (m.vertical === "nicotine_tobacco" && !nic.has(m.item)) nic.set(m.item, 0)
+  const nicCounted = [...counts.values()].filter((c) => c.vertical === "nicotine_tobacco")
+  const since = nicCounted.map((c) => c.on_date).sort()[0]
+  let vtmUnitsReady = true
+  let sold: { product_name: string; day: string; units: number }[] = []
+  if (since) {
+    const u = await supabase.from("ops_vtm_units_daily").select("product_name, day, units").gt("day", since)
+    if (u.error) { if (!missing(u.error)) throw u.error; vtmUnitsReady = false } else sold = u.data ?? []
+  }
+  for (const [name, need] of nic) {
+    const c = counts.get(key("nicotine_tobacco", name)) ?? null
+    const bought = allMoves.filter((m) => m.vertical === "nicotine_tobacco" && m.item === name && m.kind === "bought" && after(c, m.on_date, m.created_at)).reduce((a, m) => a + m.qty, 0)
+    const loaded = c ? sold.filter((s) => s.product_name === name && s.day > c.on_date).reduce((a, s) => a + s.units, 0) : 0
+    const last = allMoves.filter((m) => m.item === name && m.kind === "bought").map((m) => m.on_date).pop() ?? null
+    rows.push(build("nicotine_tobacco", name, name, null, null, c, bought, loaded, need, last, null))
+  }
+  if (missingSql) vtmUnitsReady = false
+  rows.sort((a, b) => RANK[a.status] - RANK[b.status] || b.short - a.short || a.name.localeCompare(b.name))
+
+  // Dating out: dated batches in storage or machines, inside their window.
+  const dating: Dating[] = []
+  for (const s of stock) {
+    if (!s.expires_on) continue
+    const p = s.product_id ? prodById.get(s.product_id) : null
+    const days = daysBetween(t, s.expires_on)
+    if (days > datingWindow(p?.shelf_life_days ?? null)) continue
+    const where = s.location === "machine" ? machines.find((m) => m.id === s.machine_id)?.name ?? "machine" : "storage"
+    dating.push({ id: s.id, name: p?.name ?? "Item", qty: s.qty, where, expires_on: s.expires_on, days })
+  }
+  dating.sort((a, b) => a.expires_on.localeCompare(b.expires_on))
+
+  const lastCount = allMoves.filter((m) => m.kind === "count").map((m) => m.on_date).sort().pop() ?? null
+  if (!allMoves.length && moves.error) missingSql = true
+  return { rows, dating, costs: costChanges(receipts.data ?? []), lastCount, missingSql, vtmUnitsReady, machines }
+}
+
+const RANK: Record<StockStatus, number> = { short: 0, thin: 1, uncounted: 2, ok: 3, idle: 4 }
+
+function build(vertical: Vert, item: string, name: string, productId: string | null, caseUnits: number | null, count: Move | null,
+  bought: number, loaded: number, need: number, lastBought: string | null, soonest: string | null): StockRow {
+  const have = count ? Math.max(0, count.qty + bought - loaded) : null
+  let status: StockStatus, short = 0, trips: number | null = null
+  if (have === null) status = need > 0 ? "uncounted" : "idle"
+  else if (need <= 0) { status = have > 0 ? "ok" : "idle" }
+  else {
+    trips = Math.floor(have / need)
+    short = Math.max(0, need - have)
+    status = have < need ? "short" : have < need * 2 ? "thin" : "ok"
+  }
+  return { vertical, item, name, productId, caseUnits, count, bought, loaded, have, need, status, short, trips, lastBought, soonest }
+}
+
+/** Unit cost per receipt line name, first purchase vs latest. Only names bought at least twice. */
+function costChanges(receipts: { vendor: string | null; receipt_date: string; lines: Line[] | null; status: string }[]): CostChange[] {
+  const seen = new Map<string, { name: string; vendor: string; first: [number, string]; last: [number, string] }>()
+  for (const r of receipts) {
+    if (r.status === "personal" || r.status === "error") continue
+    for (const l of r.lines ?? []) {
+      if (l.type !== "stock" || !(l.qty > 0) || !(l.amount > 0) || /not itemized|not readable/i.test(l.name)) continue
+      const unit = Math.round((l.amount / l.qty) * 100) / 100
+      const k = `${(r.vendor ?? "").toLowerCase()}|${l.name.toLowerCase().replace(/\s+/g, " ").trim()}`
+      const e = seen.get(k)
+      if (!e) seen.set(k, { name: l.name, vendor: r.vendor ?? "", first: [unit, r.receipt_date], last: [unit, r.receipt_date] })
+      else e.last = [unit, r.receipt_date]
+    }
+  }
+  return [...seen.values()]
+    .filter((e) => e.last[1] > e.first[1] && Math.abs(e.last[0] - e.first[0]) >= 0.05)
+    .map((e) => ({ name: e.name, vendor: e.vendor, from: e.first[0], to: e.last[0], fromDate: e.first[1], toDate: e.last[1], pct: (e.last[0] - e.first[0]) / e.first[0] }))
+    .sort((a, b) => b.pct - a.pct)
+}
+
+export async function saveMoves(rows: { vertical: Vert; item: string; name: string; kind: "count" | "bought"; qty: number; on_date: string }[]) {
+  if (!rows.length) return
+  const { error } = await supabase.from("ops_storage_moves").insert(rows)
+  if (error) throw error
+}
+
+export async function setCaseUnits(productId: string, n: number | null) {
+  const { error } = await supabase.from("ops_products").update({ case_units: n }).eq("id", productId)
+  if (error) throw error
+}
+
+/** Short version for Home and Notifications. */
+export function stockSummary(d: StockData) {
+  const buy = d.rows.filter((r) => r.status === "short")
+  const countAge = d.lastCount ? daysBetween(d.lastCount, today()) : null
+  return { buy, dating: d.dating, countAge, stale: countAge === null || countAge > 30, nextWeek: addDays(today(), 7) }
+}

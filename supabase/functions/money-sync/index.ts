@@ -299,7 +299,7 @@ function vtmTime(day: string, end = false) { return `${day} ${end ? "23:59:59" :
 
 type VtmMachine = { machineNo: string; name?: string; status?: string; lastSeen?: string; expireDate?: string };
 type VtmAisle = { machineNo?: string; aisleNo: number; productName?: string; productImageUrl?: string; currentStock?: number; maxStock?: number; alertThreshold?: number; sellingPrice?: number; faulted?: boolean };
-type VtmOrder = { machineNo: string; quantity?: number; sellingPrice?: number; paidPrice?: number; cogs?: number; payStatus?: string; buyTime: string };
+type VtmOrder = { machineNo: string; productName?: string; quantity?: number; sellingPrice?: number; paidPrice?: number; cogs?: number; payStatus?: string; buyTime: string };
 
 async function syncVtm(span: Span) {
   if (!Deno.env.get("VTM_API_KEY")) return { skipped: "No VTM key yet" };
@@ -351,6 +351,7 @@ async function syncVtm(span: Span) {
     rows.set(`${id}|${d}`, { machine_id: id, day: d, source: "vtm", gross: 0, tax: 0, refunds: 0, orders: 0, units: 0, cogs: 0, cogs_missing_units: 0 });
   }
   const states = new Map<string, number>();
+  const units = new Map<string, number>();
   for (const o of orders) {
     states.set(o.payStatus ?? "?", (states.get(o.payStatus ?? "?") ?? 0) + 1);
     const id = byNo.get(o.machineNo);
@@ -365,6 +366,7 @@ async function syncVtm(span: Span) {
     row.gross += paid;
     row.tax += Math.max(0, paid - num(o.sellingPrice) * q);
     row.orders += 1; row.units += q;
+    if (o.productName) { const k = `${o.machineNo}|${easternDay(o.buyTime)}|${o.productName}`; units.set(k, (units.get(k) ?? 0) + q) }
     if (num(o.cogs) > 0) row.cogs += num(o.cogs); else row.cogs_missing_units += q;
   }
   const out = [...rows.values()].map((r) => ({ ...r, gross: round2(r.gross), tax: round2(r.tax), refunds: round2(r.refunds), cogs: round2(r.cogs), updated_at: new Date().toISOString() }));
@@ -372,7 +374,14 @@ async function syncVtm(span: Span) {
     const { error } = await db.from("ops_money_sales_daily").upsert(out.slice(i, i + 500));
     if (error) throw error;
   }
-  return { machines: vm.length, linked: byNo.size, aisles: aisles.length, orders: orders.length, statuses: Object.fromEntries(states), rows: out.length };
+  // Units per product per day (Stock page). Skipped quietly until the storage SQL is run.
+  const urows = [...units].map(([k, n]) => { const [machine_no, day, product_name] = k.split("|"); return { machine_no, day, product_name, units: n, updated_at: new Date().toISOString() } });
+  let unitsNote: string | number = urows.length;
+  for (let i = 0; i < urows.length; i += 500) {
+    const { error } = await db.from("ops_vtm_units_daily").upsert(urows.slice(i, i + 500));
+    if (error) { unitsNote = error.message; break }
+  }
+  return { units: unitsNote, machines: vm.length, linked: byNo.size, aisles: aisles.length, orders: orders.length, statuses: Object.fromEntries(states), rows: out.length };
 }
 
 // ───────────────────────── Bill reminders ─────────────────────────

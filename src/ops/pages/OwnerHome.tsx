@@ -58,7 +58,7 @@ export default function OwnerHome() {
           <CardHeader>
             <CardTitle>Expiring soon</CardTitle>
             <CardDescription>Next {EXPIRY_WINDOW_DAYS} days</CardDescription>
-            <CardAction><Button asChild size="sm"><Link to={p("/stock")}><Plus /> Log new stock</Link></Button></CardAction>
+            <CardAction><Button asChild size="sm"><Link to={p("/stock/log")}><Plus /> Log new stock</Link></Button></CardAction>
           </CardHeader>
           <CardContent className="divide-y">
             {expiring.error && <LoadError message={expiring.error} retry={expiring.reload} />}
