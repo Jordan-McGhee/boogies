@@ -73,11 +73,13 @@ function receiptSchema(catIds: string[]) {
 function statementSchema(catIds: string[]) {
   return {
     type: "object", additionalProperties: false,
-    required: ["period_start", "period_end", "closing_balance", "card_last4", "lines"],
+    required: ["period_start", "period_end", "closing_balance", "payment_due_date", "minimum_payment", "card_last4", "lines"],
     properties: {
       period_start: DATE,
       period_end: DATE,
       closing_balance: { type: ["number", "null"], description: "new balance owed at the end of the period, positive" },
+      payment_due_date: { ...DATE, description: "payment due date printed on the statement, YYYY-MM-DD, or null" },
+      minimum_payment: { type: ["number", "null"], description: "minimum payment due printed on the statement, or null" },
       card_last4: { type: ["string", "null"] },
       lines: {
         type: "array",
@@ -205,10 +207,13 @@ Use card_payment for payments made to this card. Use null when unsure.`;
       return [i];
     }));
   }
-  const { error: upErr } = await admin.from("ops_money_statements").update({
+  const row = {
     period_start: out.period_start, period_end: out.period_end, closing_balance: out.closing_balance,
     lines: lines.map((l, i) => ({ ...l, already: dupes.has(i) })), status: "review", error: null,
-  }).eq("id", id);
+  };
+  let { error: upErr } = await admin.from("ops_money_statements").update({ ...row, payment_due: out.payment_due_date, minimum_due: out.minimum_payment }).eq("id", id);
+  // Before the statement-due SQL is run those two columns don't exist; save the rest.
+  if (upErr && /payment_due|minimum_due/.test(upErr.message)) ({ error: upErr } = await admin.from("ops_money_statements").update(row).eq("id", id));
   if (upErr) throw upErr;
   return { ok: true, lines: lines.length, already: dupes.size };
 }

@@ -270,7 +270,7 @@ function ExpenseDetail({ d, c, from }: { d: MoneyData; c: ReturnType<typeof pnlC
         <div className="mt-2 space-y-1.5 rounded-lg border border-dashed border-warning/40 bg-warning/5 p-2.5">
           <p className="text-[11px] font-bold uppercase tracking-widest text-warning">Not in the total yet</p>
           {c.loose.length > 0 && group("loose", <>No category yet · <TextLink to="/money/ledger">sort them</TextLink></>, -c.loose.reduce((s, x) => s + x.amount, 0), c.loose, true)}
-          {c.noStatement.length > 0 && <p className="pl-5.5 text-xs text-warning">No {monthShort(from)} statement yet for {c.noStatement.map((a) => a.name).join(", ")}, so purchases on those cards (Amazon and the like) aren't here. <TextLink to="/money/ledger#statements">Upload statements</TextLink></p>}
+          {c.noStatement.length > 0 && <p className="pl-5.5 text-xs text-warning">No {monthShort(from)} statement yet for {c.noStatement.map((a) => a.name).join(", ")}, so purchases on those cards (Amazon and the like) aren't here. <TextLink to="/money/statements">Upload statements</TextLink></p>}
         </div>
       )}
     </>

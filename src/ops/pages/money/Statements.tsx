@@ -1,0 +1,203 @@
+// Statements: one section per account. Cards take an uploaded statement (PDF, CSV or photo); the AI
+// reads it, Jordan checks the lines, and saving adds the new lines to the ledger, sets the balance,
+// and moves the card's statement bill to the new due date and amount. Every statement stays viewable.
+import { useEffect, useRef, useState } from "react"
+import { ChevronDown, ExternalLink, FileUp } from "lucide-react"
+import { toast } from "sonner"
+import { cn } from "@/lib/utils"
+import { AiTag } from "@/ops/components/Ai"
+import { fullDate, shortDate, when } from "@/ops/lib/format"
+import { addStatement, confirmStatement, receiptUrl, statementBillUpdate, statementsDue, usd, type Account, type Statement, type StatementLine } from "@/ops/lib/money"
+import { useMoney } from "@/ops/lib/moneyUi"
+import { Badge } from "@/ops/ui/badge"
+import { Button } from "@/ops/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ops/ui/card"
+import { Checkbox } from "@/ops/ui/checkbox"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ops/ui/collapsible"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/ops/ui/sheet"
+import { Spinner } from "@/ops/ui/spinner"
+import { CatSelect } from "./parts"
+
+async function openFile(path: string) {
+  // Open the tab first so the browser doesn't block it as a pop-up, then point it at the signed link.
+  const w = window.open("", "_blank")
+  const url = await receiptUrl(path)
+  if (url && w) w.location.href = url
+  else { w?.close(); toast.error("Couldn't open the file") }
+}
+
+export default function Statements() {
+  const { d, reload } = useMoney()
+  const [open, setOpen] = useState<Statement | null>(null)
+  const reading = d.statements.some((s) => s.status === "reading")
+  useEffect(() => {
+    if (!reading) return
+    const id = setInterval(() => { void reload() }, 6000)
+    return () => clearInterval(id)
+  }, [reading, reload])
+  const cards = d.accounts.filter((a) => a.feed !== "mercury")
+  const live = d.accounts.filter((a) => a.feed === "mercury")
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>Card and loan statements</CardTitle>
+          <CardDescription>Drop a statement on a card (PDF, CSV or a photo). Once you check it, the new lines go into the ledger, the balance updates, and the card's bill moves to the new due date and amount.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {cards.map((a) => <AccountRow key={a.id} a={a} onOpen={setOpen} />)}
+          {!cards.length && <p className="text-sm text-muted-foreground">No cards yet. Add cards and loans on Bills & debt.</p>}
+        </CardContent>
+      </Card>
+      {live.length > 0 && (
+        <Card>
+          <CardHeader><CardTitle>Live feeds</CardTitle><CardDescription>Mercury updates every hour, so it needs no statements.</CardDescription></CardHeader>
+          <CardContent className="divide-y">
+            {live.map((a) => (
+              <div key={a.id} className="flex items-center gap-3 py-2.5 text-sm">
+                <span className={cn("size-2 rounded-full", a.balance_updated_at ? "bg-success" : "bg-warning")} />
+                <span className="flex-1 font-medium">{a.name}</span>
+                <span className="text-xs text-muted-foreground">{a.balance_updated_at ? when(a.balance_updated_at) : "not synced yet"}{a.balance !== null && ` · ${a.kind === "card" ? "owed" : "balance"} ${usd(a.balance, true)}`}</span>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+      <StatementSheet s={open} onClose={() => setOpen(null)} onSaved={async () => { setOpen(null); await reload() }} />
+    </div>
+  )
+}
+
+function AccountRow({ a, onOpen }: { a: Account; onOpen: (s: Statement) => void }) {
+  const { d, reload } = useMoney()
+  const input = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const [drag, setDrag] = useState(false)
+  const due = statementsDue(d.accounts, d.statements).find((x) => x.account.id === a.id)
+  const mine = d.statements.filter((s) => s.account_id === a.id).sort((x, y) => (y.period_end ?? y.created_at).localeCompare(x.period_end ?? x.created_at))
+  const pending = mine.filter((s) => s.status !== "done")
+  const done = mine.filter((s) => s.status === "done")
+  const upload = async (file: File | undefined) => {
+    if (!file) return
+    setBusy(true)
+    try { await addStatement(a.id, file); toast.success("Statement uploaded", { description: "Reading it now. It'll be ready to check in a minute or two." }); await reload() }
+    catch (e) { toast.error("Couldn't upload", { description: e instanceof Error ? e.message : String(e) }) }
+    finally { setBusy(false) }
+  }
+  return (
+    <div
+      onDragOver={(e) => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
+      onDrop={(e) => { e.preventDefault(); setDrag(false); void upload(e.dataTransfer.files?.[0]) }}
+      className={cn("rounded-lg border p-3 transition-colors", drag && "border-primary bg-primary/5")}>
+      <input ref={input} type="file" accept="application/pdf,text/csv,.csv,image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void upload(f) }} />
+      <div className="flex flex-wrap items-center gap-3">
+        <span className={cn("size-2 rounded-full", a.feed === "manual" ? "bg-muted-foreground" : due?.late ? "bg-warning" : "bg-success")} />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold">{a.name}{a.last4 && <span className="ml-1 font-normal text-muted-foreground">•• {a.last4}</span>}{a.is_personal && <span className="ml-2 text-xs font-normal text-warning">personal card</span>}</p>
+          <p className="text-xs text-muted-foreground">
+            {a.balance !== null ? `Owed ${usd(a.balance, true)}${a.balance_as_of ? ` as of ${shortDate(a.balance_as_of)}` : ""}` : "No balance yet"}
+            {" · "}{due?.last ? `last statement ended ${shortDate(due.last)}` : "no statements yet"}
+            {due?.late && a.feed === "statement" && <span className="text-warning"> · next one is due</span>}
+          </p>
+        </div>
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => input.current?.click()}>{busy ? <Spinner /> : <FileUp />} Upload</Button>
+      </div>
+      {pending.map((p) => (
+        <div key={p.id} className="mt-2 flex flex-wrap items-center gap-2 pl-5 text-xs">
+          {p.status === "reading" && <span className="flex items-center gap-2 text-muted-foreground"><Spinner className="size-3" /> Reading statement…</span>}
+          {p.status === "error" && <span className="text-destructive">Couldn't read it: {p.error ?? "unknown error"}</span>}
+          {p.status === "review" && <button type="button" onClick={() => onOpen(p)} className="font-semibold text-primary underline underline-offset-2">Statement ready to check ({(p.lines ?? []).length} lines)</button>}
+          <button type="button" onClick={() => openFile(p.storage_path)} className="flex items-center gap-1 text-muted-foreground underline underline-offset-2"><ExternalLink className="size-3" />View file</button>
+        </div>
+      ))}
+      {done.length > 0 && (
+        <Collapsible className="mt-2 pl-5">
+          <CollapsibleTrigger className="group flex items-center gap-1 text-xs font-semibold text-primary"><ChevronDown className="size-3.5 transition-transform group-data-[state=open]:rotate-180" />{done.length} statement{done.length === 1 ? "" : "s"}</CollapsibleTrigger>
+          <CollapsibleContent>
+            <div className="mt-2 divide-y rounded-md border text-xs">
+              {done.map((s) => (
+                <div key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+                  <span className="min-w-36 font-medium">{s.period_start && s.period_end ? `${shortDate(s.period_start)} to ${fullDate(s.period_end)}` : `Uploaded ${shortDate(s.created_at.slice(0, 10))}`}</span>
+                  <span className="tabular-nums">Balance {usd(s.closing_balance, true)}</span>
+                  {s.payment_due && <span className="text-muted-foreground">Due {shortDate(s.payment_due)}{s.minimum_due ? ` · min ${usd(s.minimum_due, true)}` : ""}</span>}
+                  <span className="text-muted-foreground">{s.added} lines added</span>
+                  <span className="ml-auto flex gap-3">
+                    <button type="button" onClick={() => onOpen(s)} className="text-primary underline underline-offset-2">Lines</button>
+                    <button type="button" onClick={() => openFile(s.storage_path)} className="flex items-center gap-1 text-primary underline underline-offset-2"><ExternalLink className="size-3" />View file</button>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
+      )}
+    </div>
+  )
+}
+
+export function StatementSheet({ s, onClose, onSaved }: { s: Statement | null; onClose: () => void; onSaved: () => Promise<void> }) {
+  const { d } = useMoney()
+  const [lines, setLines] = useState<StatementLine[]>([])
+  const [busy, setBusy] = useState(false)
+  const [updateBill, setUpdateBill] = useState(true)
+  useEffect(() => { setLines(s?.lines ?? []); setUpdateBill(true) }, [s])
+  if (!s) return <Sheet open={false} />
+  const done = s.status === "done"
+  const account = d.accounts.find((a) => a.id === s.account_id)
+  const bill = statementBillUpdate(s, account, d.bills, d.accounts)
+  const fresh = lines.filter((l) => !l.already)
+  const save = async () => {
+    setBusy(true)
+    try {
+      const n = await confirmStatement(s, lines, bill && updateBill ? { id: bill.bill.id, next_due: bill.next_due, amount: bill.amount } : null)
+      const open = fresh.filter((l) => !l.category_id).length
+      const spent = fresh.reduce((t, l) => t + (l.amount < 0 ? -l.amount : 0), 0)
+      toast.success(`${n} lines added to the ledger`, { description: [`${usd(spent, true)} in new charges.`, open ? `${open} need a category (in Needs you).` : "All categorized.", s.closing_balance !== null ? `Balance set to ${usd(s.closing_balance, true)}.` : "", bill && updateBill ? `${bill.bill.name} now due ${shortDate(bill.next_due)}, ${usd(bill.amount, true)}.` : ""].filter(Boolean).join(" "), duration: 10000 })
+      await onSaved()
+    } catch (e) { toast.error("Couldn't save", { description: e instanceof Error ? e.message : String(e) }) }
+    finally { setBusy(false) }
+  }
+  return (
+    <Sheet open onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-2xl">
+        <SheetHeader>
+          <SheetTitle className="font-heading text-2xl uppercase">{account?.name} statement</SheetTitle>
+          <SheetDescription className="flex flex-wrap items-center gap-x-2">
+            <AiTag />{s.period_start && s.period_end ? `${shortDate(s.period_start)} to ${shortDate(s.period_end)}` : "Period not found"} · closing balance {usd(s.closing_balance, true)}
+            {s.payment_due && ` · due ${shortDate(s.payment_due)}`}{s.minimum_due ? ` · minimum ${usd(s.minimum_due, true)}` : ""}
+            {" · "}{done ? `${s.added} lines added` : `${fresh.length} new, ${lines.length - fresh.length} already in the ledger`}
+          </SheetDescription>
+          <div className="pt-1"><button type="button" onClick={() => openFile(s.storage_path)} className="flex items-center gap-1 text-sm text-primary underline underline-offset-2"><ExternalLink className="size-3.5" />View the statement</button></div>
+        </SheetHeader>
+        <div className="space-y-4 px-4 pb-8">
+          <div className="divide-y rounded-lg border">
+            {lines.map((l, i) => (
+              <div key={i} className={cn("flex flex-wrap items-center gap-2 px-3 py-2 text-sm", l.already && "opacity-50")}>
+                <span className="w-14 text-muted-foreground">{shortDate(l.date)}</span>
+                <span className="min-w-0 flex-1 truncate" title={l.description}>{l.description}</span>
+                {l.already ? <Badge className="bg-muted text-muted-foreground">already in</Badge>
+                  : done ? null
+                  : <CatSelect cats={d.cats} value={l.category_id} onChange={(v) => setLines(lines.map((x, k) => k === i ? { ...x, category_id: v } : x))} className="h-7 w-44 text-xs" />}
+                <span className={cn("w-24 text-right tabular-nums", l.amount > 0 && "text-success")}>{usd(l.amount, true)}</span>
+              </div>
+            ))}
+          </div>
+          {!done && (
+            <>
+              {bill ? (
+                <label className="flex items-start gap-2 rounded-lg border p-3 text-sm">
+                  <Checkbox checked={updateBill} onCheckedChange={(v) => setUpdateBill(v === true)} className="mt-0.5" />
+                  <span>Update <b>{bill.bill.name}</b>: due {shortDate(bill.bill.next_due)} → <b>{shortDate(bill.next_due)}</b>, {usd(bill.bill.amount, true)} → <b>{usd(bill.amount, true)}</b>
+                    <span className="block text-xs text-muted-foreground">{bill.promo ? "0% card, so the bill is the minimum payment." : "Paid in full, so the bill is the whole statement balance."}</span></span>
+                </label>
+              ) : (
+                <p className="text-xs text-muted-foreground">{s.payment_due ? "No statement bill for this card on Bills & debt, so only the ledger and balance update." : "No due date read off this statement, so its bill isn't changed."}</p>
+              )}
+              <Button className="w-full" disabled={busy || (!fresh.length && !bill)} onClick={save}>{busy ? <Spinner /> : null} Add {fresh.length} lines to the ledger{bill && updateBill ? " and update the bill" : ""}</Button>
+            </>
+          )}
+        </div>
+      </SheetContent>
+    </Sheet>
+  )
+}

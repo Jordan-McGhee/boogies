@@ -76,8 +76,10 @@ const TABS = [
   { to: "/money/plan", label: "Plan" },
   { to: "/money/receipts", label: "Receipts" },
   { to: "/money/ledger", label: "Ledger" },
+  { to: "/money/statements", label: "Statements" },
   { to: "/money/bills", label: "Bills & debt" },
   { to: "/money/pnl", label: "P&L" },
+  { to: "/money/tax", label: "Tax" },
 ]
 
 export default function MoneyShell() {
@@ -86,6 +88,7 @@ export default function MoneyShell() {
   const d = data.data
   const toCheck = d ? d.receipts.filter((r) => r.status === "review").length : 0
   const needs = d ? needsAttention(d.txns, d.cats).length : 0
+  const stmts = d ? d.statements.filter((s) => s.status === "review").length : 0
   const ai = useAiReview("money", () => (d ? moneyBrief(d) : {}), LINKS.money)
   const sync = async () => {
     setSyncing(true)
@@ -107,14 +110,14 @@ export default function MoneyShell() {
         <div className="flex flex-wrap gap-2">
           {d && ai.button}
           <Button variant="outline" onClick={sync} disabled={syncing}>{syncing ? <Spinner /> : <RefreshCw />} Sync</Button>
-          <Button variant="outline" asChild><NavLink to={p("/money/ledger#statements")}><FileUp /> Statement</NavLink></Button>
+          <Button variant="outline" asChild><NavLink to={p("/money/statements")}><FileUp /> Statement</NavLink></Button>
           <ReceiptButton onDone={data.reload} />
         </div>
       </PageTitle>
       <div className="no-print -mx-4 mb-6 overflow-x-auto px-4 md:mx-0 md:px-0">
         <nav className="flex w-max gap-1 rounded-xl border bg-card p-1">
           {TABS.map((t) => {
-            const count = t.to.endsWith("receipts") ? toCheck : t.to.endsWith("ledger") ? needs : 0
+            const count = t.to.endsWith("receipts") ? toCheck : t.to.endsWith("ledger") ? needs : t.to.endsWith("statements") ? stmts : 0
             return (
               <NavLink key={t.to} to={p(t.to)} end={t.end} className={({ isActive }) => cn("flex items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 font-heading text-[15px] font-semibold uppercase tracking-wider",
                 isActive ? "bg-gold text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
