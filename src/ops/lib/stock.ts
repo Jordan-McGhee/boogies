@@ -66,9 +66,13 @@ export async function loadStock(): Promise<StockData> {
   }
   if (moves.error && !missing(moves.error)) throw moves.error
   if (batches.error) throw batches.error
-  const allMoves = (moves.data ?? []) as Move[]
+  let allMoves = (moves.data ?? []) as Move[]
   const stock = (batches.data ?? []) as Batch[]
   const prodById = new Map(products.map((p) => [p.id, p]))
+  // HaHa has some products twice under slightly different names (one per machine layout).
+  // Count them as one item in storage, under the first id.
+  const canon = sameProduct(products)
+  allMoves = allMoves.map((m) => (m.vertical === "mini_market" ? { ...m, item: canon(m.item) } : m))
 
   // Latest count per item, and manual purchases after it.
   const key = (v: Vert, item: string) => `${v}|${item}`
@@ -85,10 +89,11 @@ export async function loadStock(): Promise<StockData> {
     const { rows } = rowsFor(m, d, ov, "next")
     for (const r of rows) {
       if (!r.product_id || r.par <= 0) continue
-      const e = mini.get(r.product_id) ?? { name: r.name, need: 0, rates: [] }
+      const id = canon(r.product_id)
+      const e = mini.get(id) ?? { name: prodById.get(id)?.name ?? r.name, need: 0, rates: [] }
       e.need += Math.max(0, r.par - r.left)
       e.rates.push({ rate: r.rate, last: d.last_restock })
-      mini.set(r.product_id, e)
+      mini.set(id, e)
     }
   }
   // Products bought or counted but not in any layout still get a row.
@@ -99,7 +104,7 @@ export async function loadStock(): Promise<StockData> {
     const p = prodById.get(pid)
     const c = counts.get(key("mini_market", pid)) ?? null
     const cu = p?.case_units ?? 1
-    const mine = stock.filter((s) => s.product_id === pid && s.location === "storage")
+    const mine = stock.filter((s) => s.product_id && canon(s.product_id) === pid && s.location === "storage")
     const bought = mine.filter((s) => s.purchased_on && after(c, s.purchased_on)).reduce((a, s) => a + s.qty * cu, 0)
       + allMoves.filter((m) => m.vertical === "mini_market" && m.item === pid && m.kind === "bought" && after(c, m.on_date, m.created_at)).reduce((a, m) => a + m.qty, 0)
     const loaded = c ? Math.round(e.rates.reduce((a, r) => a + r.rate * Math.max(0, daysBetween(c.on_date, r.last)), 0)) : 0
@@ -199,4 +204,32 @@ export function stockSummary(d: StockData) {
   const buy = d.rows.filter((r) => r.status === "short")
   const countAge = d.lastCount ? daysBetween(d.lastCount, today()) : null
   return { buy, dating: d.dating, countAge, stale: countAge === null || countAge > 30, nextWeek: addDays(today(), 7) }
+}
+
+/** Product names that are the same thing in storage. Each group counts under its first name. */
+const SAME = [
+  ["Doritos Nacho Cheese 1.75 oz", "Doritos Nacho Cheese 1.75oz", "Doritos nacho"],
+  ["Cheetos Flaming Hot Crunchy", "CheetosFlamin Hot"],
+  ["Lays Classic 1.5oz", "Lays Original Chips", "Lay's 64ct"],
+  ["Cheez-It Original Baked Snack Crackers", "CHEEZIT ORIGINAL"],
+  ["Gatorade lemon lime 20oz", "Gatorade Thirst Quencher Lemon Lime 20oz"],
+  ["Hershey's Milk Chocolate bar full size", "Hersheys Milk Chocolate"],
+  ["Redbull white peach", "Japanese Redbull White Peach", "Red Bull peach"],
+  ["Big Texas Cinnamon roll", "Big Texas Cinnamon Roll 4 oz"],
+  ["Starbucks Frappuccino, Mocha, 13.7oz", "Starbucks mocha frappuccino"],
+  ["Starbucks Frappuccino Vanilla 13.7oz", "Starbucks vanilla frappuccino"],
+  ["Twix 1.79 oz", "Twix"],
+  ["Sprite 16.9 oz", "Sprite 0.5L"],
+  ["Coke Zero bottle 16.9", "Coke Zero Sugar"],
+  ["Chomps Beef Stick 1.15oz", "Chomps sticks"],
+  ["TRAIL MIX", "Kirkland trail mix"],
+]
+export function sameProduct(products: { id: string; name: string }[]) {
+  const byName = new Map(products.map((p) => [p.name.toLowerCase(), p.id]))
+  const to = new Map<string, string>()
+  for (const g of SAME) {
+    const ids = g.map((n) => byName.get(n.toLowerCase())).filter((x): x is string => !!x)
+    for (const id of ids.slice(1)) to.set(id, ids[0])
+  }
+  return (id: string) => to.get(id) ?? id
 }

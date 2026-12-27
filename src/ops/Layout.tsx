@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { NavLink, Outlet, useLocation } from "react-router-dom"
-import { Home, PackageSearch, ClipboardPlus, Receipt, Route, Boxes, Bell, LogOut, MessageSquareHeart, Gauge, Landmark, Menu, ChevronRight } from "lucide-react"
+import { Home, PackageSearch, ClipboardPlus, Receipt, Route, Boxes, Bell, LogOut, MessageSquareHeart, Gauge, Landmark, Menu, ChevronRight, ShoppingCart } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { NotifBell } from "@/ops/pages/Notifications"
 import { useAuth, useMember } from "@/ops/lib/auth"
@@ -25,6 +25,7 @@ const OWNER = [
   { to: "/pack", label: "Pack", icon: PackageSearch },
   { to: "/trips", label: "Trips", icon: Receipt },
   { to: "/stock", label: "Stock", icon: Boxes },
+  { to: "/shopping", label: "Shopping list", icon: ShoppingCart },
   { to: "/requests", label: "Requests", icon: MessageSquareHeart },
 ]
 // Phone bar for the owner (2026-12-21): four tabs plus More; the rest live in the More sheet.

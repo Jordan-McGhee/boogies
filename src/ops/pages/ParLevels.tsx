@@ -1,4 +1,7 @@
 import { useState } from "react"
+import { useAiReview } from "@/ops/lib/ai"
+import { LINKS, parBrief } from "@/ops/lib/aiData"
+import { listVtm } from "@/ops/lib/vtm"
 import { useSearchParams } from "react-router-dom"
 import { ChevronDown, Info, Pencil, RefreshCw, RotateCcw } from "lucide-react"
 import { toast } from "sonner"
@@ -174,13 +177,19 @@ export default function ParLevels() {
     } catch (e) { toast.error("Couldn't save the par", { description: e instanceof Error ? e.message : String(e) }) }
   }
 
+  const vtmData = useData(async () => (owner ? listVtm() : []), [owner])
+  const ai = useAiReview("par", () => parBrief(machines, sales.data ?? {}, overrides, vtmData.data ?? []), LINKS.par)
   const err = ms.error || sales.error
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="text-4xl leading-none md:text-5xl">Par levels</h1>
-        <VerticalSwitch value={vert} onChange={(v) => setVert(v as Vertical)} />
+        <div className="flex flex-wrap items-center gap-2">
+          {owner && sales.data && ai.button}
+          <VerticalSwitch value={vert} onChange={(v) => setVert(v as Vertical)} />
+        </div>
       </div>
+      {ai.panel && <div className="mt-4">{ai.panel}</div>}
       {vert === "nicotine" ? <div className="mt-4"><ParVtm bare /></div> : <>
       <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
         <p className="max-w-2xl text-sm text-muted-foreground">A rough estimate of what’s left in each machine: a full machine minus what HaHa says sold since the last logged restock.</p>

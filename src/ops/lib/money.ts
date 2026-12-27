@@ -25,6 +25,8 @@ export type Receipt = {
   receipt_date: string | null; total: number | null; tax: number | null; card_last4: string | null; category_id: string | null
   personal_amount: number; lines: ReceiptLine[] | null; status: "reading" | "review" | "done" | "personal" | "error"
   txn_id: string | null; stock_added_at: string | null; error: string | null; created_at: string
+  /** The shopping run it was bought on (missing until the shopping-runs SQL is run). */
+  trip_id?: string | null
 }
 export type StatementLine = { date: string; description: string; amount: number; category_id: string | null; already?: boolean }
 export type Statement = {

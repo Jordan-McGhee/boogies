@@ -48,7 +48,7 @@ async function trips() {
   const cutoff = new Date(Date.now() - 60_000).toISOString();
   const { data, error } = await db.from("ops_trips")
     .select("id, trip_date, hours, miles, owed, notes, source, created_at, ops_members(display_name), ops_trip_machines(note, machines(venue)), ops_trip_flags(kind, item, expires_on, machines(venue))")
-    .is("emailed_at", null).neq("source", "backfill").lte("created_at", cutoff).order("created_at").limit(20);
+    .is("emailed_at", null).neq("source", "backfill").neq("kind", "shopping").lte("created_at", cutoff).order("created_at").limit(20);
   if (error) throw error;
   let sent = 0;
   for (const t of data ?? []) {

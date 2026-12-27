@@ -1,5 +1,8 @@
 import { useMemo, useState } from "react"
-import { Banknote, ChevronDown, Copy, Inbox, Lock, MessageSquareHeart, PackagePlus, Search, ShieldAlert, TriangleAlert, Wrench } from "lucide-react"
+import { AiTag } from "@/ops/components/Ai"
+import { callFunction } from "@/ops/lib/supabase"
+import { Textarea } from "@/ops/ui/textarea"
+import { Banknote, ChevronDown, Copy, Inbox, Lock, Mail, Sparkles, MessageSquareHeart, PackagePlus, Search, ShieldAlert, TriangleAlert, Wrench } from "lucide-react"
 import { toast } from "sonner"
 import { LoadError, PageTitle } from "@/ops/Layout"
 import { addNotices, listProducts } from "@/ops/lib/api"
@@ -153,8 +156,45 @@ function MoneyCard({ r }: { r: Req }) {
             <Button variant="outline" className="uppercase tracking-wide" onClick={() => changeStatus([r.id], r.kind, "denied", what)}>Deny</Button>
           </div>
         )}
+        {r.email && <DraftReply r={r} />}
       </CardContent>
     </Card>
+  )
+}
+
+/** AI drafts a reply; Jordan edits it and sends it from his own email. Nothing is sent from here. */
+function DraftReply({ r }: { r: Req }) {
+  const [text, setText] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const draft = async () => {
+    setBusy(true)
+    try {
+      // Only what the reply needs: no email address or card digits go to the AI.
+      const res = await callFunction<{ reply: string }>("ops-ai", { mode: "reply", request: {
+        kind: r.kind === "refund" ? "refund request" : "overcharge review", status: r.status, amount: cents(r.amount_cents),
+        reason: r.reason, details: r.details, machine: machineName(r), order_date: r.order_date, sent: r.created_at.slice(0, 10),
+      } })
+      setText(res.reply)
+    } catch (e) { toast.error("Couldn't draft a reply", { description: e instanceof Error ? e.message : String(e) }) }
+    finally { setBusy(false) }
+  }
+  const subject = `Your Boogie's ${r.kind === "refund" ? "refund" : "charge"} request`
+  return (
+    <div className="mt-4 border-t pt-4">
+      {text === null ? (
+        <Button variant="outline" size="sm" className="border-primary text-primary" disabled={busy} onClick={draft}>{busy ? <Spinner /> : <Sparkles />} Draft a reply</Button>
+      ) : (
+        <div className="space-y-2">
+          <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground"><AiTag /> Draft reply · edit before sending</p>
+          <Textarea rows={5} value={text} onChange={(e) => setText(e.target.value)} />
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" asChild><a href={`mailto:${encodeURIComponent(r.email ?? "")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`}><Mail /> Open in email</a></Button>
+            <Button size="sm" variant="outline" onClick={() => navigator.clipboard.writeText(text).then(() => toast.success("Reply copied"))}><Copy /> Copy</Button>
+            <Button size="sm" variant="ghost" disabled={busy} onClick={draft}>{busy ? <Spinner /> : <Sparkles />} Redo</Button>
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 

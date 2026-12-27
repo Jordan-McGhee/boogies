@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import { ArrowRight, Camera, ChevronLeft, ChevronRight, Clock, Route, StickyNote } from "lucide-react"
-import { KIND_LABEL, getMachineNotes, useData, type Trip } from "@/ops/lib/api"
+import { KIND_CLS, KIND_LABEL, getMachineNotes, useData, type Trip } from "@/ops/lib/api"
 import { longDate, money, plural, shortDate, today, tsDay } from "@/ops/lib/format"
 import { p } from "@/ops/lib/paths"
 import { cn } from "@/lib/utils"
@@ -21,7 +21,7 @@ function Chip({ t, names, dot, onOpen }: { t: Trip; names: Names; dot: string | 
   return (
     <button type="button" onClick={onOpen} title={`${longDate(t.trip_date)} · ${names(t)}`}
       className={cn("flex w-full items-center gap-1.5 truncate rounded-md px-1.5 py-1 text-left text-[11px] font-semibold normal-case leading-tight tracking-normal transition-colors",
-        t.kind === "nicotine_tobacco" ? "bg-pink-500/15 text-pink-200 hover:bg-pink-500/25" : "bg-secondary text-primary hover:bg-[#2f2a20]")}>
+        t.kind === "nicotine_tobacco" ? "bg-pink-500/15 text-pink-200 hover:bg-pink-500/25" : t.kind === "shopping" ? "bg-sky-500/15 text-sky-200 hover:bg-sky-500/25" : "bg-secondary text-primary hover:bg-[#2f2a20]")}>
       {dot && <span className={cn("size-2 shrink-0 rounded-full", dot)} />}
       <span className="truncate">{names(t)}</span>
     </button>
@@ -37,7 +37,7 @@ function TripSheet({ t, names, owner, onClose }: { t: Trip | null; names: Names;
         {t && <>
           <SheetHeader className="border-b">
             <div className="flex flex-wrap gap-2">
-              <Badge className={t.kind === "nicotine_tobacco" ? "bg-pink-500/15 text-pink-300" : "bg-secondary text-primary"}>{KIND_LABEL[t.kind]}</Badge>
+              <Badge className={KIND_CLS[t.kind]}>{KIND_LABEL[t.kind]}</Badge>
               {t.paid_at ? <Badge className="bg-success/10 text-success">Paid {shortDate(tsDay(t.paid_at))}</Badge>
                 : t.owner_trip ? <Badge variant="outline">Owner trip · not paid out</Badge>
                 : <Badge className="bg-warning/10 text-warning">Unpaid</Badge>}
@@ -127,7 +127,7 @@ export function TripsCalendar({ trips, names, owner }: { trips: Trip[]; names: N
                   <span className={cn("mb-1 inline-flex size-6 items-center justify-center rounded-full text-xs font-semibold", d === t0 ? "bg-brand-pink text-[#121212]" : "text-muted-foreground")}>{Number(d.slice(8))}</span>
                   {/* Chips on bigger screens; dots on phones, where tapping the day lists its trips below. */}
                   <div className="hidden space-y-1 sm:block">{list.map((t) => <Chip key={t.id} t={t} names={names} dot={dotFor(t.member_id)} onOpen={() => setOpen(t)} />)}</div>
-                  <div className="flex flex-wrap gap-1 sm:hidden">{list.map((t) => <span key={t.id} className={cn("size-2 rounded-full", t.kind === "nicotine_tobacco" ? "bg-[#f472b6]" : "bg-[#fad458]")} />)}</div>
+                  <div className="flex flex-wrap gap-1 sm:hidden">{list.map((t) => <span key={t.id} className={cn("size-2 rounded-full", t.kind === "nicotine_tobacco" ? "bg-[#f472b6]" : t.kind === "shopping" ? "bg-sky-400" : "bg-[#fad458]")} />)}</div>
                 </>}
               </div>
             )
@@ -149,6 +149,7 @@ export function TripsCalendar({ trips, names, owner }: { trips: Trip[]; names: N
       <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5"><span className="h-3 w-5 rounded bg-secondary" /> {KIND_LABEL.mini_market}</span>
         <span className="flex items-center gap-1.5"><span className="h-3 w-5 rounded bg-pink-100" /> {KIND_LABEL.nicotine_tobacco}</span>
+        {trips.some((t) => t.kind === "shopping") && <span className="flex items-center gap-1.5"><span className="h-3 w-5 rounded bg-sky-500/30" /> {KIND_LABEL.shopping}</span>}
         {owner && people.length > 1 && people.map(([id, name]) => <span key={id} className="flex items-center gap-1.5"><span className={cn("size-2 rounded-full", dotFor(id))} /> {name}</span>)}
         <span>Tap a trip for details.</span>
       </div>

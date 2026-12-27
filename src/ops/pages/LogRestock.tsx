@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { AiTag } from "@/ops/components/Ai"
 import { Plus, X, Sparkles, CheckCircle2, CloudOff, CalendarClock, PackagePlus, Pin, Save, FileClock, Play, Trash2, CloudCheck } from "lucide-react"
 import { toast } from "sonner"
 import { LoadError, PageTitle } from "@/ops/Layout"
@@ -12,6 +13,8 @@ import { UsualMilesHint } from "@/ops/components/UsualMiles"
 import { useUsualMiles } from "@/ops/lib/usualMiles"
 import { addDays, daysBetween, longDate, money, num, owedFor, plural, shortDate, today, todayLong, tsDay, when } from "@/ops/lib/format"
 import { useMember } from "@/ops/lib/auth"
+import { usd } from "@/ops/lib/money"
+import { lastShoppingMiles, linkReceipts, looseReceipts } from "@/ops/lib/shoppingRuns"
 import { callFunction } from "@/ops/lib/supabase"
 import { Popover, PopoverContent, PopoverTrigger } from "@/ops/ui/popover"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/ops/ui/command"
@@ -27,6 +30,7 @@ import { Skeleton } from "@/ops/ui/skeleton"
 import { Spinner } from "@/ops/ui/spinner"
 import { Toggle } from "@/ops/ui/toggle"
 import { Alert, AlertDescription, AlertTitle } from "@/ops/ui/alert"
+import { Checkbox } from "@/ops/ui/checkbox"
 import { cn } from "@/lib/utils"
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
@@ -567,7 +571,7 @@ function NoteTab({ machines, products, onFix, onDone }: { machines: Machine[] | 
       </Card>
       <Card className="lg:col-span-2">
         <CardHeader className="flex-row items-center justify-between">
-          <div><CardTitle className="text-sm">What we read</CardTitle><CardDescription>Check it, then confirm</CardDescription></div>
+          <div><CardTitle className="flex items-center gap-2 text-sm">What we read <AiTag /></CardTitle><CardDescription>Check it, then confirm</CardDescription></div>
           {state === "reading" && <Badge variant="secondary" className="gap-1.5"><Spinner className="size-3" /> Reading</Badge>}
           {(state === "done" || state === "saving") && <Badge className="gap-1 bg-success text-[#121212]"><CheckCircle2 className="size-3" /> Done</Badge>}
           {state === "idle" && <Badge variant="outline"><Sparkles className="size-3" /> Waiting</Badge>}
@@ -593,6 +597,73 @@ function NoteTab({ machines, products, onFix, onDone }: { machines: Machine[] | 
           </CardFooter>
         )}
       </Card>
+    </div>
+  )
+}
+
+/** Owner's store runs (Costco, Regal, Cali...): date, miles, hours, and that day's receipts. No machines. */
+function ShoppingRunForm() {
+  const me = useMember()
+  const [date, setDate] = useState(today())
+  const [hours, setHours] = useState("")
+  const [miles, setMiles] = useState("")
+  const [notes, setNotes] = useState("")
+  const [pick, setPick] = useState<string[] | null>(null)
+  const [sending, setSending] = useState(false)
+  const loose = useData(() => looseReceipts(date), [date])
+  const last = useData(() => lastShoppingMiles(me.id), [me.id])
+  const chosen = (loose.data ?? []).filter((r) => (pick ?? (loose.data ?? []).map((x) => x.id)).includes(r.id))
+  const ready = num(miles) > 0 || num(hours) > 0 || chosen.length > 0
+
+  const send = async () => {
+    setSending(true)
+    try {
+      const stores = chosen.map((r) => `${r.vendor ?? "Receipt"} ${usd(r.total, true)}`).join(" · ")
+      const id = await createTrip({
+        kind: "shopping", member_id: me.id, trip_date: date, hours: num(hours), miles: num(miles),
+        notes: [stores, notes.trim()].filter(Boolean).join(" · ") || null, source: "form", machine_ids: [], flags: [],
+      })
+      await linkReceipts(id, chosen.map((r) => r.id))
+      toast.success("Shopping run saved", { description: <>{num(miles)} mi tracked. <TextLink to={`/trips/${id}`}>Open trip</TextLink></> })
+      setDate(today()); setHours(""); setMiles(""); setNotes(""); setPick(null)
+    } catch (e) {
+      toast.error("Couldn't save", { description: e instanceof Error ? e.message : String(e) })
+    } finally { setSending(false) }
+  }
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-5">
+      <Card className="lg:col-span-3">
+        <CardContent className="space-y-7">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+            <div className="col-span-2 sm:col-span-1"><Section title="Date"><DatePicker value={date} max={today()} label="Trip date" className="h-12 w-full" onChange={(d) => { setDate(d); setPick(null) }} /></Section></div>
+            <Section title="Miles">
+              <Input inputMode="decimal" placeholder={last.data ? String(last.data) : "0"} value={miles} onChange={(e) => setMiles(e.target.value)} className="h-12 text-lg" />
+              {last.data && !miles && <button type="button" className="text-xs font-semibold text-primary underline" onClick={() => setMiles(String(last.data))}>Last run: {last.data} mi</button>}
+            </Section>
+            <Section title="Hours" hint="Optional"><Input inputMode="decimal" placeholder="0" value={hours} onChange={(e) => setHours(e.target.value)} className="h-12 text-lg" /></Section>
+          </div>
+          <Section title="Receipts from this day">
+            {(loose.data ?? []).length === 0
+              ? <p className="text-sm text-muted-foreground">None yet. You can upload them later in <TextLink to="/money/receipts">Receipts</TextLink> and tick "Log as a shopping run" to add them to this trip.</p>
+              : <div className="divide-y rounded-lg border">
+                {(loose.data ?? []).map((r) => (
+                  <label key={r.id} className="flex cursor-pointer items-center gap-3 px-3 py-2.5 text-sm">
+                    <Checkbox checked={chosen.some((c) => c.id === r.id)} onCheckedChange={(v) => setPick([...chosen.map((c) => c.id).filter((x) => x !== r.id), ...(v ? [r.id] : [])])} />
+                    <span className="flex-1 font-semibold">{r.vendor ?? "Receipt"}</span><span className="tabular-nums">{usd(r.total, true)}</span>
+                  </label>
+                ))}
+              </div>}
+          </Section>
+          <Section title="Notes" hint="Optional"><Textarea rows={2} placeholder="Stores you hit without a receipt, anything to remember" value={notes} onChange={(e) => setNotes(e.target.value)} /></Section>
+        </CardContent>
+      </Card>
+      <div className="space-y-6 lg:col-span-2">
+        <Button size="lg" className="h-14 w-full text-base" disabled={sending || !ready} onClick={send}>
+          {sending ? <><Spinner /> Saving…</> : "Save shopping run"}
+        </Button>
+        <p className="text-center text-xs text-muted-foreground">Tracked for mileage, never paid out. Scanning a receipt in <TextLink to="/money/receipts">Receipts</TextLink> can log this for you.</p>
+      </div>
     </div>
   )
 }
@@ -624,8 +695,8 @@ export default function LogRestock() {
     <>
       <PageTitle title="Log a restock" sub={todayLong()} />
       {(ms.error || bars.error) && <div className="mb-4"><LoadError message={ms.error ?? bars.error ?? ""} retry={() => { ms.reload(); bars.reload() }} /></div>}
-      <div role="radiogroup" aria-label="Trip type" className="mb-6 grid w-full max-w-md grid-cols-2 gap-1 rounded-xl bg-muted p-1">
-        {(["mini_market", "nicotine_tobacco"] as const).map((k) => (
+      <div role="radiogroup" aria-label="Trip type" className={cn("mb-6 grid w-full gap-1 rounded-xl bg-muted p-1", me.role === "owner" ? "max-w-xl grid-cols-3" : "max-w-md grid-cols-2")}>
+        {(me.role === "owner" ? ["mini_market", "nicotine_tobacco", "shopping"] as const : ["mini_market", "nicotine_tobacco"] as const).map((k) => (
           <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
             className={`rounded-lg px-3 py-2.5 text-xs font-bold uppercase tracking-wider transition-colors ${kind === k ? "bg-card text-primary shadow-sm" : "text-muted-foreground hover:text-primary"}`}>
             {KIND_LABEL[k]}
@@ -633,6 +704,7 @@ export default function LogRestock() {
         ))}
       </div>
       {kind === "nicotine_tobacco" && <BarTripForm machines={bars.data} onDone={bars.reload} />}
+      {kind === "shopping" && <ShoppingRunForm />}
       {kind === "mini_market" && asking && saved.data && (
         <DraftBanner draft={saved.data} machines={ms.data} onDiscard={discard}
           onContinue={() => { setChoice("done"); setTab("form"); setDraft((x) => ({ key: x.key + 1, d: fromSaved(saved.data!.payload), photos: saved.data!.photo_paths })) }} />
@@ -640,7 +712,7 @@ export default function LogRestock() {
       <Tabs value={tab} onValueChange={setTab} className={cn("gap-6", (asking || waiting) && "pointer-events-none opacity-40")} hidden={kind !== "mini_market"} inert={asking || waiting}>
         <TabsList className="h-12 w-full max-w-sm">
           <TabsTrigger value="form" className="text-xs font-bold">Form</TabsTrigger>
-          <TabsTrigger value="note" className="text-xs font-bold">Quick note</TabsTrigger>
+          <TabsTrigger value="note" className="text-xs font-bold">Quick note <AiTag className="ml-1 px-1.5" /></TabsTrigger>
         </TabsList>
         <TabsContent value="form" forceMount hidden={tab !== "form"}>
           {!waiting && <FormTab key={draft.key} machines={ms.data} products={products} initial={draft.d} initialPhotos={draft.photos} onDone={ms.reload} />}

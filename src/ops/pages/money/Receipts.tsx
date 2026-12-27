@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react"
+import { AiTag } from "@/ops/components/Ai"
 import { Input } from "@/ops/ui/input"
 import { Pager } from "@/ops/components/Paged"
 import { PAGE_SIZE, usePaged } from "@/ops/lib/paged"
-import { Package, Trash2, Upload } from "lucide-react"
+import { Link } from "react-router-dom"
+import { Package, ShoppingCart, Trash2, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { useData } from "@/ops/lib/api"
@@ -17,6 +19,9 @@ import { Spinner } from "@/ops/ui/spinner"
 import { ToggleGroup, ToggleGroupItem } from "@/ops/ui/toggle-group"
 import { CatSelect } from "./parts"
 import { selectCls, useMoney } from "@/ops/lib/moneyUi"
+import { useMember } from "@/ops/lib/auth"
+import { p } from "@/ops/lib/paths"
+import { lastShoppingMiles, logShoppingRun, shoppingRunOn } from "@/ops/lib/shoppingRuns"
 
 const STATUS: Record<Receipt["status"], [string, string]> = {
   reading: ["Reading", "bg-muted text-muted-foreground"],
@@ -77,7 +82,7 @@ export default function Receipts() {
         </button>
         <Card className="gap-2 py-4"><CardContent className="space-y-1 px-4 text-xs text-muted-foreground">
           <p className="text-sm font-semibold text-foreground">What happens to each one</p>
-          <p>The AI reads the store, date, total, tax, card and every line.</p>
+          <p className="flex items-center gap-2"><AiTag /> AI reads the store, date, total, tax, card and every line.</p>
           <p>Personal lines are split off so they never count as business costs.</p>
           <p>It finds the matching bank or card charge (same amount within $1, within a few days).</p>
           <p>Stock lines can go straight to Stock, with shelf-life dates like Log stock.</p>
@@ -128,9 +133,19 @@ function ReceiptSheet({ r, onClose, onSaved, products }: { r: Receipt | null; on
   const [addStock, setAddStock] = useState(true)
   const [url, setUrl] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const me = useMember()
+  // Shopping run: on by default for a recent stock receipt that isn't on a run yet.
+  const [run, setRun] = useState(false)
+  const [runMiles, setRunMiles] = useState("")
+  const [runHours, setRunHours] = useState("")
+  const day = r?.receipt_date ?? null
+  const sameDay = useData(() => (day ? shoppingRunOn(me.id, day) : Promise.resolve(null)), [me.id, day])
+  const lastMiles = useData(() => lastShoppingMiles(me.id), [me.id])
 
   useEffect(() => {
     if (!r) return
+    const recent = !r.receipt_date || Date.now() - new Date(r.receipt_date).getTime() < 14 * 864e5
+    setRun(r.trip_id === null && recent && (r.lines ?? []).some((l) => l.type === "stock")); setRunMiles(""); setRunHours("")
     setLines(r.lines ?? []); setCat(r.category_id); setTxn(r.txn_id); // An old receipt's stock is long gone: don't add it to storage (or its dates to Dating out) unless asked.
     setAddStock(!r.stock_added_at && (!r.receipt_date || Date.now() - new Date(r.receipt_date).getTime() < 14 * 864e5)); setUrl(null)
     if (r.storage_path) receiptUrl(r.storage_path).then(setUrl)
@@ -145,11 +160,20 @@ function ReceiptSheet({ r, onClose, onSaved, products }: { r: Receipt | null; on
   const stockCount = lines.filter((l) => l.type === "stock").length
   const acct = (id: string) => d.accounts.find((a) => a.id === id)?.name ?? ""
 
+  // trip_id is undefined until the shopping-runs SQL is run, so the option stays hidden till then.
+  const canRun = r.trip_id === null && !!r.receipt_date
+  const joins = sameDay.data
+  const milesNum = Number(runMiles) || 0
   const save = async () => {
     setBusy(true)
     try {
       await confirmReceipt(r, { txn_id: txn, category_id: cat, lines, addStock: addStock && stockCount > 0 && !r.stock_added_at, products })
-      toast.success("Saved", { description: addStock && stockCount && !r.stock_added_at ? `Books updated and ${stockCount} stock lines added to Stock.` : "Books updated." })
+      let runNote = ""
+      if (canRun && run) {
+        const res = await logShoppingRun({ memberId: me.id, receipt: { id: r.id, vendor: r.vendor, total: r.total, receipt_date: r.receipt_date, trip_id: null }, date: r.receipt_date!, miles: milesNum, hours: Number(runHours) || 0 })
+        runNote = res.created ? " Shopping run logged." : " Added to that day's shopping run."
+      }
+      toast.success("Saved", { description: (addStock && stockCount && !r.stock_added_at ? `Books updated and ${stockCount} stock lines added to Stock.` : "Books updated.") + runNote })
       await onSaved()
     } catch (e) { toast.error("Couldn't save", { description: e instanceof Error ? e.message : String(e) }) }
     finally { setBusy(false) }
@@ -172,7 +196,7 @@ function ReceiptSheet({ r, onClose, onSaved, products }: { r: Receipt | null; on
       <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
         <SheetHeader>
           <SheetTitle className="font-heading text-2xl uppercase">{r.vendor ?? "Receipt"}</SheetTitle>
-          <SheetDescription>{r.status === "error" ? r.error : "Read by AI. Fix anything that's wrong, then save."}</SheetDescription>
+          <SheetDescription className="flex items-center gap-2">{r.status !== "error" && <AiTag />}{r.status === "error" ? r.error : "Read by AI. Fix anything that's wrong, then save."}</SheetDescription>
         </SheetHeader>
         <div className="space-y-5 px-4 pb-8">
           {url && (r.media_type === "application/pdf"
@@ -226,6 +250,25 @@ function ReceiptSheet({ r, onClose, onSaved, products }: { r: Receipt | null; on
                   <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm"><Checkbox checked={addStock} onCheckedChange={(v) => setAddStock(!!v)} /> Add the {stockCount} stock lines to Stock</label>
                 )}
                 {r.stock_added_at && <p className="mt-2 text-xs text-success">Stock lines already added to Stock.</p>}
+              </div>
+            )}
+            {r.trip_id && <p className="flex items-center gap-2 text-xs text-success"><ShoppingCart className="size-3.5" />On a shopping run. <Link to={p(`/trips/${r.trip_id}`)} className="font-semibold underline">Open trip</Link></p>}
+            {canRun && (
+              <div className="space-y-3 rounded-lg border p-3">
+                <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold"><Checkbox checked={run} onCheckedChange={(v) => setRun(!!v)} /><ShoppingCart className="size-4 text-primary" /> Log as a shopping run</label>
+                {run && (joins
+                  ? <p className="text-xs text-muted-foreground">Joins your {shortDate(r.receipt_date!)} shopping run ({joins.miles} mi). Change miles on the trip if this stop added any.</p>
+                  : <>
+                    <div className="grid grid-cols-2 gap-3">
+                      <label className="space-y-1 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Round-trip miles
+                        <Input inputMode="decimal" placeholder={lastMiles.data ? String(lastMiles.data) : "0"} value={runMiles} onChange={(e) => setRunMiles(e.target.value)} className="h-9 text-sm normal-case tracking-normal text-foreground" />
+                      </label>
+                      <label className="space-y-1 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Hours (optional)
+                        <Input inputMode="decimal" placeholder="0" value={runHours} onChange={(e) => setRunHours(e.target.value)} className="h-9 text-sm normal-case tracking-normal text-foreground" />
+                      </label>
+                    </div>
+                    <p className="text-xs text-muted-foreground">{lastMiles.data && !runMiles ? <>Last run was {lastMiles.data} mi. <button type="button" className="font-semibold text-primary underline" onClick={() => setRunMiles(String(lastMiles.data))}>Use it</button>. </> : null}Starts a {shortDate(r.receipt_date!)} trip in Trips. Other receipts from that day join it.</p>
+                  </>)}
               </div>
             )}
             <div className="flex gap-2">

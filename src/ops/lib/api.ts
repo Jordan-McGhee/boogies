@@ -5,8 +5,10 @@ import { PHOTO_BUCKET, callFunction, supabase } from "@/ops/lib/supabase"
 // Add a venue name here before a new machine starts getting restocked; remove it once it does.
 const COMING_SOON = new Set<string>([])
 
-export type TripKind = "mini_market" | "nicotine_tobacco"
-export const KIND_LABEL: Record<TripKind, string> = { mini_market: "Mini market", nicotine_tobacco: "Nicotine & Tobacco" }
+export type TripKind = "mini_market" | "nicotine_tobacco" | "shopping"
+export const KIND_LABEL: Record<TripKind, string> = { mini_market: "Mini market", nicotine_tobacco: "Nicotine & Tobacco", shopping: "Shopping run" }
+/** Badge and calendar chip colours per trip type. */
+export const KIND_CLS: Record<TripKind, string> = { mini_market: "bg-secondary text-primary", nicotine_tobacco: "bg-pink-500/15 text-pink-300", shopping: "bg-sky-500/15 text-sky-300" }
 
 export type Machine = {
   id: string; name: string; type: string; city: string; haha_market_id: string | null
