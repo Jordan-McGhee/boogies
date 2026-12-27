@@ -36,6 +36,15 @@ body { font-family: var(--font-body); background: var(--black); }
   height: 1px;
   background: linear-gradient(90deg, transparent, var(--gold-3) 30%, var(--gold-2) 50%, var(--gold-3) 70%, transparent);
 }
+/* Hero starburst behind Boogie: soft warm rays that fade out from the centre and turn once every 2 minutes. */
+.hero-rays {
+  background: repeating-conic-gradient(from 0deg, rgba(255, 226, 140, 0.07) 0deg 6deg, rgba(0, 0, 0, 0) 6deg 15deg);
+  -webkit-mask-image: radial-gradient(circle, #000 12%, rgba(0, 0, 0, 0.55) 38%, transparent 68%);
+  mask-image: radial-gradient(circle, #000 12%, rgba(0, 0, 0, 0.55) 38%, transparent 68%);
+  animation: hero-rays-spin 120s linear infinite;
+}
+@keyframes hero-rays-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .hero-rays { animation: none; } }
 .font-sub { font-family: var(--font-sub); }
 .font-body { font-family: var(--font-body); }
 

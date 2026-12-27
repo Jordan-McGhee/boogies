@@ -36,6 +36,7 @@ export default function Hero({ currentIndustry, setIndustry }: SectionProps) {
     return (
         <div className="flex w-full flex-col items-center">
             {/* Main Hero Area */}
+            <div className="w-full overflow-hidden">
             <div className="mx-auto flex w-full max-w-7xl flex-col items-center justify-between gap-10 px-6 py-16 lg:flex-row lg:py-20">
                 <motion.div
                     initial={{ opacity: 0, x: -50 }}
@@ -87,9 +88,16 @@ export default function Hero({ currentIndustry, setIndustry }: SectionProps) {
                     transition={{ duration: 0.6 }}
                     className="relative flex justify-center"
                 >
-                    <div className="absolute left-1/2 top-1/2 size-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(250,212,88,0.22),rgba(250,212,88,0)_68%)]" />
-                    <img src={goldBoogie} alt="Boogie, the gold disco-ball mascot" className="relative h-full w-64 object-contain lg:w-96" />
+                    <div className="relative">
+                        {/* Starburst centred on Boogie's disco ball (brand rule), turning slowly. */}
+                        <div aria-hidden className="pointer-events-none absolute left-[41%] top-[45.5%] aspect-square w-[260%] -translate-x-1/2 -translate-y-1/2">
+                            <div className="hero-rays size-full rounded-full" />
+                        </div>
+                        <div aria-hidden className="absolute left-[41%] top-[45.5%] aspect-square w-[110%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(250,212,88,0.22),rgba(250,212,88,0)_68%)]" />
+                        <img src={goldBoogie} alt="Boogie, the gold disco-ball mascot" className="relative h-full w-64 object-contain lg:w-96" />
+                    </div>
                 </motion.div>
+            </div>
             </div>
             <div className="bg-gold-gradient h-1.5 w-full" />
 
