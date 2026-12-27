@@ -65,5 +65,5 @@ jobs:
             flag=""
             case " $NO_VERIFY_JWT " in *" $fn "*) flag="--no-verify-jwt";; esac
             echo "Deploying $fn $flag"
-            supabase functions deploy "$fn" --project-ref "$SUPABASE_PROJECT" $flag
+            supabase functions deploy "$fn" --project-ref "$SUPABASE_PROJECT" --yes $flag
           done
