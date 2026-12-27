@@ -222,6 +222,7 @@ const SAME = [
   ["Sprite 16.9 oz", "Sprite 0.5L"],
   ["Coke Zero bottle 16.9", "Coke Zero Sugar"],
   ["Chomps Beef Stick 1.15oz", "Chomps sticks"],
+  ["TRAIL MIX", "Kirkland trail mix"],
 ]
 export function sameProduct(products: { id: string; name: string }[]) {
   const byName = new Map(products.map((p) => [p.name.toLowerCase(), p.id]))
