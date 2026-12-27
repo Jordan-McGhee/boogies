@@ -5,7 +5,7 @@ import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { p } from "@/ops/lib/paths"
 import { addDays, longDate, shortDate, today } from "@/ops/lib/format"
-import { catKind, dueSoon, moneyNeeds, overview, saveChecks, usd, type MoneyData, type NeedIcon } from "@/ops/lib/money"
+import { catKind, dueSoon, moneyNeeds, overview, saveChecks, setAsideMonth, usd, type MoneyData, type NeedIcon, type SetAsideLine } from "@/ops/lib/money"
 import { booksChecks, healthScore } from "@/ops/lib/score"
 import { TextLink } from "@/ops/components/TextLink"
 import { Badge } from "@/ops/ui/badge"
@@ -28,6 +28,7 @@ export default function Overview() {
       {/* Two independent columns, so neither side leaves a gap when the other is short. */}
       <div className="grid items-start gap-6 lg:grid-cols-5">
         <div className="space-y-6 lg:col-span-3">
+          <SetAside d={d} />
           <Card>
             <CardHeader>
               <CardTitle>Mercury, week by week</CardTitle>
@@ -105,10 +106,51 @@ export function MoneyTiles({ d, compact }: { d: MoneyData; compact?: boolean }) 
   )
 }
 
+const GROUPS: [SetAsideLine["group"], string][] = [["owed", "Already earned, owed out"], ["cards", "Cards to pay in full"], ["bills", "Bills from Mercury"]]
+
+/** What has to come out of Mercury in the next 30 days, grouped, against what's in Mercury now. */
+function SetAside({ d }: { d: MoneyData }) {
+  const s = setAsideMonth(d)
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Set aside: next 30 days</CardTitle>
+        <CardDescription>Everything that leaves Mercury through {longDate(s.end)}. Bills charged to a card are inside that card's payoff.</CardDescription>
+        <CardAction><TextLink to="/money/plan">Plan</TextLink></CardAction>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {GROUPS.map(([g, title]) => {
+          const ls = s.lines.filter((l) => l.group === g)
+          if (!ls.length) return null
+          return (
+            <div key={g}>
+              <div className="mb-1 flex justify-between text-[11px] font-bold uppercase tracking-widest text-muted-foreground"><span>{title}</span><span className="tabular-nums">{usd(ls.reduce((a, l) => a + l.amount, 0), true)}</span></div>
+              <div className="divide-y rounded-lg border">
+                {ls.map((l) => (
+                  <div key={l.label + (l.due ?? "")} className="flex items-center justify-between gap-3 px-3 py-2">
+                    <div className="min-w-0"><p className="truncate text-sm font-medium">{l.label}</p><p className="truncate text-xs text-muted-foreground">{l.due ? `Due ${shortDate(l.due)} · ` : ""}{l.note}</p></div>
+                    <span className="whitespace-nowrap text-sm tabular-nums">{usd(l.amount, true)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )
+        })}
+        <div className="grid grid-cols-3 gap-2 rounded-lg bg-secondary/60 p-3 text-center">
+          <div><p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Set aside</p><p className="font-heading text-xl font-bold tabular-nums">{usd(s.total)}</p></div>
+          <div><p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">In Mercury</p><p className="font-heading text-xl font-bold tabular-nums">{usd(s.cash)}</p></div>
+          <div><p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Left</p><p className={cn("font-heading text-xl font-bold tabular-nums", s.left < 0 ? "text-destructive" : "text-primary")}>{usd(s.left)}</p></div>
+        </div>
+        <p className="text-xs text-muted-foreground">Sales coming in over the month aren't counted, so "Left" is the worst case. The <TextLink to="/money/plan">Plan</TextLink> adds expected sales week by week.</p>
+      </CardContent>
+    </Card>
+  )
+}
+
 const ICON: Record<NeedIcon, React.ReactNode> = {
   alert: <AlertTriangle className="text-destructive" />, wallet: <Wallet className="text-destructive" />, receipt: <ReceiptIcon className="text-primary" />,
   "receipt-bad": <ReceiptIcon className="text-destructive" />, file: <FileWarning className="text-primary" />, "file-muted": <FileWarning className="text-muted-foreground" />,
-  calendar: <CalendarClock className="text-warning" />,
+  calendar: <CalendarClock className="text-warning" />, paid: <CircleCheck className="text-success" />,
 }
 export function NeedIconView({ kind }: { kind: NeedIcon }) { return <span className="[&>svg]:size-5">{ICON[kind]}</span> }
 
