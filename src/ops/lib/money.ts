@@ -33,6 +33,8 @@ export type Statement = {
   id: string; account_id: string; storage_path: string; period_start: string | null; period_end: string | null
   closing_balance: number | null; status: "reading" | "review" | "done" | "error"; lines: StatementLine[] | null
   added: number; skipped: number; error: string | null; created_at: string
+  /** Read off the statement (missing until the statement-due SQL is run). */
+  payment_due?: string | null; minimum_due?: number | null
 }
 export type BillKind = "tax" | "license" | "loan" | "card" | "commission" | "investor" | "rent" | "software" | "insurance" | "other"
 export type Bill = {
@@ -314,8 +316,32 @@ export async function addStatement(accountId: string, file: File) {
   return data.id as string
 }
 
-/** Adds the statement's new lines to the ledger and records the closing balance. */
-export async function confirmStatement(s: Statement, lines: StatementLine[]) {
+/** The card's recurring statement bill (named after the card), if there is one. */
+export function cardBillFor(a: Account, bills: Bill[], accounts: Account[] = []) {
+  const words = (x: string) => x.toLowerCase().replace(/[()]/g, " ").split(/\s+/).filter((w) => w.length > 1 && !["card", "personal", "in", "full", "statement", "minimum", "autopay"].includes(w))
+  const mine = new Set(words(a.name))
+  // Words that name a different card (like "shield") count against a bill.
+  const others = new Set(accounts.filter((x) => x.id !== a.id).flatMap((x) => words(x.name)).filter((w) => !mine.has(w)))
+  const scored = bills.filter((b) => b.active && b.kind === "card" && b.repeat !== "none").map((b) => {
+    const bw = words(b.name)
+    return { b, score: bw.filter((w) => mine.has(w)).length - bw.filter((w) => others.has(w)).length }
+  }).filter((x) => x.score > 0).sort((x, y) => y.score - x.score || x.b.next_due.localeCompare(y.b.next_due))
+  return scored[0]?.b ?? null
+}
+
+/** What a statement would change on the card's bill: pay-in-full cards owe the closing balance, 0% cards the minimum. */
+export function statementBillUpdate(s: Statement, a: Account | undefined, bills: Bill[], accounts: Account[]) {
+  if (!a || !s.payment_due) return null
+  const bill = cardBillFor(a, bills, accounts)
+  if (!bill) return null
+  const promo = !!(a.ends_on && a.ends_on > (s.period_end ?? today()))
+  const amount = promo ? s.minimum_due ?? null : s.closing_balance
+  if (amount === null || amount === undefined) return null
+  return { bill, next_due: s.payment_due, amount: Math.max(0, amount), promo }
+}
+
+/** Adds the statement's new lines to the ledger, records the closing balance, and (if given) updates the card's bill. */
+export async function confirmStatement(s: Statement, lines: StatementLine[], bill?: { id: string; next_due: string; amount: number } | null) {
   const fresh = lines.filter((l) => !l.already && l.amount)
   const seen = new Map<string, number>()
   const rows = fresh.map((l) => {
@@ -335,6 +361,10 @@ export async function confirmStatement(s: Statement, lines: StatementLine[]) {
   }
   if (s.closing_balance !== null && s.period_end) {
     const { error } = await supabase.from("ops_money_balances").upsert({ account_id: s.account_id, as_of: s.period_end, balance: s.closing_balance, source: "statement", updated_at: new Date().toISOString() })
+    if (error) throw error
+  }
+  if (bill) {
+    const { error } = await supabase.from("ops_money_bills").update({ next_due: bill.next_due, amount: bill.amount, amount_is_estimate: false }).eq("id", bill.id)
     if (error) throw error
   }
   const { error } = await supabase.from("ops_money_statements").update({ status: "done", lines, added, skipped: lines.length - added }).eq("id", s.id)
@@ -588,10 +618,10 @@ export function moneyNeeds(d: MoneyData) {
   if (uncategorized) items.push({ key: "uncat", icon: "file", title: `${uncategorized} ledger line${uncategorized === 1 ? "" : "s"} with no category`, sub: "Pick one so the P&L and score are right", to: "/money/ledger", action: "Open" })
   if (noReceipt) items.push({ key: "noreceipt", icon: "file-muted", title: `${noReceipt} cost${noReceipt === 1 ? "" : "s"} over $25 with no receipt`, sub: "Snap the receipt or mark it personal", to: "/money/ledger", action: "Open" })
   for (const s of statementsDue(d.accounts, d.statements).filter((x) => x.late)) {
-    items.push({ key: `stmt-${s.account.id}`, icon: "calendar", title: `Upload the ${s.account.name} statement`, sub: s.last ? `Last one ended ${shortDate(s.last)}` : "None uploaded yet", to: "/money/ledger#statements", action: "Upload" })
+    items.push({ key: `stmt-${s.account.id}`, icon: "calendar", title: `Upload the ${s.account.name} statement`, sub: s.last ? `Last one ended ${shortDate(s.last)}` : "None uploaded yet", to: "/money/statements", action: "Upload" })
   }
   const reading = d.statements.filter((s) => s.status === "review")
-  for (const s of reading) items.push({ key: `stmt-review-${s.id}`, icon: "file", title: "A statement is ready to check", sub: `${d.accounts.find((a) => a.id === s.account_id)?.name ?? "Card"} · ${(s.lines ?? []).length} lines`, to: "/money/ledger#statements", action: "Review" })
+  for (const s of reading) items.push({ key: `stmt-review-${s.id}`, icon: "file", title: "A statement is ready to check", sub: `${d.accounts.find((a) => a.id === s.account_id)?.name ?? "Card"} · ${(s.lines ?? []).length} lines`, to: "/money/statements", action: "Review" })
   return items
 }
 

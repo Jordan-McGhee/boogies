@@ -4,7 +4,7 @@ import { AlertTriangle, CalendarClock, CircleCheck, FileWarning, Receipt as Rece
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { p } from "@/ops/lib/paths"
-import { addDays, longDate, shortDate, today } from "@/ops/lib/format"
+import { addDays, daysBetween, longDate, shortDate, today } from "@/ops/lib/format"
 import { catKind, dueSoon, moneyNeeds, overview, saveChecks, setAsideMonth, usd, type MoneyData, type NeedIcon, type SetAsideLine } from "@/ops/lib/money"
 import { booksChecks, healthScore } from "@/ops/lib/score"
 import { TextLink } from "@/ops/components/TextLink"
@@ -21,7 +21,6 @@ export default function Overview() {
   const { d, reload } = useMoney()
   const o = overview(d)
   const score = healthScore(d)
-  const due = dueSoon(d.bills, 30)
   return (
     <div className="space-y-6">
       <MoneyTiles d={d} />
@@ -36,28 +35,10 @@ export default function Overview() {
             </CardHeader>
             <CardContent><CashChart d={d} floor={o.floor + o.setAside} /></CardContent>
           </Card>
-          <NeedsYou d={d} />
-          <Card>
-            <CardHeader>
-              <CardTitle>Due next 30 days</CardTitle>
-              <CardDescription>Emails go out on each bill's reminder days</CardDescription>
-              <CardAction><TextLink to="/money/bills">All bills</TextLink></CardAction>
-            </CardHeader>
-            <CardContent className="divide-y">
-              {!due.length && <p className="flex items-center gap-2 py-3 text-sm text-muted-foreground"><CircleCheck className="size-4 text-success" /> Nothing due. Add bills on <TextLink to="/money/bills">Bills & debt</TextLink>.</p>}
-              {due.slice(0, 7).map((b) => (
-                <div key={b.id} className="flex items-center justify-between gap-3 py-2.5">
-                  <div className="min-w-0"><p className="truncate text-sm font-medium">{b.name}</p><p className="text-xs text-muted-foreground">{longDate(b.next_due)}{b.autopay ? " · autopay" : ""}</p></div>
-                  <div className="flex items-center gap-2 whitespace-nowrap">
-                    {b.amount ? <span className="text-sm tabular-nums">{usd(b.amount, true)}</span> : null}
-                    <DueBadge days={b.days} />
-                  </div>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
         </div>
-        <Card className="lg:col-span-2">
+        <div className="space-y-6 lg:col-span-2">
+          <NeedsYou d={d} />
+        <Card>
           <CardHeader>
             <CardTitle>Health score</CardTitle>
             <CardDescription>Same 8 areas as your dashboard, from the live books{score.missing ? ` · ${score.missing} need more data` : ""}</CardDescription>
@@ -78,6 +59,7 @@ export default function Overview() {
             <BooksChecklist d={d} reload={reload} />
           </CardContent>
         </Card>
+        </div>
       </div>
     </div>
   )
@@ -111,12 +93,13 @@ const GROUPS: [SetAsideLine["group"], string][] = [["owed", "Already earned, owe
 /** What has to come out of Mercury in the next 30 days, grouped, against what's in Mercury now. */
 function SetAside({ d }: { d: MoneyData }) {
   const s = setAsideMonth(d)
+  const onCards = dueSoon(d.bills, 30).filter((b) => b.amount && d.accounts.find((a) => a.id === b.account_id)?.kind === "card")
   return (
     <Card>
       <CardHeader>
         <CardTitle>Set aside: next 30 days</CardTitle>
-        <CardDescription>Everything that leaves Mercury through {longDate(s.end)}. Bills charged to a card are inside that card's payoff.</CardDescription>
-        <CardAction><TextLink to="/money/plan">Plan</TextLink></CardAction>
+        <CardDescription>Everything that leaves Mercury through {longDate(s.end)}, and when. Emails go out on each bill's reminder days.</CardDescription>
+        <CardAction className="flex gap-3"><TextLink to="/money/bills">All bills</TextLink><TextLink to="/money/plan">Plan</TextLink></CardAction>
       </CardHeader>
       <CardContent className="space-y-4">
         {GROUPS.map(([g, title]) => {
@@ -129,13 +112,29 @@ function SetAside({ d }: { d: MoneyData }) {
                 {ls.map((l) => (
                   <div key={l.label + (l.due ?? "")} className="flex items-center justify-between gap-3 px-3 py-2">
                     <div className="min-w-0"><p className="truncate text-sm font-medium">{l.label}</p><p className="truncate text-xs text-muted-foreground">{l.due ? `Due ${shortDate(l.due)} · ` : ""}{l.note}</p></div>
-                    <span className="whitespace-nowrap text-sm tabular-nums">{usd(l.amount, true)}</span>
+                    <div className="flex items-center gap-2 whitespace-nowrap">
+                      <span className="text-sm tabular-nums">{usd(l.amount, true)}</span>
+                      {l.due ? <DueBadge days={daysBetween(today(), l.due)} /> : <span className="min-w-12" />}
+                    </div>
                   </div>
                 ))}
               </div>
             </div>
           )
         })}
+        {onCards.length > 0 && (
+          <div>
+            <div className="mb-1 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Also due, charged to a card</div>
+            <div className="divide-y rounded-lg border border-dashed">
+              {onCards.map((b) => (
+                <div key={b.id} className="flex items-center justify-between gap-3 px-3 py-2">
+                  <div className="min-w-0"><p className="truncate text-sm">{b.name}</p><p className="truncate text-xs text-muted-foreground">Due {shortDate(b.next_due)} · on {d.accounts.find((a) => a.id === b.account_id)?.name} · counted in that card's payoff</p></div>
+                  <div className="flex items-center gap-2 whitespace-nowrap"><span className="text-sm tabular-nums text-muted-foreground">{usd(b.amount, true)}</span><DueBadge days={b.days} /></div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="grid grid-cols-3 gap-2 rounded-lg bg-secondary/60 p-3 text-center">
           <div><p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Set aside</p><p className="font-heading text-xl font-bold tabular-nums">{usd(s.total)}</p></div>
           <div><p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">In Mercury</p><p className="font-heading text-xl font-bold tabular-nums">{usd(s.cash)}</p></div>
