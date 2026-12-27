@@ -77,7 +77,7 @@ function Gate() {
 }
 
 export default function OpsApp() {
-  useEffect(() => { document.title = "Boogie's Ops" }, [])
+  useEffect(() => { document.title = "BOOGIE'S OPS" }, [])
   return (
     <div className="ops-root min-h-svh bg-background font-sans text-foreground">
       <AuthProvider>
