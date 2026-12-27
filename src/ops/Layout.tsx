@@ -8,6 +8,7 @@ import { useNotifs } from "@/ops/lib/notifs"
 import { newCount, useRequests } from "@/ops/lib/requests"
 import { p } from "@/ops/lib/paths"
 import { ViewAsBanner, ViewAsPicker } from "@/ops/components/ViewAs"
+import { AskBoogie } from "@/ops/components/AskBoogie"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/ops/ui/sheet"
 import mascot from "@/ops/assets/gold-mascot.webp"
 
@@ -89,6 +90,7 @@ export default function Layout() {
 
       {/* Mobile bottom nav */}
       <MobileNav nav={nav} owner={owner} newReqs={newReqs} />
+      <AskBoogie />
     </div>
     </>
   )
