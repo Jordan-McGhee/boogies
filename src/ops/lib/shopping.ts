@@ -7,7 +7,7 @@
 // Quantities and totals are plain math. AI only reviews the list, it never changes it.
 import { addDays, today } from "@/ops/lib/format"
 import { supabase } from "@/ops/lib/supabase"
-import { loadStock, type StockData, type StockRow, type Vert } from "@/ops/lib/stock"
+import { loadStock, nicKind, VAPE_POOL, type StockData, type StockRow, type Vert } from "@/ops/lib/stock"
 import { getSettings, loadMoney, saveChecks } from "@/ops/lib/money"
 import { buildPlan, readPlan, recentBillPayments } from "@/ops/lib/plan"
 
@@ -122,6 +122,7 @@ export async function loadShopping(): Promise<ShopData> {
     const uncounted = r.have === null
     const units = uncounted ? r.need : r.short
     if (units <= 0) continue
+    if (r.item === VAPE_POOL) { lines.push(vapeLine(r, s, prices, uncounted, units, tickFrom)); continue }
     const options = prices.filter((p) => matchScore(r.name, p.name) >= 0.6).sort((a, b) => b.date.localeCompare(a.date))
     let price: Price | null = null
     if (s?.buy_name) price = prices.find((p) => p.name === s.buy_name && (!s.store || p.store === s.store)) ?? null
@@ -158,6 +159,27 @@ export async function loadShopping(): Promise<ShopData> {
   }
   const shop = (settings?.checks?.shopping ?? {}) as { day?: number | null }
   return { lines, stores, freeAfter, friday, missingSql, counted, shopDay: typeof shop.day === "number" ? shop.day : null, stock, prices, skipped }
+}
+
+const VAPE_STORES = ["Regal Wholesale", "Cali Kulture"]
+/** The vape pool: a count of boxes of 5, any flavor, top sellers first, priced at the recent average box. */
+function vapeLine(r: StockRow, s: Saved | null, prices: Price[], uncounted: boolean, units: number, tickFrom: string): ShopLine {
+  const recent = prices.filter((p) => VAPE_STORES.includes(p.store) && nicKind(p.name) === "vape" && p.date >= addDays(today(), -150))
+  const per = recent.map((p) => p.each / packFrom(p.name, "nicotine_tobacco")).filter((x) => x > 2 && x < 30).sort((a, b) => a - b)
+  const store = s?.store ?? (recent.sort((a, b) => b.date.localeCompare(a.date))[0]?.store ?? "Regal Wholesale")
+  const packUnits = s?.pack_units ?? 5
+  const packs = Math.ceil(units / packUnits)
+  const unit = per.length ? per[Math.floor(per.length / 2)] : null
+  const price: Price | null = unit ? { store, name: "Vape box, recent typical price", each: Math.round(unit * packUnits * 100) / 100, date: recent[0]?.date ?? today() } : null
+  const top = (r.pool ?? []).filter((x) => x.sold30 > 0).slice(0, 4).map((x) => x.name)
+  const why = (uncounted ? `Machines have ${r.need} empty vape slots. Storage not counted yet, so check the shelf first.` : `Machines have ${r.need} empty vape slots, storage has about ${r.have}.`)
+    + (top.length ? ` Any flavor works. Top sellers lately: ${top.join(", ")}.` : " Any flavor works.")
+  return {
+    key: `${r.vertical}|${r.item}`, vertical: r.vertical, item: r.item, name: r.name, productId: null,
+    units, packs, packUnits, packUnknown: false, packLabel: `${plural("box", packs)} of ${packUnits}`,
+    store, price, line: price ? Math.round(packs * price.each * 100) / 100 : null, why,
+    guessed: !s?.store, ticked: !!s?.ticked_on && s.ticked_on >= tickFrom, uncounted, saved: s, options: [],
+  }
 }
 
 export async function saveShopItem(v: Vert, item: string, patch: Partial<Omit<Saved, "vertical" | "item">>) {

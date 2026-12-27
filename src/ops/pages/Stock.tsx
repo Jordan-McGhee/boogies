@@ -228,7 +228,11 @@ function StorageTable({ rows: all, reload }: { rows: StockRow[]; reload: () => P
             {!rows.length && <TableRow><TableCell colSpan={7} className="text-muted-foreground">Nothing here yet.</TableCell></TableRow>}
             {paged.rows.map((r) => (
               <TableRow key={r.vertical + r.item}>
-                <TableCell><p className="font-semibold">{r.name}</p><p className="text-xs text-muted-foreground">{r.vertical === "mini_market" ? "Mini market" : "Nicotine"}</p></TableCell>
+                <TableCell>
+                  <p className="font-semibold">{r.name}</p>
+                  <p className="text-xs text-muted-foreground">{r.vertical === "mini_market" ? "Mini market" : r.pool ? "Nicotine · counted as one pool, any flavor fills a slot" : "Nicotine"}</p>
+                  {r.pool && r.pool.length > 0 && <PoolDetails pool={r.pool} />}
+                </TableCell>
                 <TableCell className="text-right tabular-nums" title={r.count ? `Count ${r.count.qty} on ${shortDate(r.count.on_date)} + bought ${r.bought} − loaded ~${r.loaded}` : undefined}>{r.have ?? "—"}</TableCell>
                 <TableCell className="text-right tabular-nums">{r.need || "—"}</TableCell>
                 <TableCell><span className={cn("whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold", BADGE[r.status])}>{label(r)}</span></TableCell>
@@ -245,13 +249,36 @@ function StorageTable({ rows: all, reload }: { rows: StockRow[]; reload: () => P
   )
 }
 
+/** The flavors inside the vape pool, top sellers first, so buying leans toward what sells. */
+function PoolDetails({ pool }: { pool: NonNullable<StockRow["pool"]> }) {
+  const top = pool.filter((x) => x.sold30 > 0).slice(0, 3).map((x) => x.name)
+  return (
+    <details className="mt-1 text-xs">
+      <summary className="cursor-pointer text-primary underline underline-offset-2">{top.length ? `Top sellers: ${top.join(", ")}` : `${pool.length} flavors`}</summary>
+      <table className="mt-2 w-full max-w-md text-left">
+        <thead className="text-muted-foreground"><tr><th className="py-1 font-medium">Flavor</th><th className="py-1 text-right font-medium">Sold 30 days</th><th className="py-1 text-right font-medium">Empty slots</th><th className="py-1 text-right font-medium">Last count</th></tr></thead>
+        <tbody>
+          {pool.map((x) => (
+            <tr key={x.name} className="border-t border-border">
+              <td className="py-1 pr-2">{x.name}</td>
+              <td className="py-1 text-right tabular-nums">{x.sold30 || "—"}</td>
+              <td className="py-1 text-right tabular-nums">{x.empty || "—"}</td>
+              <td className="py-1 text-right tabular-nums">{x.counted ?? "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
+  )
+}
+
 function HowCard({ data }: { data: StockData }) {
   return (
     <Card>
       <CardHeader><CardTitle>How "in storage" is figured</CardTitle></CardHeader>
       <CardContent className="space-y-2 text-sm text-muted-foreground">
         <p>In storage = your last shelf count + what you bought since (Log stock, receipts you reviewed, Add bought) − what went into machines since.</p>
-        <p>Trips don't record how many went in, so that last part is estimated: mini markets from HaHa sales up to each machine's last restock, nicotine from VTM units sold. It drifts, so count again every few weeks. Hover a number to see its parts.</p>
+        <p>Trips don't record how many went in, so that last part is estimated: mini markets from HaHa sales up to each machine's last restock, nicotine from VTM units sold. Vapes are one pool: any flavor fills an empty vape slot, so storage counts all vapes together and lists top sellers to lean toward. Cigarettes and pouches stay by brand. It drifts, so count again every few weeks. Hover a number to see its parts.</p>
         {!data.vtmUnitsReady && <p className="text-warning">Nicotine sales per product start once the storage SQL is run and money-sync is redeployed. Until then nicotine storage doesn't go down as packs sell.</p>}
       </CardContent>
     </Card>

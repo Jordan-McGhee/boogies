@@ -16,10 +16,25 @@ type Batch = { id: string; qty: number; expires_on: string | null; purchased_on:
 type Line = { name: string; qty: number; amount: number; type: string }
 
 export type StockStatus = "short" | "thin" | "ok" | "uncounted" | "idle"
+/** One flavor inside the vape pool: what was counted, what sold in 30 days, and empty slots now. */
+export type PoolSku = { name: string; counted: number | null; sold30: number; empty: number }
+
+// Nicotine by category (Jordan 2026-12-27): cigarettes and pouches by brand, but vapes as one pool,
+// because wholesalers' vape flavors change and he buys whatever top sellers are in stock.
+export type NicKind = "cig" | "pouch" | "vape"
+export const VAPE_POOL = "pool:vapes"
+export function nicKind(name: string): NicKind {
+  if (name === VAPE_POOL) return "vape"
+  if (/zyn|lucy|\balp\b|velo|on!|rogue|pouch/i.test(name)) return "pouch"
+  if (/marlboro|camel|american spirit|newport|parliament|pall mall|winston|kool|l&m/i.test(name)) return "cig"
+  return "vape"
+}
 export type StockRow = {
   vertical: Vert; item: string; name: string; productId: string | null; caseUnits: number | null
   count: Move | null; bought: number; loaded: number; have: number | null; need: number
   status: StockStatus; short: number; trips: number | null; lastBought: string | null; soonest: string | null
+  /** Only on the vape pool row: the flavors in it. */
+  pool?: PoolSku[]
 }
 export type Dating = { id: string; name: string; qty: number; where: string; expires_on: string; days: number }
 export type CostChange = { name: string; vendor: string; from: number; to: number; fromDate: string; toDate: string; pct: number }
@@ -116,21 +131,48 @@ export async function loadStock(): Promise<StockData> {
   // Nicotine: real gaps per product from VTM aisles; loaded = units sold since the count.
   const nic = new Map<string, number>()
   for (const m of vtm) for (const a of m.aisles) if (a.product_name) nic.set(a.product_name, (nic.get(a.product_name) ?? 0) + Math.max(0, a.max_stock - a.current_stock))
-  for (const m of allMoves) if (m.vertical === "nicotine_tobacco" && !nic.has(m.item)) nic.set(m.item, 0)
+  for (const m of allMoves) if (m.vertical === "nicotine_tobacco" && m.item !== VAPE_POOL && !nic.has(m.item)) nic.set(m.item, 0)
   const nicCounted = [...counts.values()].filter((c) => c.vertical === "nicotine_tobacco")
   const since = nicCounted.map((c) => c.on_date).sort()[0]
+  const from30 = addDays(t, -30)
+  const from = since && since < from30 ? since : from30
   let vtmUnitsReady = true
   let sold: { product_name: string; day: string; units: number }[] = []
-  if (since) {
-    const u = await supabase.from("ops_vtm_units_daily").select("product_name, day, units").gt("day", since)
-    if (u.error) { if (!missing(u.error)) throw u.error; vtmUnitsReady = false } else sold = u.data ?? []
-  }
+  const u = await supabase.from("ops_vtm_units_daily").select("product_name, day, units").gt("day", from)
+  if (u.error) { if (!missing(u.error)) throw u.error; vtmUnitsReady = false } else sold = u.data ?? []
+  const nicMoves = allMoves.filter((m) => m.vertical === "nicotine_tobacco")
+  const lastBuy = (pred: (m: Move) => boolean) => nicMoves.filter((m) => m.kind === "bought" && pred(m)).map((m) => m.on_date).pop() ?? null
   for (const [name, need] of nic) {
+    if (nicKind(name) === "vape") continue
     const c = counts.get(key("nicotine_tobacco", name)) ?? null
-    const bought = allMoves.filter((m) => m.vertical === "nicotine_tobacco" && m.item === name && m.kind === "bought" && after(c, m.on_date, m.created_at)).reduce((a, m) => a + m.qty, 0)
+    const bought = nicMoves.filter((m) => m.item === name && m.kind === "bought" && after(c, m.on_date, m.created_at)).reduce((a, m) => a + m.qty, 0)
     const loaded = c ? sold.filter((s) => s.product_name === name && s.day > c.on_date).reduce((a, s) => a + s.units, 0) : 0
-    const last = allMoves.filter((m) => m.item === name && m.kind === "bought").map((m) => m.on_date).pop() ?? null
-    rows.push(build("nicotine_tobacco", name, name, null, null, c, bought, loaded, need, last, null))
+    rows.push(build("nicotine_tobacco", name, name, null, null, c, bought, loaded, need, lastBuy((m) => m.item === name), null))
+  }
+  // Vapes: one pool. The count is the latest count day across all vape lines (flavors counted that day add up).
+  const isVape = (m: Move) => nicKind(m.item) === "vape"
+  const vapeCounts = nicMoves.filter((m) => m.kind === "count" && isVape(m))
+  const day = vapeCounts.map((m) => m.on_date).sort().pop() ?? null
+  let pc: Move | null = null
+  const countedOn = new Map<string, number>()
+  if (day) {
+    const latest = new Map<string, Move>()
+    for (const m of vapeCounts) if (m.on_date === day) latest.set(m.item, m)
+    for (const m of latest.values()) if (m.item !== VAPE_POOL) countedOn.set(m.item, m.qty)
+    const ms = [...latest.values()]
+    pc = { id: "pool", vertical: "nicotine_tobacco", item: VAPE_POOL, name: "Vapes", kind: "count", qty: ms.reduce((a, m) => a + m.qty, 0), on_date: day, created_at: ms.map((m) => m.created_at).sort().pop()! }
+  }
+  const vapeNames = new Set([...nic.keys()].filter((n) => nicKind(n) === "vape"))
+  for (const s2 of sold) if (nicKind(s2.product_name) === "vape") vapeNames.add(s2.product_name)
+  if (vapeNames.size || pc) {
+    const bought = nicMoves.filter((m) => m.kind === "bought" && isVape(m) && after(pc, m.on_date, m.created_at)).reduce((a, m) => a + m.qty, 0)
+    const loaded = pc ? sold.filter((s2) => nicKind(s2.product_name) === "vape" && s2.day > pc!.on_date).reduce((a, s2) => a + s2.units, 0) : 0
+    const need = [...vapeNames].reduce((a, n) => a + (nic.get(n) ?? 0), 0)
+    const pool: PoolSku[] = [...vapeNames].map((n) => ({
+      name: n, counted: countedOn.get(n) ?? null, empty: nic.get(n) ?? 0,
+      sold30: sold.filter((s2) => s2.product_name === n && s2.day > from30).reduce((a, s2) => a + s2.units, 0),
+    })).sort((x, y) => y.sold30 - x.sold30 || (y.counted ?? 0) - (x.counted ?? 0) || x.name.localeCompare(y.name))
+    rows.push({ ...build("nicotine_tobacco", VAPE_POOL, "Vapes (any flavor)", null, null, pc, bought, loaded, need, lastBuy(isVape), null), pool })
   }
   if (missingSql) vtmUnitsReady = false
   rows.sort((a, b) => RANK[a.status] - RANK[b.status] || b.short - a.short || a.name.localeCompare(b.name))
