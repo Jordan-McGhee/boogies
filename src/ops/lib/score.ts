@@ -86,7 +86,7 @@ export function healthScore(d: MoneyData) {
   {
     const books = booksChecks(d)
     const passed = books.filter((b) => b.passed).length
-    areas.push({ key: "books", area: "Books & compliance", weight: 10, score: passed, detail: `${passed} of 5 checks passed`, lever: books.find((b) => !b.passed)?.fix ?? "All clear." })
+    areas.push({ key: "books", area: "Books & compliance", weight: 10, score: Math.round((passed / books.length) * 5 * 10) / 10, detail: `${passed} of ${books.length} checks passed`, lever: books.find((b) => !b.passed)?.fix ?? "All clear." })
   }
 
   const scored = areas.filter((a) => a.score !== null)
@@ -99,14 +99,11 @@ export function booksChecks(d: MoneyData) {
   const t = today()
   const checks = d.settings.checks as Record<string, unknown>
   const counted = typeof checks.inventory_counted_on === "string" ? checks.inventory_counted_on : null
-  const businessCards = new Set(d.accounts.filter((a) => !a.is_personal).map((a) => a.id))
-  const personalOnBusiness = d.txns.filter((x) => x.posted_on >= addDays(t, -30) && businessCards.has(x.account_id) && (x.personal || x.category_id === "owner_draw"))
   const overdueTax = d.bills.some((b) => b.kind === "tax" && b.next_due < t)
   const overdueLicense = d.bills.some((b) => b.kind === "license" && b.next_due < t)
   return [
     { key: "tax", label: "Sales tax paid on time", passed: !overdueTax && checks.sales_tax_squared !== false, fix: overdueTax ? "File the overdue sales tax return" : "Square past sales tax returns, then tick it off" },
     { key: "inventory", label: "Inventory counted in the last 30 days", passed: !!counted && daysBetween(counted, t) <= 30, fix: "Count stock and tick it off here" },
-    { key: "business", label: "Business accounts used only for business (30 days)", passed: personalOnBusiness.length === 0, fix: `Keep personal buys off business cards (${personalOnBusiness.length} in 30 days)` },
     { key: "autopay", label: "Every card on autopay", passed: checks.autopay === true, fix: "Turn on autopay for every card, then tick it off" },
     { key: "licenses", label: "Licenses current", passed: !overdueLicense, fix: "Renew the overdue license" },
   ]

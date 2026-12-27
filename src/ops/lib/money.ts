@@ -163,7 +163,45 @@ export async function loadMoney() {
     const t = terms.get(id)
     terms.set(id, { ...(t ?? { machine_id: id, commission: "none", pct: 0, monthly_min: 0, processing_pct: 0, per_order_fee: 0, monthly_fee: 0, equipment_cost: null, notes: null }), live_from: day })
   }
+  const marked = await autoPayFromCharges(bills, txns)
+  if (marked.length) {
+    // Keep the last 20, for the "marked paid from Mercury" notice on Home and Money.
+    const prev = Array.isArray(settings.checks.auto_paid) ? (settings.checks.auto_paid as AutoPaid[]) : []
+    settings.checks = { ...settings.checks, auto_paid: [...marked, ...prev].slice(0, 20) }
+    await saveChecks(settings.checks).catch(() => null)
+  }
   return { accounts, txns, sales, bills, terms, settings, machines, receipts, statements, cats, teamOwed: await teamOwed() }
+}
+
+export type AutoPaid = { bill_id: string; name: string; due_on: string; paid_on: string; amount: number; at: string }
+
+/**
+ * Bills whose charge has already shown up in the synced ledger (same account, within 3% of the amount,
+ * from 12 days before the due day to 3 days after) are marked paid and moved to their next due date, so a
+ * charge that lands early stops showing as upcoming. Changes the list in place and returns what it marked;
+ * a failed write just leaves that bill as it was.
+ */
+async function autoPayFromCharges(bills: Bill[], txns: Txn[]): Promise<AutoPaid[]> {
+  const t = today()
+  const out: AutoPaid[] = []
+  for (const b of bills) {
+    if (!b.active || !b.amount || !b.account_id) continue
+    const amt = b.amount
+    const hit = txns.find((x) => x.account_id === b.account_id && x.amount < 0 && x.posted_on <= t
+      && x.posted_on >= addDays(b.next_due, -12) && x.posted_on <= addDays(b.next_due, 3)
+      && Math.abs(-x.amount - amt) <= Math.max(1, amt * 0.03))
+    if (!hit) continue
+    const next = nextDue(b)
+    const due = b.next_due
+    const { error } = await supabase.from("ops_money_bill_payments").upsert({ bill_id: b.id, due_on: due, paid_on: hit.posted_on, amount: -hit.amount }, { onConflict: "bill_id,due_on" })
+    if (error) continue
+    const { error: e2 } = await supabase.from("ops_money_bills").update(next ? { next_due: next } : { active: false }).eq("id", b.id).eq("next_due", due)
+    if (e2) continue
+    if (next) b.next_due = next
+    else b.active = false
+    out.push({ bill_id: b.id, name: b.name, due_on: due, paid_on: hit.posted_on, amount: -hit.amount, at: new Date().toISOString() })
+  }
+  return out
 }
 
 /** Restocker pay logged on trips in the last 60 days and not paid yet. Jordan's own trips are never owed.
@@ -459,6 +497,45 @@ export function overview(d: MoneyData) {
   return { cash, inTransit, cardUsed, cardLimit, cardPct: cardLimit ? cardUsed / cardLimit : null, debt, salesTax, commissions, investorPool, teamOwed, cardOwed, billsSoon, afterCards, setAside, free, floor: d.settings.free_cash_floor, lastSync, taxFrom, commFrom }
 }
 
+export type SetAsideLine = { group: "owed" | "cards" | "bills"; label: string; amount: number; note: string; due: string | null }
+
+/**
+ * Everything that has to come out of Mercury in the next 30 days, in one list: money already earned
+ * but owed out (sales tax, commissions, investor pool, restocker pay), cards paid in full, and bills.
+ * Bills charged to a card are left out (they're inside that card's payoff), and so are card statement
+ * bills, except the minimum on a 0% card.
+ */
+export function setAsideMonth(d: MoneyData) {
+  const t = today()
+  const end = addDays(t, 30)
+  const o = overview(d)
+  const lines: SetAsideLine[] = []
+  const firstDue = (kind: BillKind) => d.bills.filter((b) => b.active && b.kind === kind).sort((a, b) => a.next_due.localeCompare(b.next_due))[0]?.next_due ?? null
+  if (o.salesTax > 0) lines.push({ group: "owed", label: "Sales tax", amount: o.salesTax, note: `Collected since ${shortDay(o.taxFrom)}`, due: firstDue("tax") })
+  if (o.commissions > 0) lines.push({ group: "owed", label: "Venue commissions", amount: o.commissions, note: `Earned since ${shortDay(o.commFrom)}`, due: firstDue("commission") })
+  if (o.investorPool > 0) lines.push({ group: "owed", label: "Investor pool", amount: o.investorPool, note: "Moves to savings", due: firstDue("investor") })
+  if (o.teamOwed > 0) lines.push({ group: "owed", label: "Restocker pay", amount: o.teamOwed, note: "Logged trips not paid yet", due: null })
+  const promo = (a: Account) => !!(a.ends_on && a.ends_on > t)
+  for (const a of d.accounts) {
+    if (a.kind !== "card" || a.is_personal || promo(a) || !(a.balance && a.balance > 0)) continue
+    // Its next statement bill that asks for money (a $0 statement bill doesn't say when this balance is due).
+    const bills = d.bills.filter((b) => b.active && b.kind === "card" && b.name.toLowerCase().includes(a.name.toLowerCase().split(" ")[0])).sort((x, y) => x.next_due.localeCompare(y.next_due))
+    const bill = bills.find((b) => (b.amount ?? 0) > 0) ?? bills[0]
+    lines.push({ group: "cards", label: `${a.name} in full`, amount: a.balance, note: a.rate_note ?? "Pay the whole balance", due: bill?.next_due ?? null })
+  }
+  const promoNames = d.accounts.filter((a) => a.kind === "card" && promo(a)).map((a) => a.name.toLowerCase().split(" ").slice(0, 2).join(" "))
+  for (const b of d.bills) {
+    if (!b.active || !b.amount || b.next_due > end) continue
+    if (["tax", "commission", "investor"].includes(b.kind)) continue
+    if (b.kind === "card" && !promoNames.some((n) => b.name.toLowerCase().includes(n))) continue
+    if (d.accounts.find((a) => a.id === b.account_id)?.kind === "card") continue
+    lines.push({ group: "bills", label: b.name, amount: b.amount, note: b.autopay ? "Autopay" : "Pay by hand", due: b.next_due })
+  }
+  const total = lines.reduce((s, l) => s + l.amount, 0)
+  return { lines, total, cash: o.cash, left: o.cash - total, end }
+}
+const shortDay = (iso: string) => new Date(iso + "T12:00").toLocaleDateString("en-US", { month: "short", day: "numeric" })
+
 export type Due = Bill & { days: number; overdue: boolean }
 export const dueSoon = (bills: Bill[], within = 30): Due[] => {
   const t = today()
@@ -483,11 +560,16 @@ export function statementsDue(accounts: Account[], statements: Statement[]) {
   })
 }
 
-export type NeedIcon = "alert" | "wallet" | "receipt" | "receipt-bad" | "file" | "file-muted" | "calendar"
+export type NeedIcon = "alert" | "wallet" | "receipt" | "receipt-bad" | "file" | "file-muted" | "calendar" | "paid"
 
 export function moneyNeeds(d: MoneyData) {
   const o = overview(d)
   const items: { key: string; icon: NeedIcon; title: string; sub: string; to: string; action: string; urgent?: boolean }[] = []
+  // Bills the last sync found already charged: shown for 3 days, so a wrong match can be undone on Bills.
+  const auto = Array.isArray(d.settings.checks.auto_paid) ? (d.settings.checks.auto_paid as AutoPaid[]) : []
+  for (const a of auto.filter((x) => Date.now() - new Date(x.at).getTime() < 3 * 864e5)) {
+    items.push({ key: `auto-${a.bill_id}-${a.due_on}`, icon: "paid", title: `${a.name} marked paid`, sub: `Found the ${usd(a.amount, true)} charge from ${shortDate(a.paid_on)} in the ledger · next one moved ahead`, to: "/money/bills", action: "Check" })
+  }
   for (const b of dueSoon(d.bills, 3)) {
     items.push({ key: `bill-${b.id}`, icon: "alert", urgent: true,
       title: b.overdue ? `${b.name} is overdue` : b.days === 0 ? `${b.name} is due today` : `${b.name} due ${b.days === 1 ? "tomorrow" : `in ${b.days} days`}`,
