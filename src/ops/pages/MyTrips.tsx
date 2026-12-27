@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
-import { Users, Plus, ChevronRight, Camera, PencilLine, StickyNote, Archive, CalendarDays, List } from "lucide-react"
+import { Users, Plus, ShoppingCart, ChevronRight, Camera, PencilLine, StickyNote, Archive, CalendarDays, List } from "lucide-react"
 import { TripsCalendar } from "@/ops/components/TripsCalendar"
 import { ToggleGroup, ToggleGroupItem } from "@/ops/ui/toggle-group"
 import { VerticalSwitch } from "@/ops/components/VerticalSwitch"
@@ -8,7 +8,7 @@ import { VerticalIcon, verticalOf } from "@/ops/lib/verticals"
 import { selectCls } from "@/ops/lib/moneyUi"
 import { cn } from "@/lib/utils"
 import { LoadError, PageTitle } from "@/ops/Layout"
-import { KIND_LABEL, listMachines, listMembers, listTrips, shortName, useData, type Trip, type TripKind } from "@/ops/lib/api"
+import { KIND_CLS, KIND_LABEL, listMachines, listMembers, listTrips, shortName, useData, type Trip, type TripKind } from "@/ops/lib/api"
 import { longDate, money, plural, shortDate, today, tsDay } from "@/ops/lib/format"
 import { useMember } from "@/ops/lib/auth"
 import { p } from "@/ops/lib/paths"
@@ -28,10 +28,12 @@ export function PaidBadge({ paid, ownerTrip }: { paid: string | null; ownerTrip?
     : <Badge className="bg-warning/10 text-warning hover:bg-warning/10">Unpaid</Badge>
 }
 
+/** "Costco, Regal" from a shopping run's "Costco $412.33 · Regal $98.10" note. */
+const shopStores = (t: Trip) => (t.notes ?? "").split(" · ").map((x) => x.replace(/\s+-?\$[\d,.]+$/, "").trim()).filter(Boolean).join(", ") || "Shopping run"
+
 export function KindBadge({ kind }: { kind: TripKind }) {
-  return kind === "nicotine_tobacco"
-    ? <Badge className="bg-pink-500/15 text-pink-300 hover:bg-pink-500/15"><VerticalIcon.nicotine />{KIND_LABEL[kind]}</Badge>
-    : <Badge className="bg-secondary text-primary hover:bg-secondary"><VerticalIcon.mini />{KIND_LABEL[kind]}</Badge>
+  const Icon = kind === "shopping" ? ShoppingCart : kind === "nicotine_tobacco" ? VerticalIcon.nicotine : VerticalIcon.mini
+  return <Badge className={cn(KIND_CLS[kind], "hover:opacity-90")}><Icon />{KIND_LABEL[kind]}</Badge>
 }
 
 function ArchivedBadge() {
@@ -63,7 +65,7 @@ export default function MyTrips() {
     ...(trips.data ?? []).map((t) => [t.member_id, t.member_name ?? "Former helper"] as const),
   ]).entries()].sort((a, b) => a[1].localeCompare(b[1]))
   const personName = people.find(([id]) => id === person)?.[1]
-  const names = (t: Trip) => t.machine_ids.map((id) => shortName(machines.data?.find((m) => m.id === id)?.name ?? "")).filter(Boolean).join(", ") || "—"
+  const names = (t: Trip) => t.kind === "shopping" ? shopStores(t) : t.machine_ids.map((id) => shortName(machines.data?.find((m) => m.id === id)?.name ?? "")).filter(Boolean).join(", ") || "—"
 
   // Trips the owner logs are counted for tracking but never owed.
   const unpaid = all.filter((t) => !t.paid_at && !t.owner_trip)

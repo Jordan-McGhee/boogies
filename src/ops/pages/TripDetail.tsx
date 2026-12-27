@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useParams } from "react-router-dom"
-import { ChevronLeft, X, Camera, PencilLine, StickyNote, Refrigerator, CalendarClock, PackageX, CircleCheck, Undo2, FileText, Archive, ArchiveRestore } from "lucide-react"
+import { ChevronLeft, X, Camera, PencilLine, StickyNote, Refrigerator, CalendarClock, PackageX, CircleCheck, Undo2, FileText, Archive, ArchiveRestore, ShoppingCart } from "lucide-react"
 import { toast } from "sonner"
 import { LoadError } from "@/ops/Layout"
 import { KindBadge } from "@/ops/pages/MyTrips"
@@ -11,6 +11,8 @@ import { archiveTrips, deleteTripPhotos, logPhotoChanges, type Photo, getMachine
 import { fullDate, longDate, money, num, owedFor, shortDate, today, tsDay, when } from "@/ops/lib/format"
 import { useAuth } from "@/ops/lib/auth"
 import { p } from "@/ops/lib/paths"
+import { usd } from "@/ops/lib/money"
+import { linkReceipts, looseReceipts, tripReceipts, type RunReceipt } from "@/ops/lib/shoppingRuns"
 import { Button } from "@/ops/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/ops/ui/card"
 import { Badge } from "@/ops/ui/badge"
@@ -37,13 +39,17 @@ export default function TripDetail() {
   const extras = useData(() => getTripExtras(id), [id])
   const machines = useData(() => listMachines("all"))
   const mnotes = useData(() => getMachineNotes(id), [id])
+  const shopping = trip.data?.kind === "shopping"
+  const receipts = useData(() => (shopping ? tripReceipts(id) : Promise.resolve([] as RunReceipt[])), [id, shopping])
+  const loose = useData(() => (shopping && trip.data ? looseReceipts(trip.data.trip_date) : Promise.resolve([] as RunReceipt[])), [id, shopping, trip.data?.trip_date])
+  const [linking, setLinking] = useState(false)
   const [editing, setEditing] = useState(false)
   const [paying, setPaying] = useState(false)
   const [adding, setAdding] = useState(false)
   const [archiving, setArchiving] = useState(false)
 
   const t = trip.data
-  const reload = () => { trip.reload(); extras.reload(); mnotes.reload() }
+  const reload = () => { trip.reload(); extras.reload(); mnotes.reload(); receipts.reload(); loose.reload() }
   const locked = (!!t?.paid_at || !!t?.archived_at) && !owner
   const mName = (mid: string | null) => machines.data?.find((m) => m.id === mid)?.name ?? ""
 
@@ -54,6 +60,17 @@ export default function TripDetail() {
   }
 
   const who = (e: Edit) => (e.editor === session?.user.id ? "You" : owner ? (t.member_name ?? "Restocker") : "Jordan")
+  const addLoose = async () => {
+    const ls = loose.data ?? []
+    setLinking(true)
+    try {
+      await linkReceipts(t.id, ls.map((r) => r.id))
+      const all = [...(receipts.data ?? []), ...ls]
+      await updateTrip(t.id, { notes: all.map((r) => `${r.vendor ?? "Receipt"} ${usd(r.total, true)}`).join(" · ") })
+      toast.success(`${ls.length} receipt${ls.length === 1 ? "" : "s"} added to this run`); reload()
+    } catch (e) { toast.error("Couldn't add", { description: e instanceof Error ? e.message : String(e) }) }
+    finally { setLinking(false) }
+  }
   const togglePaid = async () => {
     setPaying(true)
     try { await markPaid([t.id], !t.paid_at); toast.success(t.paid_at ? "Marked unpaid" : "Marked paid"); reload() }
@@ -111,6 +128,24 @@ export default function TripDetail() {
       <div className="grid items-start gap-6 lg:grid-cols-5">
         <div className="space-y-6 lg:col-span-3">
           <Card className="gap-0 overflow-hidden py-0">
+            {shopping ? (
+              <div className="border-b bg-secondary/60 px-6 py-5">
+                <p className="mb-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Receipts on this run</p>
+                {(receipts.data ?? []).length === 0 && <p className="text-sm text-muted-foreground">No receipts linked yet. Upload one in <TextLink to="/money/receipts">Receipts</TextLink> and tick "Log as a shopping run".</p>}
+                <div className="divide-y">
+                  {(receipts.data ?? []).map((r) => (
+                    <div key={r.id} className="flex items-center gap-3 py-2 text-sm">
+                      <ShoppingCart className="size-4 text-primary" /><span className="flex-1 font-semibold">{r.vendor ?? "Receipt"}</span><span className="tabular-nums">{usd(r.total, true)}</span>
+                    </div>
+                  ))}
+                </div>
+                {(receipts.data ?? []).length > 1 && <p className="mt-2 text-right text-sm font-semibold">Total {usd((receipts.data ?? []).reduce((a, r) => a + (r.total ?? 0), 0), true)}</p>}
+                {(loose.data ?? []).length > 0 && (
+                  <Button variant="outline" size="sm" className="mt-3" disabled={linking} onClick={addLoose}>{linking && <Spinner />}Add {(loose.data ?? []).length} more receipt{(loose.data ?? []).length === 1 ? "" : "s"} from this day</Button>
+                )}
+                <p className="mt-3 text-xs"><TextLink to="/money/receipts">Open Receipts</TextLink></p>
+              </div>
+            ) : (
             <div className="border-b bg-secondary/60 px-6 py-5">
               <p className="mb-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Machines restocked</p>
               <div className="flex flex-wrap gap-2.5">
@@ -122,6 +157,7 @@ export default function TripDetail() {
                 ))}
               </div>
             </div>
+            )}
             <div className="grid grid-cols-3 divide-x">
               {([["Hours", String(t.hours), "× $20"], ["Miles", String(t.miles), "× $0.70"], [t.owner_trip ? "Tracked" : "Owed", money(t.owed), t.paid_at ? `Paid ${shortDate(tsDay(t.paid_at))}` : t.owner_trip ? "Owner trip · not paid out" : "Unpaid"]] as const).map(([k, v, sub]) => (
                 <div key={k} className="px-4 py-5 text-center sm:px-6">
@@ -149,7 +185,7 @@ export default function TripDetail() {
 
           {t.notes && (
             <Card className="gap-3 border-l-4 border-l-brand-pink">
-              <CardHeader><CardTitle className="flex items-center gap-2 text-sm"><StickyNote className="size-4 text-primary" /> Restocker's note</CardTitle></CardHeader>
+              <CardHeader><CardTitle className="flex items-center gap-2 text-sm"><StickyNote className="size-4 text-primary" /> {t.kind === "shopping" ? "Stores" : "Restocker's note"}</CardTitle></CardHeader>
               <CardContent><p className="whitespace-pre-line text-base leading-relaxed">{t.notes}</p></CardContent>
             </Card>
           )}
@@ -323,7 +359,7 @@ function EditDialog({ trip, machines, notes: initialNotes, photos, onClose, onSa
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-xl">
         <DialogHeader><DialogTitle className="font-heading uppercase tracking-wider">Edit trip</DialogTitle><DialogDescription>Changes are saved to the edit history.</DialogDescription></DialogHeader>
         <div className="space-y-5">
-          <MachinePicker machines={machines.filter((m) => m.kind === trip.kind)} value={ms} onChange={setMs} className="xl:grid-cols-2" />
+          {trip.kind !== "shopping" && <MachinePicker machines={machines.filter((m) => m.kind === trip.kind)} value={ms} onChange={setMs} className="xl:grid-cols-2" />}
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             <div className="col-span-2 space-y-1.5 sm:col-span-1"><Label className="text-xs font-bold uppercase tracking-wider text-primary">Date</Label><DatePicker value={date} max={today()} label="Trip date" className="h-11 w-full" onChange={setDate} /></div>
             <div className="space-y-1.5"><Label className="text-xs font-bold uppercase tracking-wider text-primary">Hours</Label><Input inputMode="decimal" value={hours} onChange={(e) => setHours(e.target.value)} className="h-11" /></div>
