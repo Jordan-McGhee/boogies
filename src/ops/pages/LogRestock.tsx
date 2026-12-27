@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { AiTag } from "@/ops/components/Ai"
 import { Plus, X, Sparkles, CheckCircle2, CloudOff, CalendarClock, PackagePlus, Pin, Save, FileClock, Play, Trash2, CloudCheck } from "lucide-react"
 import { toast } from "sonner"
 import { LoadError, PageTitle } from "@/ops/Layout"
@@ -567,7 +568,7 @@ function NoteTab({ machines, products, onFix, onDone }: { machines: Machine[] | 
       </Card>
       <Card className="lg:col-span-2">
         <CardHeader className="flex-row items-center justify-between">
-          <div><CardTitle className="text-sm">What we read</CardTitle><CardDescription>Check it, then confirm</CardDescription></div>
+          <div><CardTitle className="flex items-center gap-2 text-sm">What we read <AiTag /></CardTitle><CardDescription>Check it, then confirm</CardDescription></div>
           {state === "reading" && <Badge variant="secondary" className="gap-1.5"><Spinner className="size-3" /> Reading</Badge>}
           {(state === "done" || state === "saving") && <Badge className="gap-1 bg-success text-[#121212]"><CheckCircle2 className="size-3" /> Done</Badge>}
           {state === "idle" && <Badge variant="outline"><Sparkles className="size-3" /> Waiting</Badge>}
@@ -640,7 +641,7 @@ export default function LogRestock() {
       <Tabs value={tab} onValueChange={setTab} className={cn("gap-6", (asking || waiting) && "pointer-events-none opacity-40")} hidden={kind !== "mini_market"} inert={asking || waiting}>
         <TabsList className="h-12 w-full max-w-sm">
           <TabsTrigger value="form" className="text-xs font-bold">Form</TabsTrigger>
-          <TabsTrigger value="note" className="text-xs font-bold">Quick note</TabsTrigger>
+          <TabsTrigger value="note" className="text-xs font-bold">Quick note <AiTag className="ml-1 px-1.5" /></TabsTrigger>
         </TabsList>
         <TabsContent value="form" forceMount hidden={tab !== "form"}>
           {!waiting && <FormTab key={draft.key} machines={ms.data} products={products} initial={draft.d} initialPhotos={draft.photos} onDone={ms.reload} />}

@@ -1,5 +1,6 @@
 // Owner Home, top half: the one list of things that need Jordan, the money strip,
 // sales pulse and machine status. Each widget hides itself if its data isn't set up yet.
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { AlertTriangle, CalendarClock, CircleCheck, ClipboardList, Inbox, PackageX, ShoppingCart, TrendingDown, TrendingUp, WifiOff } from "lucide-react"
 import { listParOverrides, useData, type Machine } from "@/ops/lib/api"
@@ -8,7 +9,11 @@ import { parTotals } from "@/ops/lib/parCalc"
 import { VerticalIcon } from "@/ops/lib/verticals"
 import type { LucideIcon } from "lucide-react"
 import { addDays, daysBetween, shortDate, today } from "@/ops/lib/format"
-import { loadMoney, moneyNeeds, usd, type MoneyData, type SalesDay } from "@/ops/lib/money"
+import { getSettings, loadMoney, moneyNeeds, saveChecks, usd, type MoneyData, type SalesDay } from "@/ops/lib/money"
+import { AiFindings } from "@/ops/components/Ai"
+import { aiReview, useAiReview, type Finding } from "@/ops/lib/ai"
+import { LINKS, machinesBrief, moneyBrief, stockBrief } from "@/ops/lib/aiData"
+import { preview } from "@/ops/lib/supabase"
 import { aisleStatus, listVtm, vtmName, type VtmMachine } from "@/ops/lib/vtm"
 import { useRequests, type ReqKind } from "@/ops/lib/requests"
 import { p } from "@/ops/lib/paths"
@@ -194,8 +199,23 @@ export default function HomeDashboard({ machines, left, right }: { machines: Mac
   }
   items.sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent))
 
+  const brief = () => ({
+    needs_you: items.map((i) => ({ title: i.title, detail: i.sub, urgent: !!i.urgent })),
+    money: d ? moneyBrief(d) : "not set up",
+    stock: stock.data ? stockBrief(stock.data) : "not available",
+    machines: machinesBrief(machines, vtm.data ?? []),
+    open_customer_requests: reqs.list.filter((r) => r.status === "new").map((r) => ({ kind: KIND[r.kind], machine: r.machine?.venue ?? null, created: r.created_at?.slice(0, 10) })),
+  })
+  const ai = useAiReview("home", brief, LINKS.home)
+  const ready = !!d && !money.loading && !vtm.loading && !stock.loading
+
   return (
     <div className="mb-6 space-y-6">
+      <div className="flex flex-wrap items-start gap-4">
+        {d && <MondayDigest d={d} ready={ready} brief={brief} />}
+        <div className="ml-auto">{ready && ai.button}</div>
+      </div>
+      {ai.panel}
       {d && <MoneyTiles d={d} compact />}
       {money.data === null && !money.loading && !money.error && (
         <p className="flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
@@ -215,5 +235,36 @@ export default function HomeDashboard({ machines, left, right }: { machines: Mac
         </div>
       </div>
     </div>
+  )
+}
+
+/** Once a week, the first time Home opens on or after Monday: last week in three lines. */
+function MondayDigest({ d, ready, brief }: { d: MoneyData; ready: boolean; brief: () => unknown }) {
+  const t = today()
+  const monday = addDays(t, -((new Date(t + "T12:00").getDay() + 6) % 7))
+  const saved = (d.settings.checks.digest ?? null) as { week: string; findings: Finding[]; at: string } | null
+  const [digest, setDigest] = useState(saved)
+  const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null })
+  const started = useRef(false)
+  const make = useCallback(async () => {
+    setState({ busy: true, error: null })
+    try {
+      const findings = await aiReview("digest", brief(), LINKS.home)
+      const next = { week: monday, findings, at: new Date().toISOString() }
+      setDigest(next)
+      if (!preview.on) { const s = await getSettings(); await saveChecks({ ...s.checks, digest: next }) }
+      setState({ busy: false, error: null })
+    } catch (e) { setState({ busy: false, error: e instanceof Error ? e.message : String(e) }) }
+  }, [brief, monday])
+  useEffect(() => {
+    if (!ready || started.current || preview.on || (digest && digest.week >= monday)) return
+    started.current = true
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- runs once a week, on first open
+    void make()
+  }, [ready, digest, monday, make])
+  if (!digest && !state.busy && !state.error) return null
+  return (
+    <AiFindings className="mb-0 min-w-0 flex-1 basis-[28rem]" title={`Monday digest · week of ${shortDate(digest?.week ?? monday)}`} busy={state.busy} error={state.error}
+      findings={state.busy ? null : digest?.findings ?? null} labels={new Map(LINKS.home.map((l) => [l.path, l.label]))} onRetry={make} />
   )
 }

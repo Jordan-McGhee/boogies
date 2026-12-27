@@ -1,7 +1,9 @@
 // Owner Stock page: storage on hand (estimate), what the next trips need, dating out, cost changes.
+import { useAiReview } from "@/ops/lib/ai"
+import { LINKS, stockBrief } from "@/ops/lib/aiData"
 import { useMemo, useState } from "react"
 import { Link } from "react-router-dom"
-import { Boxes, ClipboardList, Info, Plus, TriangleAlert } from "lucide-react"
+import { Boxes, ClipboardList, Info, Plus, ShoppingCart, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
 import { LoadError, PageTitle } from "@/ops/Layout"
 import { useData } from "@/ops/lib/api"
@@ -46,17 +48,21 @@ export default function Stock() {
   const data = d.data
   const v = vertOf(vert)
   const rows = useMemo(() => (data?.rows ?? []).filter((r) => !v || r.vertical === v), [data, v])
+  const ai = useAiReview("stock", () => (data ? stockBrief(data) : {}), LINKS.stock)
 
   return (
     <div>
       <PageTitle title="Stock" sub={<>What's in storage, what the next trips need, and what's dating out.{data && <> {data.lastCount ? `Last shelf count: ${shortDate(data.lastCount)} (${daysBetween(data.lastCount, today())} days ago).` : "No shelf count yet."}</>}</>}>
         <div className="flex flex-wrap gap-2">
+          {data && ai.button}
+          <Button variant="outline" asChild><Link to={p("/shopping")}><ShoppingCart /> Shopping list</Link></Button>
           <Button variant="outline" asChild><Link to={p("/stock/log")}><Plus /> Log stock</Link></Button>
           <Button variant="outline" disabled={!data || data.missingSql} onClick={() => setDialog("bought")}><Boxes /> Add bought</Button>
           <Button disabled={!data || data.missingSql} onClick={() => setDialog("count")}><ClipboardList /> Count storage</Button>
         </div>
       </PageTitle>
 
+      {ai.panel}
       {d.error && <LoadError message={d.error} retry={d.reload} />}
       {data?.missingSql && (
         <p className="mb-4 flex items-start gap-2 rounded-lg border border-dashed border-warning/40 bg-warning/5 px-3 py-2 text-sm text-warning">

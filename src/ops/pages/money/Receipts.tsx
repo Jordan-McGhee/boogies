@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { AiTag } from "@/ops/components/Ai"
 import { Input } from "@/ops/ui/input"
 import { Pager } from "@/ops/components/Paged"
 import { PAGE_SIZE, usePaged } from "@/ops/lib/paged"
@@ -77,7 +78,7 @@ export default function Receipts() {
         </button>
         <Card className="gap-2 py-4"><CardContent className="space-y-1 px-4 text-xs text-muted-foreground">
           <p className="text-sm font-semibold text-foreground">What happens to each one</p>
-          <p>The AI reads the store, date, total, tax, card and every line.</p>
+          <p className="flex items-center gap-2"><AiTag /> AI reads the store, date, total, tax, card and every line.</p>
           <p>Personal lines are split off so they never count as business costs.</p>
           <p>It finds the matching bank or card charge (same amount within $1, within a few days).</p>
           <p>Stock lines can go straight to Stock, with shelf-life dates like Log stock.</p>
@@ -172,7 +173,7 @@ function ReceiptSheet({ r, onClose, onSaved, products }: { r: Receipt | null; on
       <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
         <SheetHeader>
           <SheetTitle className="font-heading text-2xl uppercase">{r.vendor ?? "Receipt"}</SheetTitle>
-          <SheetDescription>{r.status === "error" ? r.error : "Read by AI. Fix anything that's wrong, then save."}</SheetDescription>
+          <SheetDescription className="flex items-center gap-2">{r.status !== "error" && <AiTag />}{r.status === "error" ? r.error : "Read by AI. Fix anything that's wrong, then save."}</SheetDescription>
         </SheetHeader>
         <div className="space-y-5 px-4 pb-8">
           {url && (r.media_type === "application/pdf"

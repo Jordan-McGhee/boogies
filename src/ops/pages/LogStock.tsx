@@ -1,4 +1,5 @@
 import { useRef, useState } from "react"
+import { AiTag } from "@/ops/components/Ai"
 import { ScanLine, Upload, CalendarRange, Trash2, Plus, Sparkles, Info, Camera } from "lucide-react"
 import { toast } from "sonner"
 import { DatePicker } from "@/ops/components/DatePicker"
@@ -158,7 +159,7 @@ export default function LogStock() {
       <div className="mb-6 grid gap-4 sm:grid-cols-2">
         <Card className="items-center gap-3 border-2 border-dashed border-primary/40 bg-card/60 py-8 text-center">
           <ScanLine className="size-8 text-primary" />
-          <p className="text-sm font-semibold">Scan or upload a receipt</p>
+          <p className="flex items-center gap-2 text-sm font-semibold">Scan or upload a receipt <AiTag /></p>
           <p className="-mt-2 text-xs text-muted-foreground">{receipt ? receipt.name : "Photo or PDF, phone or desktop"}</p>
           <div className="flex gap-2">
             <Button onClick={() => scanInput.current?.click()} disabled={state === "reading"}>{state === "reading" ? <><Spinner /> Reading…</> : <><ScanLine /> Scan</>}</Button>

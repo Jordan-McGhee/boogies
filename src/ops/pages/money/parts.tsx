@@ -9,6 +9,8 @@ import { p } from "@/ops/lib/paths"
 import { when, todayLong } from "@/ops/lib/format"
 import { addReceipts, listProducts, loadMoney, needsAttention, syncNow, type MoneyCategory } from "@/ops/lib/money"
 import { selectCls, type MoneyCtx } from "@/ops/lib/moneyUi"
+import { useAiReview } from "@/ops/lib/ai"
+import { LINKS, moneyBrief } from "@/ops/lib/aiData"
 import { Button } from "@/ops/ui/button"
 import { Card, CardContent } from "@/ops/ui/card"
 import { Skeleton } from "@/ops/ui/skeleton"
@@ -84,6 +86,7 @@ export default function MoneyShell() {
   const d = data.data
   const toCheck = d ? d.receipts.filter((r) => r.status === "review").length : 0
   const needs = d ? needsAttention(d.txns, d.cats).length : 0
+  const ai = useAiReview("money", () => (d ? moneyBrief(d) : {}), LINKS.money)
   const sync = async () => {
     setSyncing(true)
     try {
@@ -102,6 +105,7 @@ export default function MoneyShell() {
     <>
       <PageTitle title="Money" sub={<>{todayLong()}{d?.accounts.some((a) => a.balance_source === "mercury") && <> · Mercury synced {when(d.accounts.filter((a) => a.balance_source === "mercury").map((a) => a.balance_updated_at!).sort().pop()!)}</>}</>}>
         <div className="flex flex-wrap gap-2">
+          {d && ai.button}
           <Button variant="outline" onClick={sync} disabled={syncing}>{syncing ? <Spinner /> : <RefreshCw />} Sync</Button>
           <Button variant="outline" asChild><NavLink to={p("/money/ledger#statements")}><FileUp /> Statement</NavLink></Button>
           <ReceiptButton onDone={data.reload} />
@@ -120,6 +124,7 @@ export default function MoneyShell() {
           })}
         </nav>
       </div>
+      {ai.panel}
       {data.error && <LoadError message={data.error} retry={data.reload} />}
       {!d && !data.error && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="shimmer h-28 rounded-xl" />)}</div>}
       {d && <Outlet context={{ d, reload: data.reload } satisfies MoneyCtx} />}

@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { AiTag } from "@/ops/components/Ai"
 import { Check, ChevronsUpDown, History, TriangleAlert, X } from "lucide-react"
 import { toast } from "sonner"
 import { MachinePicker } from "@/ops/components/MachinePicker"
@@ -163,7 +164,7 @@ export function NoticeSuggestions({ items, onChange, machines, products }: {
     <div className="space-y-2">
       {items.map((s, i) => (
         <div key={i} className={cn("space-y-2.5 rounded-xl border-[1.5px] border-dashed border-brand-pink bg-[#1f1a10] p-3.5 text-sm", s.keep === false && "opacity-60")}>
-          <p className="text-[11px] font-bold uppercase tracking-widest text-primary">{s.keep ? "Kept as a machine notice" : s.keep === false ? "Just for this trip" : "Keep this as a machine notice?"}</p>
+          <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-widest text-primary"><AiTag />{s.keep ? "Kept as a machine notice" : s.keep === false ? "Just for this trip" : "Keep this as a machine notice?"}</p>
           <p><span className="font-heading font-bold uppercase text-primary">{mName(s.machine_id)}</span> · {s.body}</p>
           {s.product_ids.length > 0 && <p className="text-xs text-muted-foreground">Flags: {s.product_ids.map(pName).filter(Boolean).join(", ")}</p>}
           <div className="flex flex-wrap gap-2">

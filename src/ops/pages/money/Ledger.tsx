@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import { AiTag } from "@/ops/components/Ai"
 import { Pager } from "@/ops/components/Paged"
 import { PAGE_SIZE, usePaged } from "@/ops/lib/paged"
 import { Download, FileUp, Lock, Paperclip, Plus } from "lucide-react"
@@ -168,7 +169,9 @@ function StatementSheet({ s, onClose, onSaved }: { s: Statement | null; onClose:
   const fresh = lines.filter((l) => !l.already)
   const save = async () => {
     setBusy(true)
-    try { const n = await confirmStatement(s, lines); toast.success(`${n} lines added to the ledger`, { description: s.closing_balance !== null ? `Balance set to ${usd(s.closing_balance, true)}.` : undefined }); await onSaved() }
+    try { const n = await confirmStatement(s, lines); const open = fresh.filter((l) => !l.category_id).length
+      const spent = fresh.reduce((t, l) => t + (l.amount < 0 ? -l.amount : 0), 0)
+      toast.success(`${n} lines added to the ledger`, { description: [`${usd(spent, true)} in new charges.`, open ? `${open} need a category (in Needs you).` : "All categorized.", s.closing_balance !== null ? `Balance set to ${usd(s.closing_balance, true)}.` : ""].filter(Boolean).join(" "), duration: 10000 }); await onSaved() }
     catch (e) { toast.error("Couldn't save", { description: e instanceof Error ? e.message : String(e) }) }
     finally { setBusy(false) }
   }
@@ -177,7 +180,7 @@ function StatementSheet({ s, onClose, onSaved }: { s: Statement | null; onClose:
       <SheetContent className="w-full overflow-y-auto sm:max-w-2xl">
         <SheetHeader>
           <SheetTitle className="font-heading text-2xl uppercase">{d.accounts.find((a) => a.id === s.account_id)?.name} statement</SheetTitle>
-          <SheetDescription>{s.period_start && s.period_end ? `${shortDate(s.period_start)} to ${shortDate(s.period_end)}` : "Period not found"} · closing balance {usd(s.closing_balance, true)} · {fresh.length} new, {lines.length - fresh.length} already in the ledger</SheetDescription>
+          <SheetDescription className="flex flex-wrap items-center gap-x-2"><AiTag />{s.period_start && s.period_end ? `${shortDate(s.period_start)} to ${shortDate(s.period_end)}` : "Period not found"} · closing balance {usd(s.closing_balance, true)} · {fresh.length} new, {lines.length - fresh.length} already in the ledger</SheetDescription>
         </SheetHeader>
         <div className="space-y-4 px-4 pb-8">
           <div className="divide-y rounded-lg border">
