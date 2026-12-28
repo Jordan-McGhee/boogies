@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { NavLink, Outlet, useLocation } from "react-router-dom"
-import { PanelLeftClose, PanelLeftOpen, Home, PackageSearch, ClipboardPlus, Receipt, Route, Boxes, Bell, LogOut, MessageSquareHeart, Gauge, Landmark, Menu, ChevronRight, ShoppingCart } from "lucide-react"
+import { PanelLeftClose, PanelLeftOpen, Home, PackageSearch, ClipboardPlus, Receipt, Route, Boxes, Bell, LogOut, MessageSquareHeart, Gauge, Landmark, Menu, ChevronRight, ShoppingCart, MapPin } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { NotifBell } from "@/ops/pages/Notifications"
 import { useAuth, useMember } from "@/ops/lib/auth"
@@ -19,10 +19,11 @@ const RESTOCKER = [
   { to: "/log", label: "Log", icon: ClipboardPlus },
   { to: "/trips", label: "My trips", icon: Route },
 ]
-// Jordan's order (2026-12-20): Home, Money, Par, Pack, Trips, Stock, Requests.
+// Jordan's order (2026-12-20, Accounts added above Par 2026-12-27).
 const OWNER = [
   { to: "/home", label: "Home", icon: Home },
   { to: "/money", label: "Money", icon: Landmark },
+  { to: "/accounts", label: "Accounts", icon: MapPin },
   { to: "/par", label: "Par", icon: Gauge },
   { to: "/pack", label: "Pack", icon: PackageSearch },
   { to: "/trips", label: "Trips", icon: Receipt },

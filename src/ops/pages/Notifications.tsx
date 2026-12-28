@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
-import { Bell, BellOff, PencilLine, Route, PackageX, CalendarClock, X, CheckCheck, MessageSquare, TriangleAlert } from "lucide-react"
+import { Bell, BellOff, BellRing, PencilLine, Route, PackageX, CalendarClock, X, CheckCheck, MessageSquare, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
 import { PageTitle } from "@/ops/Layout"
 import { notifs, useNotifs, useNotifsLoaded, type Notif } from "@/ops/lib/notifs"
@@ -17,8 +17,8 @@ import { Skeleton } from "@/ops/ui/skeleton"
 import { Tabs, TabsList, TabsTrigger } from "@/ops/ui/tabs"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger, SheetFooter, SheetClose } from "@/ops/ui/sheet"
 
-const ICON = { edit: PencilLine, trip: Route, low: PackageX, expiry: CalendarClock, request: MessageSquare, notice: TriangleAlert }
-const TINT = { edit: "bg-[#2a2418] text-[#fad458]", trip: "bg-secondary text-primary", low: "bg-rose-500/15 text-rose-300", expiry: "bg-orange-500/15 text-orange-300", request: "bg-sky-500/15 text-sky-300", notice: "bg-pink-500/15 text-pink-300" }
+const ICON = { edit: PencilLine, trip: Route, low: PackageX, expiry: CalendarClock, request: MessageSquare, notice: TriangleAlert, reminder: BellRing }
+const TINT = { edit: "bg-[#2a2418] text-[#fad458]", trip: "bg-secondary text-primary", low: "bg-rose-500/15 text-rose-300", expiry: "bg-orange-500/15 text-orange-300", request: "bg-sky-500/15 text-sky-300", notice: "bg-pink-500/15 text-pink-300", reminder: "bg-secondary text-primary" }
 
 function clearWithUndo(n: Notif) {
   notifs.dismiss(n.id)

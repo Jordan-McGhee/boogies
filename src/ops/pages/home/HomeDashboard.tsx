@@ -2,7 +2,7 @@
 // sales pulse and machine status. Each widget hides itself if its data isn't set up yet.
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { AlertTriangle, CalendarClock, CircleCheck, ClipboardList, Inbox, PackageX, ShoppingCart, TrendingDown, TrendingUp, WifiOff } from "lucide-react"
+import { AlertTriangle, BellRing, CalendarClock, CircleCheck, ClipboardList, Inbox, PackageX, ShoppingCart, TrendingDown, TrendingUp, WifiOff } from "lucide-react"
 import { listParOverrides, useData, type Machine } from "@/ops/lib/api"
 import { loadStock, parFor, stockSummary } from "@/ops/lib/stock"
 import { parTotals } from "@/ops/lib/parCalc"
@@ -15,6 +15,7 @@ import { aiReview, useAiReview, type Finding } from "@/ops/lib/ai"
 import { LINKS, machinesBrief, moneyBrief, stockBrief } from "@/ops/lib/aiData"
 import { preview } from "@/ops/lib/supabase"
 import { aisleStatus, listVtm, vtmName, type VtmMachine } from "@/ops/lib/vtm"
+import { dueReminders, reminderTitle } from "@/ops/lib/accounts"
 import { useRequests, type ReqKind } from "@/ops/lib/requests"
 import { p } from "@/ops/lib/paths"
 import { TextLink } from "@/ops/components/TextLink"
@@ -175,6 +176,7 @@ export default function HomeDashboard({ machines, left, right }: { machines: Mac
   const vtm = useData(listVtm)
   const stock = useData(async () => { try { return await loadStock() } catch { return null } })
   const reqs = useRequests(true)
+  const reminders = useData(async () => { try { return await dueReminders() } catch { return [] } })
   const d: MoneyData | null = money.data ?? null
 
   const items: Item[] = []
@@ -186,6 +188,7 @@ export default function HomeDashboard({ machines, left, right }: { machines: Mac
     sub: urgentReqs.slice(0, 3).map((r) => `${r.machine?.venue ?? "Machine"} · ${KIND[r.kind]}`).join(", "),
     to: "/requests", action: "Open",
   })
+  for (const r of reminders.data ?? []) items.push({ key: `rem-${r.id}`, icon: <BellRing className="text-primary" />, title: `${r.account}: ${reminderTitle(r)}`, sub: `Reminder for ${shortDate(r.remind_on!)}`, to: `/accounts/${r.account_id}`, action: "Open" })
   for (const m of vtm.data ?? []) {
     if (m.status && m.status !== "online") items.push({ key: `off-${m.machine_no}`, icon: <WifiOff className="text-destructive" />, urgent: true, title: `${vtmName(m.name)} is offline`, sub: m.last_seen ? `Last seen ${shortDate(m.last_seen.slice(0, 10))}` : "Check the machine", to: "/par", action: "Check" })
     const bad = m.aisles.filter((a) => aisleStatus(a) === "out" || aisleStatus(a) === "fault")

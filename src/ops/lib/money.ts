@@ -54,6 +54,8 @@ export const usd = (v: number | null | undefined, cents = true) => {
   const x = n(v)
   return (x < 0 ? "−" : "") + "$" + Math.abs(x).toLocaleString("en-US", { minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0 })
 }
+/** Whole dollars, for averages and chart axes. */
+export const dollars = (v: number) => usd(v, false)
 export const monthStart = (iso: string) => iso.slice(0, 7) + "-01"
 export const monthEnd = (iso: string) => { const d = new Date(monthStart(iso) + "T12:00"); d.setMonth(d.getMonth() + 1); d.setDate(0); return d.toLocaleDateString("en-CA") }
 export const addMonths = (iso: string, k: number) => { const d = new Date(monthStart(iso) + "T12:00"); d.setMonth(d.getMonth() + k); return d.toLocaleDateString("en-CA") }
