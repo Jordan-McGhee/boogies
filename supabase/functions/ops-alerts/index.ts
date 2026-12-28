@@ -6,6 +6,7 @@
 //   { "mode": "expiry" }  each morning (the cron job sends "digest", the old name): stock
 //                         reaching 30, 14, 7 or 0 days before its date. One email per item
 //                         per step, batched by day, plus an in-app notice. No step due, no email.
+//                         The same morning call sends account reminders that have come due.
 //
 // Like request-alerts, it only sends what's due and stamps it, so an extra call can't
 // send anything twice. Edits never email: they show up in the app only.
@@ -154,12 +155,51 @@ async function expirySteps(today: string) {
   return { sent: 1, items: due.length };
 }
 
+// Account reminders whose day has come, in one email. Stamped first, like everything here.
+async function reminders() {
+  const { data, error } = await db.from("ops_account_entries").update({ reminded_at: new Date().toISOString() })
+    .is("reminded_at", null).is("done_at", null).lte("remind_on", todayEastern())
+    .select("id, account_id, kind, body, entry_on, ops_accounts(name)");
+  if (error) throw error;
+  // deno-lint-ignore no-explicit-any
+  const due = (data ?? []) as any[];
+  if (!due.length) return { sent: 0 };
+  const title = (e: { kind: string; body: string }) => e.kind === "key_date" ? `Check sales since: ${e.body}` : e.body;
+  const where = (e: { ops_accounts: { name: string } | null }) => e.ops_accounts?.name ?? "Account";
+  const list = `<ul>${due.map((e) => `<li><b>${esc(where(e))}</b> · ${esc(title(e))}${e.kind === "key_date" ? ` (${esc(day(e.entry_on))})` : ""}</li>`).join("")}</ul>`;
+  const one = due.length === 1;
+  try {
+    await send(one ? `Reminder: ${where(due[0])} · ${title(due[0])}` : `${due.length} account reminders today`,
+      wrap(one ? "Account reminder" : "Account reminders", list, `${OPS_URL}/accounts${one ? `/${due[0].account_id}` : ""}`, one ? "Open account" : "Open accounts"));
+  } catch (e) {
+    await db.from("ops_account_entries").update({ reminded_at: null }).in("id", due.map((x) => x.id));
+    throw e;
+  }
+  const { error: noteErr } = await db.from("ops_notifications").insert(due.map((e) => ({
+    kind: "reminder", title: `${where(e)}: ${title(e)}`.slice(0, 200), link: `/ops/accounts/${e.account_id}`,
+  })));
+  if (noteErr) console.error(noteErr);
+  return { sent: 1, items: due.length };
+}
+
+/** The morning call: expiring stock, then reminders. One failing never holds back the other. */
+async function morning() {
+  const [stock, account] = await Promise.allSettled([expiry(), reminders()]);
+  const failed = [stock, account].filter((r): r is PromiseRejectedResult => r.status === "rejected");
+  failed.forEach((r) => console.error(r.reason));
+  if (failed.length === 2) throw failed[0].reason;
+  return {
+    expiry: stock.status === "fulfilled" ? stock.value : { error: String(stock.reason?.message ?? stock.reason) },
+    reminders: account.status === "fulfilled" ? account.value : { error: String(account.reason?.message ?? account.reason) },
+  };
+}
+
 Deno.serve(async (req) => {
   let mode = "trips";
   try { mode = (await req.json()).mode ?? "trips"; } catch { /* default */ }
   try {
     // "digest" is the old name the morning cron job still sends.
-    const out = mode === "expiry" || mode === "digest" ? await expiry() : await trips();
+    const out = mode === "expiry" || mode === "digest" ? await morning() : await trips();
     return new Response(JSON.stringify(out), { headers: { "Content-Type": "application/json" } });
   } catch (e) {
     console.error(e);

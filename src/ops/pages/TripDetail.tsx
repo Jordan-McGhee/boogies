@@ -4,6 +4,7 @@ import { ChevronLeft, X, Camera, PencilLine, StickyNote, Refrigerator, CalendarC
 import { toast } from "sonner"
 import { LoadError } from "@/ops/Layout"
 import { KindBadge } from "@/ops/pages/MyTrips"
+import { TripEntries } from "@/ops/components/AccountExtras"
 import { TextLink } from "@/ops/components/TextLink"
 import { MachinePicker } from "@/ops/components/MachinePicker"
 import { DatePicker } from "@/ops/components/DatePicker"
@@ -204,6 +205,8 @@ export default function TripDetail() {
               </CardContent>
             </Card>
           )}
+
+          <TripEntries tripId={t.id} />
 
           <Card>
             <CardHeader><CardTitle className="flex items-center gap-2 text-sm">Photos <Badge variant="secondary">{extras.data?.photos.length ?? t.photo_count}</Badge></CardTitle></CardHeader>

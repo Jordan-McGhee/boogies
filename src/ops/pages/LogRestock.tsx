@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Link, useSearchParams } from "react-router-dom"
 import { AiTag } from "@/ops/components/Ai"
 import { Plus, X, Sparkles, CheckCircle2, CloudOff, CalendarClock, PackagePlus, Pin, Save, FileClock, Play, Trash2, CloudCheck } from "lucide-react"
 import { toast } from "sonner"
@@ -7,8 +8,11 @@ import { MachinePicker } from "@/ops/components/MachinePicker"
 import { DatePicker } from "@/ops/components/DatePicker"
 import { PhotoPicker } from "@/ops/components/PhotoPicker"
 import { TextLink } from "@/ops/components/TextLink"
-import { KIND_LABEL, addNotices, createTrip, deleteDraft, getMyDraft, lastVisitNotes, removePhotos, saveDraft, signedPhotoUrls, uploadDraftPhotos, type LastVisit, type TripDraft, listExpiring, listMachines, type TripKind, listProducts, shortName, splitList, uploadPhotos, useData, type Machine, type NewTrip, type Product, type Suggestion, toSuggestions } from "@/ops/lib/api"
-import { LastVisitLine, NoticeSuggestions } from "@/ops/components/Notices"
+import { KIND_LABEL, addNotices, createTrip, deleteDraft, getMyDraft, lastVisitNotes, removePhotos, saveDraft, signedPhotoUrls, uploadDraftPhotos, type LastVisit, type TripDraft, listExpiring, listMachines, type TripKind, listNotices, listProducts, shortName, type Notice, splitList, uploadPhotos, useData, type Machine, type NewTrip, type Product, type Suggestion, toSuggestions } from "@/ops/lib/api"
+import { AccountExtras } from "@/ops/components/AccountExtras"
+import { linkEntryToTrip, listAccountNames, listEntries, saveExtras, type Extra } from "@/ops/lib/accounts"
+import { p } from "@/ops/lib/paths"
+import { LastVisitLine, NoticeBanner, NoticeDialog, NoticeSuggestions } from "@/ops/components/Notices"
 import { UsualMilesHint } from "@/ops/components/UsualMiles"
 import { useUsualMiles } from "@/ops/lib/usualMiles"
 import { addDays, daysBetween, longDate, money, num, owedFor, plural, shortDate, today, todayLong, tsDay, when } from "@/ops/lib/format"
@@ -50,8 +54,10 @@ type Draft = {
   trip_date: string; machines: string[]; hours: string; miles: string; notes: string; expiring: Exp[]; low: string[]; lowText: string; notices: Suggestion[]
   /** machine id -> this trip's note for it. Pinned ones also become machine notices. */
   machineNotes: Record<string, string>; pins: string[]
+  /** Owner only: notes and key dates for the account, saved with the trip. */
+  extras: Extra[]
 }
-const emptyDraft = (): Draft => ({ trip_date: today(), machines: [], hours: "", miles: "", notes: "", expiring: [], low: [], lowText: "", notices: [], machineNotes: {}, pins: [] })
+const emptyDraft = (): Draft => ({ trip_date: today(), machines: [], hours: "", miles: "", notes: "", expiring: [], low: [], lowText: "", notices: [], machineNotes: {}, pins: [], extras: [] })
 /** A saved draft back into the form, filling anything older drafts didn't have. */
 const fromSaved = (payload: Record<string, unknown>): Draft => ({ ...emptyDraft(), ...(payload as Partial<Draft>) })
 const isBlank = (d: Draft) => JSON.stringify({ ...d, trip_date: "" }) === JSON.stringify({ ...emptyDraft(), trip_date: "" })
@@ -183,15 +189,20 @@ function OwedLine({ total, owner }: { total: number; owner: boolean }) {
     : <>{money(total)} added to what you're owed on <TextLink to="/trips">My trips</TextLink>.</>
 }
 
+type Prefill = { machines: string[]; date: string }
+
 /** Bar machine runs: machines, date, miles, hours and notes. No products, photos or HaHa. */
-function BarTripForm({ machines, onDone }: { machines: Machine[] | null; onDone: () => void }) {
+function BarTripForm({ machines, onDone, start }: { machines: Machine[] | null; onDone: (tripId: string) => void; start?: Prefill }) {
   const me = useMember()
-  const [sel, setSel] = useState<string[]>([])
-  const [date, setDate] = useState(today())
+  const [sel, setSel] = useState<string[]>(start?.machines ?? [])
+  const [date, setDate] = useState(start?.date ?? today())
   const [hours, setHours] = useState("")
   const [miles, setMiles] = useState("")
   const [notes, setNotes] = useState("")
+  const [extras, setExtras] = useState<Extra[]>([])
   const [sending, setSending] = useState(false)
+  const posted = useData(async () => { try { return await listNotices() } catch { return [] } })
+  const [editing, setEditing] = useState<Notice | null>(null)
   const total = owedFor(num(hours), num(miles))
   const ready = sel.length > 0 && (num(miles) > 0 || num(hours) > 0)
   const usual = useUsualMiles(sel, miles, setMiles)
@@ -203,8 +214,9 @@ function BarTripForm({ machines, onDone }: { machines: Machine[] | null; onDone:
         kind: "nicotine_tobacco", member_id: me.id, trip_date: date, hours: num(hours), miles: num(miles),
         notes: notes.trim() || null, source: "form", machine_ids: sel, flags: [],
       })
+      await saveExtras(extras, sel, id, date)
       toast.success("Nicotine & Tobacco run saved", { description: <><OwedLine total={total} owner={me.role === "owner"} /> <TextLink to={`/trips/${id}`}>Open trip</TextLink></> })
-      setSel([]); setDate(today()); setHours(""); setMiles(""); setNotes(""); onDone()
+      setSel([]); setDate(today()); setHours(""); setMiles(""); setNotes(""); setExtras([]); onDone(id)
     } catch (e) {
       toast.error("Couldn't submit", { description: e instanceof Error ? e.message : String(e) })
     } finally { setSending(false) }
@@ -216,6 +228,7 @@ function BarTripForm({ machines, onDone }: { machines: Machine[] | null; onDone:
         <CardContent className="space-y-7">
           <Section title="Bar machines restocked">
             <MachinePicker machines={machines} value={sel} onChange={setSel} className="xl:grid-cols-2" />
+            <div className="-mx-5"><NoticeBanner notices={(posted.data ?? []).filter((n) => sel.includes(n.machine_id))} prefix={(n) => machines?.find((m) => m.id === n.machine_id)?.name ?? ""} onEdit={setEditing} onCleared={posted.reload} /></div>
           </Section>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             <div className="col-span-2 sm:col-span-1"><Section title="Date"><DatePicker value={date} max={today()} label="Trip date" className="h-12 w-full" onChange={setDate} /></Section></div>
@@ -230,6 +243,8 @@ function BarTripForm({ machines, onDone }: { machines: Machine[] | null; onDone:
         </CardContent>
       </Card>
       <div className="space-y-6 lg:col-span-2">
+        {editing && machines && <NoticeDialog key={editing.id} open onOpenChange={(v) => !v && setEditing(null)} machines={machines} products={[]} notice={editing} onSaved={posted.reload} />}
+        <AccountExtras machineIds={sel} value={extras} onChange={setExtras} />
         <Button size="lg" className="h-14 w-full text-base" disabled={sending || !ready} onClick={send}>
           {sending ? <><Spinner /> Submitting…</> : "Submit restock"}
         </Button>
@@ -262,6 +277,7 @@ function useSubmit() {
     ]
     try { await addNotices(kept.map((n) => ({ ...n, trip_id: id }))) }
     catch (e) { toast.warning("Trip saved, but the machine notice didn't", { description: e instanceof Error ? e.message : String(e) }) }
+    await saveExtras(d.extras, d.machines, id, d.trip_date)
     const uploaded = photos.length ? await uploadPhotos(id, photos) : 0
     return { id, missed: photos.length - uploaded }
   }
@@ -303,7 +319,7 @@ function MachineNotes({ machines, picked, notes, pins, onChange }: {
 const clock = (ts: string) => new Date(ts).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
 
 function FormTab({ machines, products, initial, initialPhotos, onDone }: {
-  machines: Machine[] | null; products: Product[]; initial: Draft; initialPhotos: string[]; onDone: () => void
+  machines: Machine[] | null; products: Product[]; initial: Draft; initialPhotos: string[]; onDone: (tripId: string) => void
 }) {
   const me = useMember()
   const [d, setD] = useState<Draft>(initial)
@@ -397,7 +413,7 @@ function FormTab({ machines, products, initial, initialPhotos, onDone }: {
       try { await deleteDraft(me.id, paths, true) } catch { /* the trip is saved; a leftover draft can be discarded */ }
       toast.success("Restock submitted", { description: <><OwedLine total={total} owner={me.role === "owner"} /> <TextLink to={`/trips/${id}`}>Open trip</TextLink></> })
       if (missed) toast.warning(`${missed} photo${missed === 1 ? "" : "s"} didn't upload`, { description: "Open the trip and add them again." })
-      setD(emptyDraft()); setPhotos([]); setSaved([]); setSavedAt(null); onDone()
+      setD(emptyDraft()); setPhotos([]); setSaved([]); setSavedAt(null); onDone(id)
       closed.current = false; first.current = true
     } catch (e) {
       closed.current = false
@@ -445,6 +461,7 @@ function FormTab({ machines, products, initial, initialPhotos, onDone }: {
         <div className="space-y-6 lg:col-span-2">
           {machines && <ExpiringCard machines={machines} selected={d.machines} items={d.expiring} onChange={(x) => set({ expiring: x })} />}
           <LowCard low={d.low} lowText={d.lowText} onChange={set} />
+          <AccountExtras machineIds={d.machines} value={d.extras} onChange={(extras) => set({ extras })} />
           <div className="grid grid-cols-5 gap-2">
             <Button size="lg" variant="outline" className="col-span-2 h-14 border-2 border-primary text-sm font-bold text-primary" disabled={busy || savingNow || isBlank(d) && !saved.length} onClick={saveNow}>
               {savingNow ? <><Spinner /> Saving…</> : <><Save /> Save draft</>}
@@ -493,7 +510,7 @@ type Parsed = {
 }
 const NOTE_KEY = "boogies-ops-note"
 
-function NoteTab({ machines, products, onFix, onDone }: { machines: Machine[] | null; products: Product[]; onFix: (d: Draft) => void; onDone: () => void }) {
+function NoteTab({ machines, products, onFix, onDone }: { machines: Machine[] | null; products: Product[]; onFix: (d: Draft) => void; onDone: (tripId: string) => void }) {
   const [text, setText] = useState(() => { try { return JSON.parse(localStorage.getItem(NOTE_KEY) || "{}").text ?? "" } catch { return "" } })
   const [savedAt, setSavedAt] = useState<string | null>(() => { try { return JSON.parse(localStorage.getItem(NOTE_KEY) || "{}").at ?? null } catch { return null } })
   const [photos, setPhotos] = useState<File[]>([])
@@ -517,7 +534,7 @@ function NoteTab({ machines, products, onFix, onDone }: { machines: Machine[] | 
     trip_date: r.trip_date && r.trip_date <= today() ? r.trip_date : today(), machines: r.machine_ids,
     hours: r.hours != null ? String(r.hours) : "", miles: r.miles != null ? String(r.miles) : "", notes: r.notes ?? "",
     expiring: r.expiring.map((e) => ({ name: e.item, machine: e.machine_id ?? "", date: e.expires_on })), low: r.low, lowText: "",
-    notices, machineNotes: {}, pins: [],
+    notices, machineNotes: {}, pins: [], extras: [],
   })
 
   const read = async () => {
@@ -537,7 +554,7 @@ function NoteTab({ machines, products, onFix, onDone }: { machines: Machine[] | 
       toast.success("Trip saved", { description: <><TextLink to={`/trips/${id}`}>Open trip</TextLink></> })
       if (missed) toast.warning(`${missed} photo${missed === 1 ? "" : "s"} didn't upload`, { description: "Open the trip and add them again." })
       try { localStorage.removeItem(NOTE_KEY) } catch { /* ignore */ }
-      setText(""); setPhotos([]); setParsed(null); setNotices([]); setState("idle"); onDone()
+      setText(""); setPhotos([]); setParsed(null); setNotices([]); setState("idle"); onDone(id)
     } catch (e) {
       setState("done"); toast.error("Couldn't save", { description: e instanceof Error ? e.message : String(e) })
     }
@@ -682,6 +699,33 @@ export default function LogRestock() {
   const [choice, setChoice] = useState<"ask" | "done">("ask")
   const asking = choice === "ask" && !!saved.data
   const waiting = choice === "ask" && saved.loading && !saved.data
+  // From an account's "Log the trip": start with its machines and day filled in, and tie the entry to the trip.
+  const [params, setParams] = useSearchParams()
+  const entryId = me.role === "owner" ? params.get("entry") : null
+  const from = useData(async () => {
+    if (!entryId) return null
+    const [entries, names, machines] = await Promise.all([listEntries(), listAccountNames(), listMachines("all")])
+    const entry = entries.find((e) => e.id === entryId), acc = names.find((a) => a.id === entry?.account_id)
+    const ms = machines.filter((m) => acc?.machine_ids.includes(m.id))
+    return entry && acc && ms.length ? { entry, account: acc.name, kind: ms[0].kind, start: { machines: ms.map((m) => m.id), date: entry.entry_on } } : null
+  }, [entryId])
+  const start = entryId ? from.data : null
+  const [filled, setFilled] = useState<string | null>(null)
+  if (start && filled !== start.entry.id) {
+    if (start.kind !== kind) setKind(start.kind)
+    // A saved draft waits for Continue or Discard first; only a fresh form gets filled in.
+    if (start.kind !== "mini_market") setFilled(start.entry.id)
+    else if (!asking && !waiting) {
+      setFilled(start.entry.id)
+      if (!saved.data || choice === "done") setDraft((x) => (x.d.machines.length ? x : { key: x.key + 1, d: { ...emptyDraft(), trip_date: start.start.date, machines: start.start.machines }, photos: [] }))
+    }
+  }
+  const linkTrip = async (tripId: string) => {
+    if (!start || kind !== start.kind) return
+    try { await linkEntryToTrip(start.entry.id, tripId); toast.success(`Tied to "${start.entry.body}"`, { description: start.account }) }
+    catch (e) { toast.warning("Trip saved, but it isn't tied to the account entry", { description: e instanceof Error ? e.message : String(e) }) }
+    setParams({}, { replace: true })
+  }
   const discard = async () => {
     const dr = saved.data
     if (!dr) return
@@ -703,7 +747,14 @@ export default function LogRestock() {
           </button>
         ))}
       </div>
-      {kind === "nicotine_tobacco" && <BarTripForm machines={bars.data} onDone={bars.reload} />}
+      {start && kind === start.kind && !asking && (
+        <Alert className="mb-6 border-primary/30 bg-secondary/60">
+          <Pin />
+          <AlertTitle className="uppercase tracking-wider">Logging the trip for {start.account}</AlertTitle>
+          <AlertDescription><p>"{start.entry.body}", {longDate(start.entry.entry_on)}. It gets tied to this trip when you submit. <Link to={p("/log")} className="font-semibold text-primary underline underline-offset-[3px]">Don't tie it</Link></p></AlertDescription>
+        </Alert>
+      )}
+      {kind === "nicotine_tobacco" && <BarTripForm key={start?.entry.id ?? "new"} start={start?.start} machines={bars.data} onDone={(id) => { bars.reload(); linkTrip(id) }} />}
       {kind === "shopping" && <ShoppingRunForm />}
       {kind === "mini_market" && asking && saved.data && (
         <DraftBanner draft={saved.data} machines={ms.data} onDiscard={discard}
@@ -715,10 +766,10 @@ export default function LogRestock() {
           <TabsTrigger value="note" className="text-xs font-bold">Quick note <AiTag className="ml-1 px-1.5" /></TabsTrigger>
         </TabsList>
         <TabsContent value="form" forceMount hidden={tab !== "form"}>
-          {!waiting && <FormTab key={draft.key} machines={ms.data} products={products} initial={draft.d} initialPhotos={draft.photos} onDone={ms.reload} />}
+          {!waiting && <FormTab key={draft.key} machines={ms.data} products={products} initial={draft.d} initialPhotos={draft.photos} onDone={(id) => { ms.reload(); linkTrip(id) }} />}
         </TabsContent>
         <TabsContent value="note" forceMount hidden={tab !== "note"}>
-          <NoteTab machines={ms.data} products={products} onDone={ms.reload}
+          <NoteTab machines={ms.data} products={products} onDone={(id) => { ms.reload(); linkTrip(id) }}
             onFix={(d) => { setDraft((x) => ({ key: x.key + 1, d: { ...emptyDraft(), ...d }, photos: [] })); setTab("form"); toast("Moved to the form", { description: "Fix anything, then submit." }) }} />
         </TabsContent>
       </Tabs>

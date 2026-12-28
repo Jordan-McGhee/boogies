@@ -343,7 +343,7 @@ export async function listNotices(): Promise<Notice[]> {
     .map((n) => ({ ...n, author: n.author?.display_name ?? null }))
 }
 
-export async function addNotices(rows: (NoticeDraft & { trip_id?: string | null })[]) {
+export async function addNotices(rows: (NoticeDraft & { trip_id?: string | null; entry_id?: string })[]) {
   if (!rows.length) return
   const { error } = await supabase.from("ops_machine_notices").insert(rows)
   if (error) throw error
