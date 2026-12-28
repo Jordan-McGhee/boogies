@@ -72,13 +72,13 @@ export function ReceiptButton({ onDone, variant = "default" }: { onDone?: () => 
   )
 }
 
-const TABS: { to: string; label: string; short?: string; end?: boolean }[] = [
+const TABS: { to: string; label: string; end?: boolean }[] = [
   { to: "/money", label: "Overview", end: true },
   { to: "/money/plan", label: "Plan" },
   { to: "/money/receipts", label: "Receipts" },
   { to: "/money/ledger", label: "Ledger" },
   { to: "/money/statements", label: "Statements" },
-  { to: "/money/bills", label: "Bills & debt", short: "Bills" },
+  { to: "/money/bills", label: "Bills & debt" },
   { to: "/money/pnl", label: "P&L" },
   { to: "/money/tax", label: "Tax" },
 ]
@@ -116,18 +116,21 @@ export default function MoneyShell() {
           <ReceiptButton onDone={data.reload} />
         </div>
       </PageTitle>
-      {/* Phone: every tab visible in a 4 x 2 grid. Desktop: one row. */}
-      <div className="no-print mb-6">
-        <nav className="grid grid-cols-4 gap-1 rounded-xl border bg-card p-1 md:flex md:w-max">
+      {/* Phone: one row of pills you swipe sideways (Jordan picked this, 2026-12-27), counts beside the names,
+          the open page scrolled into view. Desktop: the tab row as before. */}
+      <div className="no-print -mx-4 mb-6 overflow-x-auto px-4 [scrollbar-width:none] max-md:[mask-image:linear-gradient(90deg,#000_85%,transparent)] md:mx-0 md:overflow-visible md:px-0 [&::-webkit-scrollbar]:hidden">
+        <nav className="flex w-max gap-1.5 md:gap-1 md:rounded-xl md:border md:bg-card md:p-1">
           {TABS.map((t) => {
             const count = t.to.endsWith("receipts") ? toCheck : t.to.endsWith("ledger") ? needs : t.to.endsWith("statements") ? stmts : 0
             return (
-              <NavLink key={t.to} to={p(t.to)} end={t.end} className={({ isActive }) => cn("relative flex items-center justify-center gap-2 whitespace-nowrap rounded-lg px-1 py-2 font-heading text-[12.5px] font-semibold uppercase tracking-wide md:px-3.5 md:text-[15px] md:tracking-wider",
-                isActive ? "bg-gold text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
-                {({ isActive }) => <>
-                  {t.short ? <><span className="md:hidden">{t.short}</span><span className="hidden md:inline">{t.label}</span></> : t.label}
-                  {count > 0 && <span className={cn("rounded-full px-1.5 text-[11px] font-bold max-md:absolute max-md:-right-1 max-md:-top-1.5 max-md:z-10 max-md:px-1 max-md:text-[10px]", isActive ? "bg-black/20 max-md:bg-[#121212] max-md:text-primary" : "bg-secondary text-primary")}>{count}</span>}
-                </>}
+              <NavLink key={t.to} to={p(t.to)} end={t.end} ref={(el) => {
+                // Bring the open page's pill into view on phones without scrolling the page itself.
+                const box = el?.parentElement?.parentElement
+                if (el && box && el.getAttribute("aria-current") === "page" && el.offsetLeft + el.offsetWidth > box.clientWidth) box.scrollLeft = el.offsetLeft - 16
+              }}
+                className={({ isActive }) => cn("flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 font-heading text-[14px] font-semibold uppercase tracking-wider md:h-auto md:gap-2 md:rounded-lg md:border-0 md:py-2 md:text-[15px]",
+                  isActive ? "bg-gold border-transparent text-primary-foreground" : "border-border text-muted-foreground hover:text-foreground")}>
+                {({ isActive }) => <>{t.label}{count > 0 && <span className={cn("rounded-full px-1.5 text-[11px] font-bold", isActive ? "bg-black/20" : "bg-secondary text-primary")}>{count}</span>}</>}
               </NavLink>
             )
           })}
