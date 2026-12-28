@@ -201,7 +201,7 @@ export default function PackPlanner() {
           <CardContent className="px-0 pb-3 pt-3">{anyLoading ? <ListSkeleton /> : <Groups items={merged} owner={owner} onCategory={setCategory} flags={flagsFor(shown.flatMap((m) => noticesFor(m.id)))} />}</CardContent>
         </Card>
       ) : (
-        <div className="grid items-start gap-5 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-2 xl:grid-cols-3">
           {!ms.data && [0, 1, 2].map((i) => <Card key={i} className="gap-3 p-5"><Skeleton className="shimmer h-6 w-32" /><Skeleton className="shimmer h-4 w-44" />{[100, 92, 96].map((w, j) => <Skeleton key={j} className="shimmer h-6" style={{ width: `${w}%` }} />)}</Card>)}
           {shown.map((m) => (
             <MachineCard key={m.id} m={m} since={since[m.id] ?? today()} sales={sales[m.id]} loading={loadingIds.includes(m.id)}

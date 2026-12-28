@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { NavLink, Outlet, useLocation } from "react-router-dom"
-import { Home, PackageSearch, ClipboardPlus, Receipt, Route, Boxes, Bell, LogOut, MessageSquareHeart, Gauge, Landmark, Menu, ChevronRight, ShoppingCart } from "lucide-react"
+import { PanelLeftClose, PanelLeftOpen, Home, PackageSearch, ClipboardPlus, Receipt, Route, Boxes, Bell, LogOut, MessageSquareHeart, Gauge, Landmark, Menu, ChevronRight, ShoppingCart } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { NotifBell } from "@/ops/pages/Notifications"
 import { useAuth, useMember } from "@/ops/lib/auth"
@@ -10,6 +10,7 @@ import { p } from "@/ops/lib/paths"
 import { ViewAsBanner, ViewAsPicker } from "@/ops/components/ViewAs"
 import { AskBoogie } from "@/ops/components/AskBoogie"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/ops/ui/sheet"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ops/ui/tooltip"
 import mascot from "@/ops/assets/gold-mascot.webp"
 
 const RESTOCKER = [
@@ -37,6 +38,8 @@ export default function Layout() {
   const me = useMember()
   const owner = me.role === "owner"
   const nav = owner ? OWNER : RESTOCKER
+  const [slim, setSlim] = useState(() => localStorage.getItem("ops-sidebar") === "slim")
+  const toggleSlim = () => setSlim((v) => { localStorage.setItem("ops-sidebar", v ? "full" : "slim"); return !v })
   const unread = useNotifs(owner).filter((n) => !n.read_at).length
   const newReqs = newCount(useRequests(owner).list)
 
@@ -44,34 +47,51 @@ export default function Layout() {
     <>
     <ViewAsBanner />
     <div className="min-h-svh md:flex">
-      {/* Desktop sidebar */}
-      <aside className="no-print sticky top-0 hidden h-svh w-80 shrink-0 flex-col border-r border-border bg-[#191919] p-5 text-foreground md:flex">
-        <div className="mb-8 flex items-center gap-3"><Logo /></div>
+      {/* Desktop sidebar. Collapses to icons only (hover shows the name); the choice is kept on this device. */}
+      <TooltipProvider>
+      <aside className={cn("no-print sticky top-0 hidden h-svh shrink-0 flex-col border-r border-border bg-[#191919] text-foreground transition-[width] duration-200 md:flex", slim ? "w-[76px] px-3 py-5" : "w-80 p-5")}>
+        <div className={cn("mb-8 flex items-center", slim ? "flex-col gap-3" : "gap-3")}>
+          {slim ? <img src={mascot} alt="Boogie's Ops" className="h-11 w-auto" /> : <Logo />}
+          <SideTip label={slim ? "Expand menu" : ""} slim={slim}>
+            <button type="button" onClick={toggleSlim} aria-label={slim ? "Expand menu" : "Collapse menu"} className={cn("flex size-9 items-center justify-center rounded-md text-[#d8d1bf] hover:bg-white/5 hover:text-[#fefdd3]", !slim && "ml-auto")}>
+              {slim ? <PanelLeftOpen className="size-5" /> : <PanelLeftClose className="size-5" />}
+            </button>
+          </SideTip>
+        </div>
         <nav className="flex flex-col gap-1">
           {nav.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={p(to)} className={({ isActive }) => cn(
-              "flex items-center gap-3 rounded-lg px-3 py-2.5 font-heading text-[17px] font-semibold uppercase tracking-wider transition-colors",
-              isActive ? "bg-gold text-primary-foreground shadow-sm" : "text-[#d8d1bf] hover:bg-white/5 hover:text-[#fefdd3]")}>
-              <Icon className="size-4" />{label}
-              {to === "/requests" && newReqs > 0 && <span className="ml-auto rounded-full bg-brand-pink px-2 text-[11px] font-bold text-[#121212]">{newReqs}</span>}
-            </NavLink>
+            <SideTip key={to} label={label} slim={slim}>
+              <NavLink to={p(to)} aria-label={slim ? label : undefined} className={({ isActive }) => cn(
+                "relative flex items-center gap-3 rounded-lg py-2.5 font-heading text-[17px] font-semibold uppercase tracking-wider transition-colors",
+                slim ? "justify-center px-0" : "px-3",
+                isActive ? "bg-gold text-primary-foreground shadow-sm" : "text-[#d8d1bf] hover:bg-white/5 hover:text-[#fefdd3]")}>
+                <Icon className={slim ? "size-5" : "size-4"} />{!slim && label}
+                {to === "/requests" && newReqs > 0 && <span className={cn("rounded-full bg-brand-pink text-[11px] font-bold text-[#121212]", slim ? "absolute -right-1 -top-1 px-1.5" : "ml-auto px-2")}>{newReqs}</span>}
+              </NavLink>
+            </SideTip>
           ))}
         </nav>
         <div className="mt-auto" />
-        <ViewAsPicker className="mb-3 px-3" />
+        {!slim && <ViewAsPicker className="mb-3 px-3" />}
         {owner && (
-          <NavLink to={p("/alerts")} className={({ isActive }) => cn(
-            "flex items-center gap-3 rounded-lg px-3 py-2.5 font-heading text-[17px] font-semibold uppercase tracking-wider transition-colors",
-            isActive ? "bg-gold text-primary-foreground shadow-sm" : "text-[#d8d1bf] hover:bg-white/5 hover:text-[#fefdd3]")}>
-            <Bell className="size-4" />Notifications
-            {unread > 0 && <span className="ml-auto rounded-full bg-brand-pink px-2 text-[11px] font-bold text-[#121212]">{unread}</span>}
-          </NavLink>
+          <SideTip label="Notifications" slim={slim}>
+            <NavLink to={p("/alerts")} aria-label={slim ? "Notifications" : undefined} className={({ isActive }) => cn(
+              "relative flex items-center gap-3 rounded-lg py-2.5 font-heading text-[17px] font-semibold uppercase tracking-wider transition-colors",
+              slim ? "justify-center px-0" : "px-3",
+              isActive ? "bg-gold text-primary-foreground shadow-sm" : "text-[#d8d1bf] hover:bg-white/5 hover:text-[#fefdd3]")}>
+              <Bell className={slim ? "size-5" : "size-4"} />{!slim && "Notifications"}
+              {unread > 0 && <span className={cn("rounded-full bg-brand-pink text-[11px] font-bold text-[#121212]", slim ? "absolute -right-1 -top-1 px-1.5" : "ml-auto px-2")}>{unread}</span>}
+            </NavLink>
+          </SideTip>
         )}
-        <p className="mt-3 truncate px-3 text-xs text-muted-foreground">Signed in as {me.display_name}</p>
-        <button type="button" onClick={signOut} className="mt-1 flex items-center gap-2 px-3 py-2 text-sm font-semibold text-[#d8d1bf] underline underline-offset-4 hover:text-primary">
-          <LogOut className="size-4" /> Sign out
-        </button>
+        {!slim && <p className="mt-3 truncate px-3 text-xs text-muted-foreground">Signed in as {me.display_name}</p>}
+        <SideTip label="Sign out" slim={slim}>
+          <button type="button" onClick={signOut} aria-label={slim ? "Sign out" : undefined} className={cn("mt-1 flex items-center gap-2 py-2 text-sm font-semibold text-[#d8d1bf] hover:text-primary", slim ? "w-full justify-center px-0" : "px-3 underline underline-offset-4")}>
+            <LogOut className={slim ? "size-5" : "size-4"} />{!slim && " Sign out"}
+          </button>
+        </SideTip>
       </aside>
+      </TooltipProvider>
 
       {/* Mobile header */}
       <header className="no-print sticky top-0 z-40 border-b border-border bg-[#191919] text-foreground shadow-md md:hidden">
@@ -84,7 +104,7 @@ export default function Layout() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 md:px-10 md:pb-12 md:pt-10">
+      <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 pb-28 pt-5 md:px-10 md:pb-12 md:pt-10">
         <Outlet />
       </main>
 
@@ -124,7 +144,7 @@ function MobileNav({ nav, owner, newReqs }: { nav: NavItem[]; owner: boolean; ne
       </nav>
       {rest.length > 0 && (
         <Sheet open={more} onOpenChange={setMore}>
-          <SheetContent side="bottom" className="gap-0 rounded-t-2xl pb-[calc(env(safe-area-inset-bottom)+1rem)] md:hidden">
+          <SheetContent side="bottom" onOpenAutoFocus={(e) => e.preventDefault()} className="gap-0 rounded-t-2xl pb-[calc(env(safe-area-inset-bottom)+1rem)] md:hidden">
             <SheetHeader><SheetTitle>More</SheetTitle><SheetDescription className="sr-only">Other pages</SheetDescription></SheetHeader>
             <ViewAsPicker className="px-4 pb-3" onPicked={() => setMore(false)} />
             <div className="divide-y px-4">
@@ -140,6 +160,18 @@ function MobileNav({ nav, owner, newReqs }: { nav: NavItem[]; owner: boolean; ne
         </Sheet>
       )}
     </>
+  )
+}
+
+/** Hover name for a sidebar item, only while the sidebar is collapsed. */
+function SideTip({ label, slim, children }: { label: string; slim: boolean; children: React.ReactElement }) {
+  if (!slim || !label) return children
+  return (
+    <Tooltip>
+      {/* A wrapper, so the trigger never merges into NavLink's className function. */}
+      <TooltipTrigger asChild><div>{children}</div></TooltipTrigger>
+      <TooltipContent side="right">{label}</TooltipContent>
+    </Tooltip>
   )
 }
 

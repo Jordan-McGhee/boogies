@@ -27,7 +27,7 @@ export function ExpiringSoon({ venue, className }: { venue: (id: string | null) 
         <CardTitle className="flex items-center gap-2 text-sm"><CalendarClock className="size-4 text-warning" /> Expiring soon</CardTitle>
         <CardDescription>Next {EXPIRY_WINDOW_DAYS} days. Grab these first or pull them.</CardDescription>
       </CardHeader>
-      <CardContent className="grid gap-x-6 divide-y sm:grid-cols-2 sm:divide-y-0">
+      <CardContent className="grid grid-cols-1 gap-x-6 divide-y sm:grid-cols-2 sm:divide-y-0">
         {items.loading && !items.data && [0, 1].map((i) => <Skeleton key={i} className="shimmer my-2 h-9" />)}
         {items.error && <p className="text-sm text-muted-foreground">Couldn't load expiring items.</p>}
         {items.data?.length === 0 && <p className="flex items-center gap-2 py-1 text-sm text-muted-foreground"><CircleCheck className="size-4 text-success" /> Nothing logged expires in the next {EXPIRY_WINDOW_DAYS} days.</p>}

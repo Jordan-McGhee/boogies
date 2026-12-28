@@ -1,3 +1,4 @@
+import { InfoTip } from "@/ops/ui/tooltip"
 import { NavLink, Outlet } from "react-router-dom"
 import { useRef, useState } from "react"
 import { Camera, FileUp, RefreshCw } from "lucide-react"
@@ -26,12 +27,12 @@ export function CatSelect({ cats, value, onChange, className, label = "Category"
   )
 }
 
-export function Tile({ label, value, sub, tone, children }: { label: string; value: string; sub: React.ReactNode; tone?: "warn" | "bad"; children?: React.ReactNode }) {
+export function Tile({ label, value, sub, tone, info, children }: { label: string; value: string; sub: React.ReactNode; tone?: "warn" | "bad"; info?: React.ReactNode; children?: React.ReactNode }) {
   return (
     <Card className="gap-2 py-4">
-      <CardContent className="space-y-1.5 px-4">
-        <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">{label}</p>
-        <p className={cn("font-heading text-3xl font-bold", tone === "bad" ? "text-destructive" : tone === "warn" ? "text-warning" : "text-foreground")}>{value}</p>
+      <CardContent className="space-y-1.5 px-3.5 md:px-4">
+        <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">{label}{info && <InfoTip label={`About ${label}`}>{info}</InfoTip>}</p>
+        <p className={cn("font-heading text-2xl font-bold md:text-3xl", tone === "bad" ? "text-destructive" : tone === "warn" ? "text-warning" : "text-foreground")}>{value}</p>
         <div className="text-xs text-muted-foreground">{sub}</div>
         {children}
       </CardContent>
@@ -71,7 +72,7 @@ export function ReceiptButton({ onDone, variant = "default" }: { onDone?: () => 
   )
 }
 
-const TABS = [
+const TABS: { to: string; label: string; end?: boolean }[] = [
   { to: "/money", label: "Overview", end: true },
   { to: "/money/plan", label: "Plan" },
   { to: "/money/receipts", label: "Receipts" },
@@ -107,20 +108,28 @@ export default function MoneyShell() {
   return (
     <>
       <PageTitle title="Money" sub={<>{todayLong()}{d?.accounts.some((a) => a.balance_source === "mercury") && <> · Mercury synced {when(d.accounts.filter((a) => a.balance_source === "mercury").map((a) => a.balance_updated_at!).sort().pop()!)}</>}</>}>
-        <div className="flex flex-wrap gap-2">
+        {/* Phone: a 2 x 2 grid of smaller buttons. Desktop: one row as before. */}
+        <div className="grid w-full grid-cols-2 gap-2 *:max-md:h-9 *:max-md:px-2 *:max-md:text-[13px] md:flex md:w-auto md:flex-wrap">
           {d && ai.button}
           <Button variant="outline" onClick={sync} disabled={syncing}>{syncing ? <Spinner /> : <RefreshCw />} Sync</Button>
           <Button variant="outline" asChild><NavLink to={p("/money/statements")}><FileUp /> Statement</NavLink></Button>
           <ReceiptButton onDone={data.reload} />
         </div>
       </PageTitle>
-      <div className="no-print -mx-4 mb-6 overflow-x-auto px-4 md:mx-0 md:px-0">
-        <nav className="flex w-max gap-1 rounded-xl border bg-card p-1">
+      {/* Phone: one row of pills you swipe sideways (Jordan picked this, 2026-12-27), counts beside the names,
+          the open page scrolled into view. Desktop: the tab row as before. */}
+      <div className="no-print -mx-4 mb-6 overflow-x-auto px-4 [scrollbar-width:none] max-md:[mask-image:linear-gradient(90deg,#000_85%,transparent)] md:mx-0 md:overflow-visible md:px-0 [&::-webkit-scrollbar]:hidden">
+        <nav className="flex w-max gap-1.5 md:gap-1 md:rounded-xl md:border md:bg-card md:p-1">
           {TABS.map((t) => {
             const count = t.to.endsWith("receipts") ? toCheck : t.to.endsWith("ledger") ? needs : t.to.endsWith("statements") ? stmts : 0
             return (
-              <NavLink key={t.to} to={p(t.to)} end={t.end} className={({ isActive }) => cn("flex items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 font-heading text-[15px] font-semibold uppercase tracking-wider",
-                isActive ? "bg-gold text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
+              <NavLink key={t.to} to={p(t.to)} end={t.end} ref={(el) => {
+                // Bring the open page's pill into view on phones without scrolling the page itself.
+                const box = el?.parentElement?.parentElement
+                if (el && box && el.getAttribute("aria-current") === "page" && el.offsetLeft + el.offsetWidth > box.clientWidth) box.scrollLeft = el.offsetLeft - 16
+              }}
+                className={({ isActive }) => cn("flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 font-heading text-[14px] font-semibold uppercase tracking-wider md:h-auto md:gap-2 md:rounded-lg md:border-0 md:py-2 md:text-[15px]",
+                  isActive ? "bg-gold border-transparent text-primary-foreground" : "border-border text-muted-foreground hover:text-foreground")}>
                 {({ isActive }) => <>{t.label}{count > 0 && <span className={cn("rounded-full px-1.5 text-[11px] font-bold", isActive ? "bg-black/20" : "bg-secondary text-primary")}>{count}</span>}</>}
               </NavLink>
             )
@@ -129,7 +138,7 @@ export default function MoneyShell() {
       </div>
       {ai.panel}
       {data.error && <LoadError message={data.error} retry={data.reload} />}
-      {!d && !data.error && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="shimmer h-28 rounded-xl" />)}</div>}
+      {!d && !data.error && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="shimmer h-28 rounded-xl" />)}</div>}
       {d && <Outlet context={{ d, reload: data.reload } satisfies MoneyCtx} />}
     </>
   )

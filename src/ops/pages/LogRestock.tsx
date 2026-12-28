@@ -211,7 +211,7 @@ function BarTripForm({ machines, onDone }: { machines: Machine[] | null; onDone:
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-5">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
       <Card className="lg:col-span-3">
         <CardContent className="space-y-7">
           <Section title="Bar machines restocked">
@@ -413,7 +413,7 @@ function FormTab({ machines, products, initial, initialPhotos, onDone }: {
           : savedAt ? <><CloudCheck className="size-3.5 text-success" /> Draft saved · {clock(savedAt)}</>
           : <><CloudCheck className="size-3.5" /> Saves as a draft as you go</>}
       </p>
-      <div className="grid gap-6 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
         <Card className="lg:col-span-3">
           <CardContent className="space-y-7">
             <Section title="Machines restocked">
@@ -555,7 +555,7 @@ function NoteTab({ machines, products, onFix, onDone }: { machines: Machine[] | 
   const complete = !!parsed && parsed.machine_ids.length > 0 && (parsed.hours ?? 0) > 0
 
   return (
-    <div className="grid gap-6 lg:grid-cols-5">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
       <Card className="lg:col-span-3">
         <CardContent className="space-y-6">
           <Section title="Today's note" hint={savedAt && text.trim() ? `Saved on this phone · ${when(savedAt).replace(/^Today /, "")}` : undefined}>
@@ -632,7 +632,7 @@ function ShoppingRunForm() {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-5">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
       <Card className="lg:col-span-3">
         <CardContent className="space-y-7">
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">

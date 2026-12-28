@@ -85,9 +85,9 @@ export default function Shopping() {
 
       <div className="mb-5 flex flex-wrap items-center gap-3"><VerticalSwitch value={vert} onChange={setVert} all /></div>
 
-      {!data && d.loading && <div className="grid gap-4 md:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="shimmer h-28" />)}</div>}
+      {!data && d.loading && <div className="grid grid-cols-1 gap-4 md:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="shimmer h-28" />)}</div>}
       {data && <>
-        <div className="mb-5 grid gap-3 md:grid-cols-3">
+        <div className="mb-5 grid grid-cols-1 gap-3 md:grid-cols-3">
           <Stat label="Estimated total" value={usd(total)} sub={`${lines.length} items · ${stores.length} store${stores.length === 1 ? "" : "s"} · before tax${unpriced ? ` · ${unpriced} with no price yet` : ""}`} />
           <Stat label="Free cash after Friday" value={data.freeAfter === null ? "—" : usd(data.freeAfter)} sub={data.friday ? <>Friday {shortDate(data.friday)}, from <Link to={p("/money/plan")} className="underline underline-offset-2">Plan</Link></> : "From Money → Plan"} />
           {data.freeAfter !== null && total > data.freeAfter

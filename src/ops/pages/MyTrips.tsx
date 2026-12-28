@@ -105,7 +105,7 @@ export default function MyTrips() {
       </div>
       {trips.error && <div className="mb-4"><LoadError message={trips.error} retry={trips.reload} /></div>}
 
-      <div className="grid gap-4 md:grid-cols-2 md:gap-6">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6">
         <section className="starburst relative flex min-h-48 flex-col justify-center gap-2 overflow-hidden rounded-2xl p-7 text-foreground shadow-xl shadow-black/40 md:min-h-56 md:p-9">
           <span className="text-xs font-bold uppercase tracking-[0.12em] text-primary">{owner ? (personName ? `Paid to ${personName}` : "Paid out") : "Paid to you"}</span>
           {loading ? <Skeleton className="h-12 w-40 bg-white/10" /> : <span className="text-gold font-heading text-5xl font-extrabold leading-none md:text-6xl">{money(sum(paidThisYear))}</span>}

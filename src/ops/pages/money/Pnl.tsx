@@ -112,7 +112,7 @@ export default function Pnl() {
         </CardContent>
       </Card>
 
-      <div className="grid items-start gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader><CardTitle>Bottom line</CardTitle><CardDescription>{monthLabel(month)}{isCurrent ? " so far" : ""}{isClosed ? " · closed" : ""}</CardDescription>
             <CardAction><span className={cn("font-heading text-3xl font-bold", sum("contrib") - fixed < 0 ? "text-destructive" : "text-gold")}>{usd(sum("contrib") - fixed)}</span></CardAction></CardHeader>

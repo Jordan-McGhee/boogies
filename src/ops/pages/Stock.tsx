@@ -77,9 +77,9 @@ export default function Stock() {
 
       <div className="mb-5"><VerticalSwitch value={vert} onChange={setVert} all /></div>
 
-      {!data && d.loading && <div className="grid gap-4 md:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="shimmer h-44" />)}</div>}
+      {!data && d.loading && <div className="grid grid-cols-1 gap-4 md:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="shimmer h-44" />)}</div>}
       {data && <>
-        <div className="mb-6 grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="mb-6 grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
           <BuyCard rows={rows} counted={!!data.lastCount} />
           <DatingCard data={data} />
           <CostCard data={data} />
@@ -104,7 +104,7 @@ function ViewAll({ n, title, children }: { n: number; title: string; children: R
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="max-h-[92svh] overflow-y-auto sm:max-w-5xl">
         <DialogHeader><DialogTitle>{title}</DialogTitle></DialogHeader>
-        <div className="grid gap-x-8 text-sm sm:grid-cols-2 lg:grid-cols-3 [&>*]:border-b [&>*]:border-border">{children}</div>
+        <div className="grid grid-cols-1 gap-x-8 text-sm sm:grid-cols-2 lg:grid-cols-3 [&>*]:border-b [&>*]:border-border">{children}</div>
       </DialogContent>
     </Dialog>
   </>
@@ -318,7 +318,7 @@ function MovesDialog({ mode, data, vert, onClose, onSaved }: { mode: "count" | "
           <DatePicker value={day} onChange={setDay} max={today()} label={mode === "count" ? "Count date" : "Bought on"} />
           <Input placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} className="h-10 min-w-0 flex-1" />
         </div>
-        <div className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-x-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {list.map((r) => {
             const k = r.vertical + r.item
             return (

@@ -156,7 +156,7 @@ export default function LogStock() {
         else toast.success(`${plural(fs.length, "photo")} added`, { description: "They'll be read along with the receipt." })
       }} />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2">
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Card className="items-center gap-3 border-2 border-dashed border-primary/40 bg-card/60 py-8 text-center">
           <ScanLine className="size-8 text-primary" />
           <p className="flex items-center gap-2 text-sm font-semibold">Scan or upload a receipt <AiTag /></p>

@@ -125,7 +125,7 @@ export default function TripDetail() {
       )}
       {locked && !t.archived_at && <p className="-mt-3 mb-5 text-xs text-muted-foreground">This trip is paid, so it can't be changed. Ask Jordan if something's off.</p>}
 
-      <div className="grid items-start gap-6 lg:grid-cols-5">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-5">
         <div className="space-y-6 lg:col-span-3">
           <Card className="gap-0 overflow-hidden py-0">
             {shopping ? (

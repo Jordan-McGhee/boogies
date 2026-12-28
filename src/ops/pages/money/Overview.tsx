@@ -1,3 +1,4 @@
+import { TooltipProvider } from "@/ops/ui/tooltip"
 import { useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import { AlertTriangle, CalendarClock, CircleCheck, FileWarning, Receipt as ReceiptIcon, Wallet } from "lucide-react"
@@ -25,7 +26,7 @@ export default function Overview() {
     <div className="space-y-6">
       <MoneyTiles d={d} />
       {/* Two independent columns, so neither side leaves a gap when the other is short. */}
-      <div className="grid items-start gap-6 lg:grid-cols-5">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-5">
         <div className="space-y-6 lg:col-span-3">
           <SetAside d={d} />
           <Card>
@@ -74,17 +75,19 @@ export function MoneyTiles({ d, compact }: { d: MoneyData; compact?: boolean }) 
   const noBank = !d.accounts.some((a) => a.kind === "bank" && a.balance !== null)
   const score = compact ? healthScore(d) : null
   return (
+    <TooltipProvider>
     <div className={cn("grid grid-cols-2 gap-3", compact ? "lg:grid-cols-5" : "lg:grid-cols-4")}>
-      <Tile label="Cash in Mercury" value={noBank ? "—" : usd(o.cash)} sub={noBank ? "Press Sync to load Mercury" : o.inTransit ? `${usd(o.inTransit)} in payouts on the way` : "Bank balance now"} />
-      <Tile label="Free cash" value={noBank ? "—" : usd(o.free)} sub={`Cash minus set-asides · floor ${usd(o.floor, false)} · after cards & bills due in 14 days: ${usd(o.afterCards)}`} tone={!noBank && o.free < o.floor ? "bad" : !noBank && o.free < o.floor * 1.3 ? "warn" : undefined}>
-        {!noBank && <Bar pct={(o.free / (o.floor * 2)) * 100} tone={o.free < o.floor ? "bad" : "warn"} />}
-      </Tile>
-      <Tile label="Set aside" value={usd(o.setAside)} sub={`Sales tax ${usd(o.salesTax)} · commissions ${usd(o.commissions)} · investor pool ${usd(o.investorPool)}${o.teamOwed ? ` · team pay owed ${usd(o.teamOwed)}` : ""}`} />
+      <Tile label="Cash in Mercury" value={noBank ? "—" : usd(o.cash)} sub={noBank ? "Press Sync to load Mercury" : o.inTransit ? `+ ${usd(o.inTransit)} on the way` : "Bank balance now"} />
+      <Tile label="Free cash" value={noBank ? "—" : usd(o.free)} sub={`Floor ${usd(o.floor, false)}`} tone={!noBank && o.free < o.floor ? "bad" : !noBank && o.free < o.floor * 1.3 ? "warn" : undefined}
+        info={<>Cash in Mercury minus everything set aside. Your floor is {usd(o.floor, false)}. After the cards and bills due in the next 14 days: {usd(o.afterCards)}.</>} />
+      <Tile label="Set aside" value={usd(o.setAside)} sub="Owed out, not yours yet"
+        info={<>Sales tax {usd(o.salesTax)} · commissions {usd(o.commissions)} · investor pool {usd(o.investorPool)}{o.teamOwed ? ` · team pay owed ${usd(o.teamOwed)}` : ""}</>} />
       <Tile label="Card use" value={o.cardPct === null ? "—" : `${Math.round(o.cardPct * 100)}%`} sub={o.cardPct === null ? "Add card limits on Bills & debt" : `${usd(o.cardUsed)} of ${usd(o.cardLimit)}`} tone={o.cardPct !== null && o.cardPct >= 0.9 ? "bad" : o.cardPct !== null && o.cardPct >= 0.5 ? "warn" : undefined}>
         {o.cardPct !== null && <Bar pct={o.cardPct * 100} tone={o.cardPct >= 0.9 ? "bad" : o.cardPct >= 0.5 ? "warn" : "good"} />}
       </Tile>
       {score && <Tile label="Health score" value={score.total === null ? "—" : String(score.total)} sub={score.band ?? "Needs more data"} tone={score.total !== null && score.total < 50 ? "warn" : undefined} />}
     </div>
+    </TooltipProvider>
   )
 }
 
