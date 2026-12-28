@@ -140,7 +140,7 @@ function Machines({ machines, vtm }: { machines: Machine[]; vtm: VtmMachine[] })
         {minis.length > 0 && (
           <div>
             <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground"><VerticalIcon.mini className="size-3.5" /> Mini markets</p>
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {minis.map((m) => {
                 const d = par.data?.[m.id]
                 const t = d && ov.data ? parTotals(m, d, ov.data) : null
@@ -154,7 +154,7 @@ function Machines({ machines, vtm }: { machines: Machine[]; vtm: VtmMachine[] })
         {vtm.length > 0 && (
           <div>
             <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground"><VerticalIcon.nicotine className="size-3.5" /> Nicotine &amp; tobacco</p>
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {vtm.map((m) => {
                 const cur = m.aisles.reduce((s, a) => s + a.current_stock, 0), max = m.aisles.reduce((s, a) => s + a.max_stock, 0)
                 const low = m.aisles.filter((a) => aisleStatus(a) !== "ok").length
@@ -223,7 +223,7 @@ export default function HomeDashboard({ machines, left, right }: { machines: Mac
         </p>
       )}
       {/* Two independent columns, so a short card never leaves a gap beside a tall one. */}
-      <div className="grid items-start gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
         <div className="space-y-6">
           <NeedsYou items={items} loading={money.loading || vtm.loading} />
           <Machines machines={machines} vtm={vtm.data ?? []} />

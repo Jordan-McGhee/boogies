@@ -25,7 +25,7 @@ export default function Overview() {
     <div className="space-y-6">
       <MoneyTiles d={d} />
       {/* Two independent columns, so neither side leaves a gap when the other is short. */}
-      <div className="grid items-start gap-6 lg:grid-cols-5">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-5">
         <div className="space-y-6 lg:col-span-3">
           <SetAside d={d} />
           <Card>

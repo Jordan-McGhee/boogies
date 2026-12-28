@@ -37,7 +37,7 @@ export default function Plan() {
   const res = useMemo(() => pays.data ? buildPlan(d, plan, pays.data, low ? 0.8 : 1) : null, [d, plan, pays.data, low])
 
   if (pays.error) return <LoadError message={pays.error} retry={pays.reload} />
-  if (!res) return <div className="grid gap-4 lg:grid-cols-5"><Skeleton className="shimmer h-80 rounded-xl lg:col-span-3" /><Skeleton className="shimmer h-80 rounded-xl lg:col-span-2" /></div>
+  if (!res) return <div className="grid grid-cols-1 gap-4 lg:grid-cols-5"><Skeleton className="shimmer h-80 rounded-xl lg:col-span-3" /><Skeleton className="shimmer h-80 rounded-xl lg:col-span-2" /></div>
 
   const now = res.weeks[0]
   const thisWeek = [...now.items, ...now.paydowns].sort((a, b) => Number(!!a.paid) - Number(!!b.paid) || a.due.localeCompare(b.due))
@@ -63,7 +63,7 @@ export default function Plan() {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-6 lg:grid-cols-5">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
         <Card className="self-start lg:col-span-3 lg:self-stretch">
           <CardHeader>
             <CardTitle>This week · Fri {shortDate(now.friday)}</CardTitle>

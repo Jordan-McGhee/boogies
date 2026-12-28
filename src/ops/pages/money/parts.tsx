@@ -29,9 +29,9 @@ export function CatSelect({ cats, value, onChange, className, label = "Category"
 export function Tile({ label, value, sub, tone, children }: { label: string; value: string; sub: React.ReactNode; tone?: "warn" | "bad"; children?: React.ReactNode }) {
   return (
     <Card className="gap-2 py-4">
-      <CardContent className="space-y-1.5 px-4">
+      <CardContent className="space-y-1.5 px-3.5 md:px-4">
         <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">{label}</p>
-        <p className={cn("font-heading text-3xl font-bold", tone === "bad" ? "text-destructive" : tone === "warn" ? "text-warning" : "text-foreground")}>{value}</p>
+        <p className={cn("font-heading text-2xl font-bold md:text-3xl", tone === "bad" ? "text-destructive" : tone === "warn" ? "text-warning" : "text-foreground")}>{value}</p>
         <div className="text-xs text-muted-foreground">{sub}</div>
         {children}
       </CardContent>
@@ -71,13 +71,13 @@ export function ReceiptButton({ onDone, variant = "default" }: { onDone?: () => 
   )
 }
 
-const TABS = [
+const TABS: { to: string; label: string; short?: string; end?: boolean }[] = [
   { to: "/money", label: "Overview", end: true },
   { to: "/money/plan", label: "Plan" },
   { to: "/money/receipts", label: "Receipts" },
   { to: "/money/ledger", label: "Ledger" },
   { to: "/money/statements", label: "Statements" },
-  { to: "/money/bills", label: "Bills & debt" },
+  { to: "/money/bills", label: "Bills & debt", short: "Bills" },
   { to: "/money/pnl", label: "P&L" },
   { to: "/money/tax", label: "Tax" },
 ]
@@ -107,21 +107,26 @@ export default function MoneyShell() {
   return (
     <>
       <PageTitle title="Money" sub={<>{todayLong()}{d?.accounts.some((a) => a.balance_source === "mercury") && <> · Mercury synced {when(d.accounts.filter((a) => a.balance_source === "mercury").map((a) => a.balance_updated_at!).sort().pop()!)}</>}</>}>
-        <div className="flex flex-wrap gap-2">
+        {/* Phone: a 2 x 2 grid of smaller buttons. Desktop: one row as before. */}
+        <div className="grid w-full grid-cols-2 gap-2 *:max-md:h-9 *:max-md:px-2 *:max-md:text-[13px] md:flex md:w-auto md:flex-wrap">
           {d && ai.button}
           <Button variant="outline" onClick={sync} disabled={syncing}>{syncing ? <Spinner /> : <RefreshCw />} Sync</Button>
           <Button variant="outline" asChild><NavLink to={p("/money/statements")}><FileUp /> Statement</NavLink></Button>
           <ReceiptButton onDone={data.reload} />
         </div>
       </PageTitle>
-      <div className="no-print -mx-4 mb-6 overflow-x-auto px-4 md:mx-0 md:px-0">
-        <nav className="flex w-max gap-1 rounded-xl border bg-card p-1">
+      {/* Phone: every tab visible in a 4 x 2 grid. Desktop: one row. */}
+      <div className="no-print mb-6">
+        <nav className="grid grid-cols-4 gap-1 rounded-xl border bg-card p-1 md:flex md:w-max">
           {TABS.map((t) => {
             const count = t.to.endsWith("receipts") ? toCheck : t.to.endsWith("ledger") ? needs : t.to.endsWith("statements") ? stmts : 0
             return (
-              <NavLink key={t.to} to={p(t.to)} end={t.end} className={({ isActive }) => cn("flex items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 font-heading text-[15px] font-semibold uppercase tracking-wider",
+              <NavLink key={t.to} to={p(t.to)} end={t.end} className={({ isActive }) => cn("relative flex items-center justify-center gap-2 whitespace-nowrap rounded-lg px-1 py-2 font-heading text-[12.5px] font-semibold uppercase tracking-wide md:px-3.5 md:text-[15px] md:tracking-wider",
                 isActive ? "bg-gold text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
-                {({ isActive }) => <>{t.label}{count > 0 && <span className={cn("rounded-full px-1.5 text-[11px] font-bold", isActive ? "bg-black/20" : "bg-secondary text-primary")}>{count}</span>}</>}
+                {({ isActive }) => <>
+                  {t.short ? <><span className="md:hidden">{t.short}</span><span className="hidden md:inline">{t.label}</span></> : t.label}
+                  {count > 0 && <span className={cn("rounded-full px-1.5 text-[11px] font-bold max-md:absolute max-md:-right-1 max-md:-top-1.5 max-md:z-10 max-md:px-1 max-md:text-[10px]", isActive ? "bg-black/20 max-md:bg-[#121212] max-md:text-primary" : "bg-secondary text-primary")}>{count}</span>}
+                </>}
               </NavLink>
             )
           })}
@@ -129,7 +134,7 @@ export default function MoneyShell() {
       </div>
       {ai.panel}
       {data.error && <LoadError message={data.error} retry={data.reload} />}
-      {!d && !data.error && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="shimmer h-28 rounded-xl" />)}</div>}
+      {!d && !data.error && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="shimmer h-28 rounded-xl" />)}</div>}
       {d && <Outlet context={{ d, reload: data.reload } satisfies MoneyCtx} />}
     </>
   )

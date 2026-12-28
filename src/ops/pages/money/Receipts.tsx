@@ -69,7 +69,7 @@ export default function Receipts() {
   const month = d.receipts.filter((r) => (r.receipt_date ?? r.created_at).slice(0, 7) === new Date().toISOString().slice(0, 7))
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-3">
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
       <div className="space-y-4">
         <input ref={input} type="file" accept="image/*,application/pdf" multiple className="hidden" onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; void add(f) }} />
         <button type="button" onClick={() => input.current?.click()}
