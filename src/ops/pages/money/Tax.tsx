@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 import { supabase } from "@/ops/lib/supabase"
 import { daysBetween, shortDate, today } from "@/ops/lib/format"
 import { useData } from "@/ops/lib/api"
-import { addMonths, monthLabel, monthStart, saveChecks, usd } from "@/ops/lib/money"
+import { addMonths, listSales, monthLabel, monthStart, saveChecks, usd } from "@/ops/lib/money"
 import { useMoney } from "@/ops/lib/moneyUi"
 import { Tile } from "@/ops/pages/money/parts"
 import { TextLink } from "@/ops/components/TextLink"
@@ -25,7 +25,7 @@ type Pay = { posted_on: string; amount: number; description: string; fee: boolea
 
 async function loadTax(taxCats: string[], rate: number) {
   const [sales, pays] = await Promise.all([
-    supabase.from("ops_money_sales_daily").select("day, source, gross, tax").limit(20000),
+    listSales("2000-01-01").then((data) => ({ data, error: null })),
     taxCats.length ? supabase.from("ops_money_txns").select("posted_on, amount, description").in("category_id", taxCats).order("posted_on").limit(2000) : Promise.resolve({ data: [], error: null }),
   ])
   if (sales.error) throw sales.error
@@ -68,8 +68,23 @@ export default function Tax() {
     const open = m === monthStart(t) || (paid === 0 && due >= t)
     const status: "paid" | "open" | "missing" | "short" =
       open && paid === 0 ? "open" : paid === 0 ? "missing" : collected - paid > Math.max(5, collected * 0.05) ? "short" : "paid"
-    return { m, ...c, collected, paid, fees, ps, due, status }
+    return { m, ...c, collected, paid, fees, ps, due, status: status as "paid" | "open" | "missing" | "short" | "late", coveredBy: null as string | null }
   })
+  // Months paid together: a payment well over the month it follows pays for older months with nothing paid,
+  // oldest first (Feb-May 2026 were paid together in June after an account issue, not late). What's left is shown as extra.
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const r = rows[i]
+    let extra = r.paid - r.collected
+    for (let j = rows.length - 1; j > i && extra > 0; j--) {
+      const o = rows[j]
+      if (o.status !== "missing" || extra < o.collected * 0.9) continue
+      o.status = "late"
+      o.coveredBy = r.ps[0]?.posted_on ?? null
+      o.paid = o.collected
+      r.paid -= o.collected
+      extra -= o.collected
+    }
+  }
   const year = t.slice(0, 4)
   const ytd = rows.filter((r) => r.m.startsWith(year))
   const collectedYtd = ytd.reduce((s, r) => s + r.collected, 0)
@@ -79,6 +94,9 @@ export default function Tax() {
   const openRows = rows.filter((r) => r.status === "open")
   const owedNow = openRows.reduce((s, r) => s + r.collected, 0)
   const missing = rows.filter((r) => r.status === "missing")
+  // Over every filed month, so an overpayment in one month and a shortfall in another net out.
+  const filed = rows.filter((r) => r.status !== "open")
+  const balance = filed.reduce((s, r) => s + r.paid - r.collected, 0)
 
   const saveElsewhere = async (m: string, amount: number | null, note: string) => {
     const next = { ...elsewhere }
@@ -111,7 +129,7 @@ export default function Tax() {
           <CardTitle>By month</CardTitle>
           <CardDescription>
             Each month is filed and paid by the 20th of the next month. "Paid" is what left Mercury in a tax category that next month. Collected comes from HaHa and VTM, so a small gap from your ST-3 is normal; a big one is worth a look on the <TextLink to="/money/ledger">Ledger</TextLink>.
-          </CardDescription>
+           <b className={cn(Math.abs(balance) < 25 ? "text-success" : balance < 0 ? "text-warning" : "text-foreground")}>Across every filed month you've paid {usd(Math.abs(balance))} {balance >= 0 ? "more" : "less"} than collected.</b></CardDescription>
         </CardHeader>
         <CardContent className="px-0 md:px-6">
           <Table>
@@ -146,6 +164,7 @@ export default function Tax() {
                       {r.status === "short" && <Badge className="bg-warning/15 text-warning">Paid less</Badge>}
                       {r.status === "open" && <Badge className="bg-muted text-muted-foreground">Due {shortDate(r.due)}</Badge>}
                       {r.status === "missing" && <Badge className="bg-destructive/15 text-destructive">No payment found</Badge>}
+                      {r.status === "late" && <Badge className="bg-warning/15 text-warning" title="Paid together with a later month's return">Paid with {r.coveredBy ? shortDate(r.coveredBy) : "a later"} payment</Badge>}
                       {(r.status === "missing" || elsewhere[r.m]) && editing !== r.m && (
                         <button type="button" onClick={() => setEditing(r.m)} className="text-xs text-primary underline underline-offset-2">{elsewhere[r.m] ? "Edit" : "Paid elsewhere"}</button>
                       )}
