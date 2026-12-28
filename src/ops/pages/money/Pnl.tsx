@@ -36,7 +36,9 @@ export default function Pnl() {
   const [busy, setBusy] = useState(false)
   const closed = useData(closedMonths)
   const isCurrent = month === cur
-  const from = all ? allMonths[allMonths.length - 1] : month
+  // All time starts at the earliest of the first sale and the first ledger line, so setup costs count too (Jordan, 12-27).
+  const firstLine = d.txns.reduce((a, x) => (x.posted_on < a ? x.posted_on : a), cur)
+  const from = all ? [allMonths[allMonths.length - 1], monthStart(firstLine)].sort()[0] : month
   const to = all || isCurrent ? t : monthEnd(month)
   const isClosed = !all && (closed.data?.has(month) ?? false)
   const machines = d.machines.filter((m) => vert === "all" || m.kind === vert)

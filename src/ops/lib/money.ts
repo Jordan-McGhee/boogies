@@ -487,7 +487,9 @@ export function machinePnl(machines: Machine[], sales: SalesDay[], terms: Map<st
     // Share of a month the period covers, counted from the day the machine went live.
     const start = live && liveFrom! > from ? liveFrom! : from
     const end = fullMonth ? monthEnd(to) : to
-    const share = !live ? 0 : fullMonth && start === from ? 1 : Math.min(1, (daysBetween(start, end) + 1) / (fullMonth ? daysBetween(monthStart(end), end) + 1 : 30))
+    // Calendar days live over days in that month: Brewhouse L5P live Dec 5 owes 27/31 of its $250 minimum for December.
+    // Part of a month (this month so far) accrues only the days up to today.
+    const share = !live ? 0 : fullMonth && start === from ? 1 : Math.min(1, (daysBetween(start, end) + 1) / (daysBetween(monthStart(end), monthEnd(end)) + 1))
     // Card processing (Nayax, HaHa) is charged on the full amount paid, plus a per-order fee.
     const orders = rows.reduce((s, r) => s + (r.orders ?? 0), 0)
     const fees = live ? gross * (t?.processing_pct ?? 0) + orders * (t?.per_order_fee ?? 0) + (t?.monthly_fee ?? 0) * share : 0
