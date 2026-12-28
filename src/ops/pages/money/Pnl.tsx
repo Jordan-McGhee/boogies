@@ -80,8 +80,13 @@ export default function Pnl() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
         {/* All time on its own, then the months oldest to newest (scrolled so this month shows), then the lines. */}
-        <button type="button" onClick={() => setMonth("all")} aria-pressed={all} className={pill(all)}>All time</button>
-        <MonthPicker className="md:hidden" month={all ? null : month} first={allMonths[allMonths.length - 1]} cur={cur} closed={closed.data ?? undefined} onPick={setMonth} />
+        {/* Phone (Jordan's option A): a period dropdown and a vertical dropdown in one row, gear at the end. */}
+        <div className="flex w-full min-w-0 items-center gap-2 md:hidden">
+          <MonthPicker month={month} first={allMonths[allMonths.length - 1]} cur={cur} closed={closed.data ?? undefined} onPick={setMonth} />
+          <VerticalPicker value={vert} onPick={setVert} />
+          <button type="button" aria-label="Machine terms" onClick={() => setTerms(true)} className="ml-auto flex size-9 shrink-0 items-center justify-center rounded-full border text-muted-foreground hover:text-primary"><Settings2 className="size-4" /></button>
+        </div>
+        <button type="button" onClick={() => setMonth("all")} aria-pressed={all} className={cn(pill(all), "max-md:hidden")}>All time</button>
         <div className="hidden min-w-0 max-w-full flex-1 overflow-x-auto md:block [scrollbar-width:none] md:flex-none [&::-webkit-scrollbar]:hidden" ref={(el) => {
           // Jump to the newest month when the list first fills (or grows once older months load), not on every click.
           if (el && el.dataset.w !== String(el.scrollWidth)) { el.dataset.w = String(el.scrollWidth); el.scrollLeft = el.scrollWidth }
@@ -95,13 +100,13 @@ export default function Pnl() {
             ))}
           </div>
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          {[["all", "All"], ["mini_market", "Mini market"], ["nicotine_tobacco", "Nicotine & Tobacco"]].map(([v, l]) => (
+        <div className="flex flex-wrap gap-1.5 max-md:hidden">
+          {[["all", "Both"], ["mini_market", "Mini market"], ["nicotine_tobacco", "Nicotine & Tobacco"]].map(([v, l]) => (
             <button key={v} type="button" onClick={() => setVert(v)} aria-pressed={vert === v} className={pill(vert === v)}>{l}</button>
           ))}
         </div>
-        <div className="ml-auto flex gap-2">
-          <Button variant="outline" onClick={() => setTerms(true)}><Settings2 /> Machine terms</Button>
+        <div className="ml-auto flex gap-2 empty:hidden">
+          <Button variant="outline" className="max-md:hidden" onClick={() => setTerms(true)}><Settings2 /> Machine terms</Button>
           {!isCurrent && !all && <Button variant={isClosed ? "outline" : "default"} disabled={busy} onClick={toggleClose}>{busy ? <Spinner /> : isClosed ? <LockOpen /> : <Lock />} {isClosed ? "Reopen" : "Close"} {monthShort(month)}</Button>}
         </div>
       </div>
@@ -276,19 +281,20 @@ function pnlCosts(d: MoneyData, from: string, to: string, isCurrent: boolean) {
  * Phone month picker: a calendar-style dropdown of one year's months. Months before the first sale and
  * months still ahead are greyed; the arrows move between years, so 2027 fills in as it arrives.
  */
-function MonthPicker({ month, first, cur, closed, onPick, className }: { month: string | null; first: string; cur: string; closed?: Set<string>; onPick: (m: string) => void; className?: string }) {
+function MonthPicker({ month, first, cur, closed, onPick, className }: { month: string; first: string; cur: string; closed?: Set<string>; onPick: (m: string) => void; className?: string }) {
   const [open, setOpen] = useState(false)
-  const [year, setYear] = useState(Number((month ?? cur).slice(0, 4)))
+  const [year, setYear] = useState(Number((month === "all" ? cur : month).slice(0, 4)))
   const y0 = Number(first.slice(0, 4))
   const y1 = Math.max(Number(cur.slice(0, 4)), 2027)
   return (
-    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setYear(Number((month ?? cur).slice(0, 4))) }}>
+    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setYear(Number((month === "all" ? cur : month).slice(0, 4))) }}>
       <PopoverTrigger asChild>
-        <button type="button" className={cn(pill(!!month), "gap-1.5", className)}>
-          <CalendarDays className="size-3.5" />{month ? `${monthShort(month)} ${month.slice(0, 4)}${month === cur ? " · so far" : ""}` : "Pick a month"}<ChevronDown className="size-3.5" />
+        <button type="button" className={cn("flex h-9 min-w-0 items-center gap-1.5 rounded-full border border-primary/60 bg-card px-3 font-heading text-[12px] font-semibold uppercase tracking-wider", className)}>
+          <CalendarDays className="size-4 shrink-0 text-primary" /><span className="truncate">{month === "all" ? "All time" : `${monthShort(month)} ${month.slice(0, 4)}${month === cur ? " · so far" : ""}`}</span><ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 p-3">
+      <PopoverContent align="start" collisionPadding={16} className="w-[min(18rem,calc(100vw-2rem))] p-3">
+        <button type="button" onClick={() => { onPick("all"); setOpen(false) }} className={cn("mb-2 flex h-9 w-full items-center justify-center rounded-md border font-heading text-[13px] font-semibold uppercase tracking-wider", month === "all" ? "border-transparent bg-primary text-primary-foreground" : "hover:bg-secondary")}>All time</button>
         <div className="mb-2 flex items-center justify-between">
           <button type="button" aria-label="Previous year" disabled={year <= y0} onClick={() => setYear(year - 1)} className="flex size-8 items-center justify-center rounded-md hover:bg-secondary disabled:opacity-30"><ChevronLeft className="size-4" /></button>
           <span className="font-heading text-base font-bold tracking-wider">{year}</span>
@@ -306,6 +312,28 @@ function MonthPicker({ month, first, cur, closed, onPick, className }: { month: 
             )
           })}
         </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+const VERTICALS: [string, string][] = [["all", "Both"], ["mini_market", "Mini market"], ["nicotine_tobacco", "Nicotine & Tobacco"]]
+
+/** Phone vertical picker: Both, Mini market or Nicotine & Tobacco. */
+function VerticalPicker({ value, onPick }: { value: string; onPick: (v: string) => void }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button type="button" className="flex h-9 min-w-0 items-center gap-1.5 rounded-full border bg-card px-3 font-heading text-[12px] font-semibold uppercase tracking-wider">
+          <span className="truncate">{value === "all" ? "Both verticals" : VERTICALS.find(([v]) => v === value)?.[1]}</span><ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" collisionPadding={16} className="w-56 p-1.5">
+        <p className="px-2 pb-1 pt-0.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Vertical</p>
+        {VERTICALS.map(([v, l]) => (
+          <button key={v} type="button" onClick={() => { onPick(v); setOpen(false) }} className={cn("flex h-9 w-full items-center rounded-md px-2 font-heading text-[13px] font-semibold uppercase tracking-wider", value === v ? "bg-primary text-primary-foreground" : "hover:bg-secondary")}>{l}</button>
+        ))}
       </PopoverContent>
     </Popover>
   )
