@@ -86,8 +86,8 @@ export default function Layout() {
         )}
         {!slim && <p className="mt-3 truncate px-3 text-xs text-muted-foreground">Signed in as {me.display_name}</p>}
         <SideTip label="Sign out" slim={slim}>
-          <button type="button" onClick={signOut} aria-label={slim ? "Sign out" : undefined} className={cn("mt-1 flex items-center gap-2 py-2 text-sm font-semibold text-[#d8d1bf] underline underline-offset-4 hover:text-primary", slim ? "justify-center px-0" : "px-3")}>
-            <LogOut className="size-4" />{!slim && " Sign out"}
+          <button type="button" onClick={signOut} aria-label={slim ? "Sign out" : undefined} className={cn("mt-1 flex items-center gap-2 py-2 text-sm font-semibold text-[#d8d1bf] hover:text-primary", slim ? "w-full justify-center px-0" : "px-3 underline underline-offset-4")}>
+            <LogOut className={slim ? "size-5" : "size-4"} />{!slim && " Sign out"}
           </button>
         </SideTip>
       </aside>

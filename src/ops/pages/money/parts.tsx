@@ -1,3 +1,4 @@
+import { InfoTip } from "@/ops/ui/tooltip"
 import { NavLink, Outlet } from "react-router-dom"
 import { useRef, useState } from "react"
 import { Camera, FileUp, RefreshCw } from "lucide-react"
@@ -26,11 +27,11 @@ export function CatSelect({ cats, value, onChange, className, label = "Category"
   )
 }
 
-export function Tile({ label, value, sub, tone, children }: { label: string; value: string; sub: React.ReactNode; tone?: "warn" | "bad"; children?: React.ReactNode }) {
+export function Tile({ label, value, sub, tone, info, children }: { label: string; value: string; sub: React.ReactNode; tone?: "warn" | "bad"; info?: React.ReactNode; children?: React.ReactNode }) {
   return (
     <Card className="gap-2 py-4">
       <CardContent className="space-y-1.5 px-3.5 md:px-4">
-        <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">{label}</p>
+        <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">{label}{info && <InfoTip label={`About ${label}`}>{info}</InfoTip>}</p>
         <p className={cn("font-heading text-2xl font-bold md:text-3xl", tone === "bad" ? "text-destructive" : tone === "warn" ? "text-warning" : "text-foreground")}>{value}</p>
         <div className="text-xs text-muted-foreground">{sub}</div>
         {children}
