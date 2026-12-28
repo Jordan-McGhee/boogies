@@ -1,5 +1,6 @@
 import { useState } from "react"
-import { ChevronRight, Lock, LockOpen, Settings2 } from "lucide-react"
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Lock, LockOpen, Settings2 } from "lucide-react"
+import { Popover, PopoverContent, PopoverTrigger } from "@/ops/ui/popover"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { supabase } from "@/ops/lib/supabase"
@@ -80,7 +81,8 @@ export default function Pnl() {
       <div className="flex flex-wrap items-center gap-3">
         {/* All time on its own, then the months oldest to newest (scrolled so this month shows), then the lines. */}
         <button type="button" onClick={() => setMonth("all")} aria-pressed={all} className={pill(all)}>All time</button>
-        <div className="min-w-0 max-w-full flex-1 overflow-x-auto [scrollbar-width:none] md:flex-none [&::-webkit-scrollbar]:hidden" ref={(el) => {
+        <MonthPicker className="md:hidden" month={all ? null : month} first={allMonths[allMonths.length - 1]} cur={cur} closed={closed.data ?? undefined} onPick={setMonth} />
+        <div className="hidden min-w-0 max-w-full flex-1 overflow-x-auto md:block [scrollbar-width:none] md:flex-none [&::-webkit-scrollbar]:hidden" ref={(el) => {
           // Jump to the newest month when the list first fills (or grows once older months load), not on every click.
           if (el && el.dataset.w !== String(el.scrollWidth)) { el.dataset.w = String(el.scrollWidth); el.scrollLeft = el.scrollWidth }
         }}>
@@ -268,6 +270,45 @@ function pnlCosts(d: MoneyData, from: string, to: string, isCurrent: boolean) {
   const noStatement = d.accounts.filter((a) => a.kind === "card" && a.feed === "statement" && !d.statements.some((st) => st.account_id === a.id && st.status === "done" && (st.period_end ?? "") >= from))
   const total = groups.reduce((s, g) => s + g.total, 0) + expected.reduce((s, e) => s + e.amount, 0)
   return { groups, loose, expected, noStatement, total }
+}
+
+/**
+ * Phone month picker: a calendar-style dropdown of one year's months. Months before the first sale and
+ * months still ahead are greyed; the arrows move between years, so 2027 fills in as it arrives.
+ */
+function MonthPicker({ month, first, cur, closed, onPick, className }: { month: string | null; first: string; cur: string; closed?: Set<string>; onPick: (m: string) => void; className?: string }) {
+  const [open, setOpen] = useState(false)
+  const [year, setYear] = useState(Number((month ?? cur).slice(0, 4)))
+  const y0 = Number(first.slice(0, 4))
+  const y1 = Math.max(Number(cur.slice(0, 4)), 2027)
+  return (
+    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setYear(Number((month ?? cur).slice(0, 4))) }}>
+      <PopoverTrigger asChild>
+        <button type="button" className={cn(pill(!!month), "gap-1.5", className)}>
+          <CalendarDays className="size-3.5" />{month ? `${monthShort(month)} ${month.slice(0, 4)}${month === cur ? " · so far" : ""}` : "Pick a month"}<ChevronDown className="size-3.5" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-72 p-3">
+        <div className="mb-2 flex items-center justify-between">
+          <button type="button" aria-label="Previous year" disabled={year <= y0} onClick={() => setYear(year - 1)} className="flex size-8 items-center justify-center rounded-md hover:bg-secondary disabled:opacity-30"><ChevronLeft className="size-4" /></button>
+          <span className="font-heading text-base font-bold tracking-wider">{year}</span>
+          <button type="button" aria-label="Next year" disabled={year >= y1} onClick={() => setYear(year + 1)} className="flex size-8 items-center justify-center rounded-md hover:bg-secondary disabled:opacity-30"><ChevronRight className="size-4" /></button>
+        </div>
+        <div className="grid grid-cols-3 gap-1.5">
+          {Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}-01`).map((m) => {
+            const off = m < first || m > cur
+            return (
+              <button key={m} type="button" disabled={off} onClick={() => { onPick(m); setOpen(false) }}
+                className={cn("flex h-10 items-center justify-center gap-1 rounded-md font-heading text-[13px] font-semibold uppercase tracking-wider",
+                  m === month ? "bg-primary text-primary-foreground" : off ? "text-muted-foreground/40" : "hover:bg-secondary", m === cur && m !== month && "ring-1 ring-primary/50")}>
+                {closed?.has(m) && <Lock className="size-3" />}{monthShort(m)}
+              </button>
+            )
+          })}
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
 }
 
 /** All-time business costs: every categorized line since the first sale, plus this month's not-yet-charged costs. */
