@@ -49,7 +49,7 @@ export function ProductList({ products, onChanged }: { products: Product[] | nul
           {list.map((p) => (
             <div key={p.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
               <span className="flex-1">{p.name}</span>
-              <div className="flex shrink-0 overflow-hidden rounded-full border" role="group" aria-label={`Category for ${p.name}`}>
+              <div className="flex shrink-0 overflow-hidden rounded-md border" role="group" aria-label={`Category for ${p.name}`}>
                 {(["drink", "snack"] as const).map((c) => (
                   <button key={c} type="button" aria-pressed={p.category === c} onClick={() => setCategory(p, c)}
                     className={cn("px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider", p.category === c ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}>{c}</button>

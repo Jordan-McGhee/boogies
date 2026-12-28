@@ -89,7 +89,7 @@ function ProductPick({ products, value, onChange }: { products: Product[]; value
       {value.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {value.map((id) => (
-            <span key={id} className="inline-flex items-center gap-1 rounded-full bg-secondary py-1 pl-2.5 pr-1 text-xs font-semibold text-primary">
+            <span key={id} className="inline-flex items-center gap-1 rounded-md bg-secondary py-1 pl-2.5 pr-1 text-xs font-semibold text-primary">
               {name(id)}
               <button type="button" aria-label={`Remove ${name(id)}`} className="rounded-full p-0.5 hover:bg-primary/10" onClick={() => onChange(value.filter((x) => x !== id))}><X className="size-3" /></button>
             </span>

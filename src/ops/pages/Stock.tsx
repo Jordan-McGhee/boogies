@@ -117,7 +117,7 @@ function BuyCard({ rows, counted }: { rows: StockRow[]; counted: boolean }) {
     <Card className={CARD}>
       <CardHeader><CardTitle className="text-gold">Buy before next run</CardTitle>
         <CardDescription>Storage won't cover what the machines need on the next trips.</CardDescription>
-        {buy.length > 0 && <CardAction><span className={cn("rounded-full border px-2 py-0.5 text-xs font-semibold", BADGE.short)}>{buy.length} item{buy.length === 1 ? "" : "s"}</span></CardAction>}
+        {buy.length > 0 && <CardAction><span className={cn("rounded-md border px-2 py-0.5 text-xs font-semibold", BADGE.short)}>{buy.length} item{buy.length === 1 ? "" : "s"}</span></CardAction>}
       </CardHeader>
       <CardContent className="flex flex-col divide-y text-sm">
         {!counted && <p className="text-muted-foreground">Shows up after your first storage count.</p>}
@@ -140,7 +140,7 @@ function DatingCard({ data }: { data: StockData }) {
     <Card className={CARD}>
       <CardHeader><CardTitle className="text-gold">Dating out</CardTitle>
         <CardDescription>Expires within 14 days (7 for short shelf life). Load these first or pull them.</CardDescription>
-        {data.dating.length > 0 && <CardAction><span className={cn("rounded-full border px-2 py-0.5 text-xs font-semibold", BADGE.thin)}>{data.dating.length} batch{data.dating.length === 1 ? "" : "es"}</span></CardAction>}
+        {data.dating.length > 0 && <CardAction><span className={cn("rounded-md border px-2 py-0.5 text-xs font-semibold", BADGE.thin)}>{data.dating.length} batch{data.dating.length === 1 ? "" : "es"}</span></CardAction>}
       </CardHeader>
       <CardContent className="flex flex-col divide-y text-sm">
         {!data.dating.length && <p className="text-muted-foreground">Nothing dated in the next two weeks.</p>}
@@ -235,7 +235,7 @@ function StorageTable({ rows: all, reload }: { rows: StockRow[]; reload: () => P
                 </TableCell>
                 <TableCell className="text-right tabular-nums" title={r.count ? `Count ${r.count.qty} on ${shortDate(r.count.on_date)} + bought ${r.bought} − loaded ~${r.loaded}` : undefined}>{r.have ?? "—"}</TableCell>
                 <TableCell className="text-right tabular-nums">{r.need || "—"}</TableCell>
-                <TableCell><span className={cn("whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold", BADGE[r.status])}>{label(r)}</span></TableCell>
+                <TableCell><span className={cn("whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-semibold", BADGE[r.status])}>{label(r)}</span></TableCell>
                 <TableCell className="text-muted-foreground">{r.soonest ? fullDate(r.soonest) : "—"}</TableCell>
                 <TableCell><CaseCell r={r} reload={reload} /></TableCell>
                 <TableCell className="text-muted-foreground">{r.lastBought ? shortDate(r.lastBought) : "—"}</TableCell>

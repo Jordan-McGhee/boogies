@@ -10,7 +10,7 @@ import { Spinner } from "@/ops/ui/spinner"
 
 export function AiTag({ className, label = "AI" }: { className?: string; label?: string }) {
   return (
-    <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-full bg-gold px-2 py-0.5 font-sans text-[10px] font-bold uppercase tracking-wider text-primary-foreground normal-case", className)}>
+    <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-md bg-gold px-2 py-0.5 font-sans text-[10px] font-bold uppercase tracking-wider text-primary-foreground normal-case", className)}>
       <span aria-hidden>✦</span> {label}
     </span>
   )

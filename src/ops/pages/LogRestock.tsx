@@ -108,7 +108,7 @@ function ExpiringCard({ machines, selected, items, onChange }: { machines: Machi
               <span className="px-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">At</span>
               {usable.map((m) => (
                 <button key={m.id} type="button" onClick={() => setMachine(m.id)}
-                  className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${machine === m.id ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted"}`}>{shortName(m.name)}</button>
+                  className={`rounded-md border px-2.5 py-1 text-xs font-semibold ${machine === m.id ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted"}`}>{shortName(m.name)}</button>
               ))}
             </div>
             {!machine ? <p className="p-4 text-sm text-muted-foreground">Pick the machine first.</p> : custom ? (

@@ -264,7 +264,7 @@ function MonthPicker({ month, first, cur, closed, onPick, className }: { month: 
   return (
     <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setYear(Number((month === "all" ? cur : month).slice(0, 4))) }}>
       <PopoverTrigger asChild>
-        <button type="button" className={cn("flex h-9 min-w-0 items-center gap-1.5 rounded-full border border-primary/60 bg-card px-3 font-heading text-[12px] font-semibold uppercase tracking-wider", className)}>
+        <button type="button" className={cn("flex h-9 min-w-0 items-center gap-1.5 rounded-md border border-primary/60 bg-card px-3 font-heading text-[12px] font-semibold uppercase tracking-wider", className)}>
           <CalendarDays className="size-4 shrink-0 text-primary" /><span className="truncate">{month === "all" ? "All time" : `${monthShort(month)} ${month.slice(0, 4)}${month === cur ? " · so far" : ""}`}</span><ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
       </PopoverTrigger>
@@ -300,7 +300,7 @@ function VerticalPicker({ value, onPick }: { value: string; onPick: (v: string) 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" className="flex h-9 min-w-0 items-center gap-1.5 rounded-full border bg-card px-3 font-heading text-[12px] font-semibold uppercase tracking-wider">
+        <button type="button" className="flex h-9 min-w-0 items-center gap-1.5 rounded-md border bg-card px-3 font-heading text-[12px] font-semibold uppercase tracking-wider">
           <span className="truncate">{value === "all" ? "Both verticals" : VERTICALS.find(([v]) => v === value)?.[1]}</span><ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
       </PopoverTrigger>

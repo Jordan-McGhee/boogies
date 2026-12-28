@@ -15,7 +15,7 @@ export function MachinePicker({ machines, value, onChange, className }: {
   machines: Machine[] | null; value: string[]; onChange: (v: string[]) => void; className?: string
 }) {
   const grid = cn("grid grid-cols-2 gap-3 xl:grid-cols-4", className)
-  if (!machines) return <div className={grid}>{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="shimmer h-28 rounded-2xl" />)}</div>
+  if (!machines) return <div className={grid}>{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="shimmer h-28 rounded-xl" />)}</div>
   return (
     <div className={grid} role="group" aria-label="Machines">
       {machines.map((m) => {
@@ -24,7 +24,7 @@ export function MachinePicker({ machines, value, onChange, className }: {
           <button key={m.id} type="button" aria-pressed={on} disabled={m.soon}
             onClick={() => onChange(on ? value.filter((x) => x !== m.id) : [...value, m.id])}
             className={cn(
-              "group relative flex min-h-28 flex-col items-start gap-1 rounded-2xl border-2 p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+              "group relative flex min-h-28 flex-col items-start gap-1 rounded-xl border-2 p-4 text-left transition-all focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
               on ? "border-primary bg-primary text-primary-foreground shadow-[0_0_0_3px_rgba(250,212,88,0.15)]" : "border-border bg-card hover:border-primary/50 hover:bg-secondary/40",
               m.soon && "cursor-not-allowed border-dashed opacity-60 hover:border-border hover:bg-card",
             )}>
