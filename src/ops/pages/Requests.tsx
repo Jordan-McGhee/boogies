@@ -42,7 +42,7 @@ function StatusMenu({ kind, value, ids, what }: { kind: ReqKind; value: string; 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" aria-label={`Status: ${cur.label}. Change status`} className={cn("inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-3 text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring", cur.tone)}>
+        <button type="button" aria-label={`Status: ${cur.label}. Change status`} className={cn("inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-3 text-xs font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring", cur.tone)}>
           {cur.label}<ChevronDown className="size-3.5" />
         </button>
       </DropdownMenuTrigger>

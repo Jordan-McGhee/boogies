@@ -19,9 +19,6 @@ import { Spinner } from "@/ops/ui/spinner"
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/ops/ui/table"
 import { selectCls, useMoney } from "@/ops/lib/moneyUi"
 
-const pill = (on: boolean) => cn("flex h-9 shrink-0 items-center whitespace-nowrap rounded-full border px-3.5 font-heading text-[12px] font-semibold uppercase tracking-wider",
-  on ? "border-transparent bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")
-
 export default function Pnl() {
   const { d: base, reload } = useMoney()
   const t = today()
@@ -78,36 +75,14 @@ export default function Pnl() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-3">
-        {/* All time on its own, then the months oldest to newest (scrolled so this month shows), then the lines. */}
-        {/* Phone (Jordan's option A): a period dropdown and a vertical dropdown in one row, gear at the end. */}
-        <div className="flex w-full min-w-0 items-center gap-2 md:hidden">
-          <MonthPicker month={month} first={allMonths[allMonths.length - 1]} cur={cur} closed={closed.data ?? undefined} onPick={setMonth} />
-          <VerticalPicker value={vert} onPick={setVert} />
-          <button type="button" aria-label="Machine terms" onClick={() => setTerms(true)} className="ml-auto flex size-9 shrink-0 items-center justify-center rounded-full border text-muted-foreground hover:text-primary"><Settings2 className="size-4" /></button>
-        </div>
-        <button type="button" onClick={() => setMonth("all")} aria-pressed={all} className={cn(pill(all), "max-md:hidden")}>All time</button>
-        <div className="hidden min-w-0 max-w-full flex-1 overflow-x-auto md:block [scrollbar-width:none] md:flex-none [&::-webkit-scrollbar]:hidden" ref={(el) => {
-          // Jump to the newest month when the list first fills (or grows once older months load), not on every click.
-          if (el && el.dataset.w !== String(el.scrollWidth)) { el.dataset.w = String(el.scrollWidth); el.scrollLeft = el.scrollWidth }
-        }}>
-          <div className="flex w-max gap-1 rounded-full border p-0.5">
-            {[...allMonths].reverse().map((m) => (
-              <button key={m} type="button" onClick={() => setMonth(m)} aria-pressed={month === m}
-                className={cn("flex h-8 items-center gap-1 whitespace-nowrap rounded-full px-3 font-heading text-[12px] font-semibold uppercase tracking-wider", month === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
-                {closed.data?.has(m) && <Lock className="size-3" />}{monthShort(m)}{m.slice(0, 4) !== cur.slice(0, 4) ? ` ${m.slice(2, 4)}` : ""}{m === cur ? " · so far" : ""}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-1.5 max-md:hidden">
-          {[["all", "Both"], ["mini_market", "Mini market"], ["nicotine_tobacco", "Nicotine & Tobacco"]].map(([v, l]) => (
-            <button key={v} type="button" onClick={() => setVert(v)} aria-pressed={vert === v} className={pill(vert === v)}>{l}</button>
-          ))}
-        </div>
-        <div className="ml-auto flex gap-2 empty:hidden">
+      {/* One row on every screen (Jordan, 12-27): period dropdown, vertical dropdown, then machine terms and close. */}
+      <div className="flex min-w-0 items-center gap-2">
+        <MonthPicker month={month} first={allMonths[allMonths.length - 1]} cur={cur} closed={closed.data ?? undefined} onPick={setMonth} />
+        <VerticalPicker value={vert} onPick={setVert} />
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {!isCurrent && !all && <Button variant={isClosed ? "outline" : "default"} disabled={busy} onClick={toggleClose} className="max-md:h-9 max-md:px-3 max-md:text-[12px]">{busy ? <Spinner /> : isClosed ? <LockOpen /> : <Lock />} {isClosed ? "Reopen" : "Close"} {monthShort(month)}</Button>}
+          <button type="button" aria-label="Machine terms" onClick={() => setTerms(true)} className="flex size-9 shrink-0 items-center justify-center rounded-full border text-muted-foreground hover:text-primary md:hidden"><Settings2 className="size-4" /></button>
           <Button variant="outline" className="max-md:hidden" onClick={() => setTerms(true)}><Settings2 /> Machine terms</Button>
-          {!isCurrent && !all && <Button variant={isClosed ? "outline" : "default"} disabled={busy} onClick={toggleClose}>{busy ? <Spinner /> : isClosed ? <LockOpen /> : <Lock />} {isClosed ? "Reopen" : "Close"} {monthShort(month)}</Button>}
         </div>
       </div>
 
@@ -289,7 +264,7 @@ function MonthPicker({ month, first, cur, closed, onPick, className }: { month: 
   return (
     <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setYear(Number((month === "all" ? cur : month).slice(0, 4))) }}>
       <PopoverTrigger asChild>
-        <button type="button" className={cn("flex h-9 min-w-0 items-center gap-1.5 rounded-full border border-primary/60 bg-card px-3 font-heading text-[12px] font-semibold uppercase tracking-wider", className)}>
+        <button type="button" className={cn("flex h-9 min-w-0 items-center gap-1.5 rounded-md border border-primary/60 bg-card px-3 font-heading text-[12px] font-semibold uppercase tracking-wider", className)}>
           <CalendarDays className="size-4 shrink-0 text-primary" /><span className="truncate">{month === "all" ? "All time" : `${monthShort(month)} ${month.slice(0, 4)}${month === cur ? " · so far" : ""}`}</span><ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
       </PopoverTrigger>
@@ -325,7 +300,7 @@ function VerticalPicker({ value, onPick }: { value: string; onPick: (v: string) 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" className="flex h-9 min-w-0 items-center gap-1.5 rounded-full border bg-card px-3 font-heading text-[12px] font-semibold uppercase tracking-wider">
+        <button type="button" className="flex h-9 min-w-0 items-center gap-1.5 rounded-md border bg-card px-3 font-heading text-[12px] font-semibold uppercase tracking-wider">
           <span className="truncate">{value === "all" ? "Both verticals" : VERTICALS.find(([v]) => v === value)?.[1]}</span><ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
       </PopoverTrigger>

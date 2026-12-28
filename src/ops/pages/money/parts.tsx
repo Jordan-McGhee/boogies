@@ -128,7 +128,7 @@ export default function MoneyShell() {
                 const box = el?.parentElement?.parentElement
                 if (el && box && el.getAttribute("aria-current") === "page" && el.offsetLeft + el.offsetWidth > box.clientWidth) box.scrollLeft = el.offsetLeft - 16
               }}
-                className={({ isActive }) => cn("flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 font-heading text-[14px] font-semibold uppercase tracking-wider md:h-auto md:gap-2 md:rounded-lg md:border-0 md:py-2 md:text-[15px]",
+                className={({ isActive }) => cn("flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3.5 font-heading text-[14px] font-semibold uppercase tracking-wider md:h-auto md:gap-2 md:border-0 md:py-2 md:text-[15px]",
                   isActive ? "bg-gold border-transparent text-primary-foreground" : "border-border text-muted-foreground hover:text-foreground")}>
                 {({ isActive }) => <>{t.label}{count > 0 && <span className={cn("rounded-full px-1.5 text-[11px] font-bold", isActive ? "bg-black/20" : "bg-secondary text-primary")}>{count}</span>}</>}
               </NavLink>

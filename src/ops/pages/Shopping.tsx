@@ -131,7 +131,7 @@ function Stat({ label, value, sub }: { label: string; value: string; sub: React.
 }
 
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
-  return <button type="button" aria-pressed={on} onClick={onClick} className={cn("h-10 rounded-full border px-4 font-heading text-[13px] font-bold uppercase tracking-wider",
+  return <button type="button" aria-pressed={on} onClick={onClick} className={cn("h-10 rounded-md border px-4 font-heading text-[13px] font-bold uppercase tracking-wider",
     on ? "border-primary bg-gold text-primary-foreground" : "border-[#3d2f12] bg-card text-muted-foreground hover:text-foreground")}>{children}</button>
 }
 

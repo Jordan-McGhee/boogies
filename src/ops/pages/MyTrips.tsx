@@ -106,12 +106,12 @@ export default function MyTrips() {
       {trips.error && <div className="mb-4"><LoadError message={trips.error} retry={trips.reload} /></div>}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6">
-        <section className="starburst relative flex min-h-48 flex-col justify-center gap-2 overflow-hidden rounded-2xl p-7 text-foreground shadow-xl shadow-black/40 md:min-h-56 md:p-9">
+        <section className="starburst relative flex min-h-48 flex-col justify-center gap-2 overflow-hidden rounded-xl p-7 text-foreground shadow-xl shadow-black/40 md:min-h-56 md:p-9">
           <span className="text-xs font-bold uppercase tracking-[0.12em] text-primary">{owner ? (personName ? `Paid to ${personName}` : "Paid out") : "Paid to you"}</span>
           {loading ? <Skeleton className="h-12 w-40 bg-white/10" /> : <span className="text-gold font-heading text-5xl font-extrabold leading-none md:text-6xl">{money(sum(paidThisYear))}</span>}
           <span className="text-sm text-muted-foreground">This year · {plural(payDays.length, "payment")}{payDays.length ? ` · last on ${shortDate(payDays[payDays.length - 1])}` : ""}</span>
         </section>
-        <Card className="justify-center gap-1 rounded-2xl px-6 py-5 md:min-h-56 md:px-9">
+        <Card className="justify-center gap-1 rounded-xl px-6 py-5 md:min-h-56 md:px-9">
           <span className="text-xs font-bold uppercase tracking-[0.12em] text-primary">{owner ? (personName ? `Owed to ${personName}` : "Owed") : "Owed to you"}</span>
           {loading ? <Skeleton className="shimmer h-10 w-36" /> : <span className="font-heading text-3xl font-bold leading-none text-primary md:text-6xl">{money(sum(unpaid))}</span>}
           <span className="text-sm text-muted-foreground">{plural(unpaid.length, "unpaid trip")}{owner && all.some((t) => t.owner_trip) ? ` · ${money(sum(all.filter((t) => t.owner_trip && t.trip_date.startsWith(today().slice(0, 4)))))} tracked on your own trips this year` : ""}</span>

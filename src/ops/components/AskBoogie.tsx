@@ -172,7 +172,7 @@ function AskBoogieInner() {
                   <div className="flex flex-wrap gap-2">
                     {COMMON.map((c) => (
                       <button key={c} type="button" onClick={() => { setText(c + ": "); setView("chat"); setTimeout(() => input.current?.focus(), 0) }}
-                        className="rounded-full border border-border px-3 py-1.5 text-xs font-semibold hover:border-primary hover:text-primary">{c}</button>
+                        className="rounded-md border border-border px-3 py-1.5 text-xs font-semibold hover:border-primary hover:text-primary">{c}</button>
                     ))}
                   </div>
                 </div>
@@ -188,10 +188,10 @@ function AskBoogieInner() {
               <div className="space-y-3">
                 {msgs.length === 0 && <p className="text-muted-foreground">Tell me what's wrong, like "Extra Space already charged on the 26th".</p>}
                 {msgs.map((m, i) => m.from === "jordan" ? (
-                  <p key={i} className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-br-md bg-gold px-3 py-2 text-[#121212]">{m.text}</p>
+                  <p key={i} className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-xl rounded-br-sm bg-gold px-3 py-2 text-[#121212]">{m.text}</p>
                 ) : (
                   <div key={i} className="max-w-[92%] space-y-2">
-                    {m.text && <p className="whitespace-pre-wrap rounded-2xl rounded-bl-md bg-card px-3 py-2">{m.text}</p>}
+                    {m.text && <p className="whitespace-pre-wrap rounded-xl rounded-bl-sm bg-card px-3 py-2">{m.text}</p>}
                     {m.changes && m.changes.length > 0 && <ChangeCard m={m} onApply={() => applyAt(i)} onCancel={() => patch(i, { state: "cancelled" })} onUndo={() => undoAt(i)} />}
                     {m.skipped && m.skipped.length > 0 && <p className="px-1 text-xs text-muted-foreground">Left out: {m.skipped.join("; ")}.</p>}
                     {m.error && <p className="px-1 text-xs text-destructive">{m.error}</p>}
@@ -236,14 +236,14 @@ function AskBoogieInner() {
 
       {showHint && (
         <button type="button" onClick={() => { setOpen(true); setView("topics") }}
-          className="fixed bottom-[58px] right-[114px] z-40 hidden items-center gap-2 rounded-full border border-primary bg-[#161616] py-2 pl-4 pr-2 text-sm font-semibold shadow-lg md:flex">
+          className="fixed bottom-[58px] right-[114px] z-40 hidden items-center gap-2 rounded-md border border-primary bg-[#161616] py-2 pl-4 pr-2 text-sm font-semibold shadow-lg md:flex">
           {count} thing{count === 1 ? "" : "s"} to fix on this page
           <span role="button" tabIndex={0} aria-label="Hide hint" onClick={(e) => { e.stopPropagation(); setHintOff(true); sessionStorage.setItem("ask-boogie-hint", "off") }} className="flex size-6 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"><X className="size-3.5" /></span>
         </button>
       )}
 
       <button type="button" onClick={() => setOpen((o) => !o)} aria-label={open ? "Close Ask Boogie" : "Ask Boogie"} aria-expanded={open}
-        style={{ background: RAYS, boxShadow: "0 0 0 6px rgba(250,212,88,.12), 0 12px 30px rgba(0,0,0,.6)" }}
+        style={{ background: RAYS, boxShadow: "0 12px 30px rgba(0,0,0,.6)" }}
         className={cn("fixed bottom-[calc(env(safe-area-inset-bottom)+94px)] right-4 z-40 flex size-[66px] items-center justify-center overflow-hidden rounded-full border-2 border-[#fad458] md:bottom-[42px] md:right-[42px] md:size-[60px]", open && "max-md:hidden")}>
         {open ? <X className="size-5 text-primary" strokeWidth={2.5} /> : <img src={boogie} alt="" className="block h-[37px] w-auto md:h-[38px]" />}
         {!open && count > 0 && <span className="absolute right-1 top-1 flex size-5 items-center justify-center rounded-full bg-brand-pink text-[11px] font-bold text-[#121212] md:hidden">{count}</span>}
