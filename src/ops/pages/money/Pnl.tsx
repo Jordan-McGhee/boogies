@@ -16,8 +16,10 @@ import { Input } from "@/ops/ui/input"
 import { Label } from "@/ops/ui/label"
 import { Spinner } from "@/ops/ui/spinner"
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/ops/ui/table"
-import { ToggleGroup, ToggleGroupItem } from "@/ops/ui/toggle-group"
 import { selectCls, useMoney } from "@/ops/lib/moneyUi"
+
+const pill = (on: boolean) => cn("flex h-9 shrink-0 items-center whitespace-nowrap rounded-full border px-3.5 font-heading text-[12px] font-semibold uppercase tracking-wider",
+  on ? "border-transparent bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")
 
 export default function Pnl() {
   const { d: base, reload } = useMoney()
@@ -76,19 +78,26 @@ export default function Pnl() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="-mx-4 w-[calc(100%+2rem)] overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:w-auto md:max-w-full md:px-0 [&::-webkit-scrollbar]:hidden">
-          <div className="flex w-max gap-1 rounded-lg border p-0.5">
-            {["all", ...allMonths].map((m) => (
+        {/* All time on its own, then the months oldest to newest (scrolled so this month shows), then the lines. */}
+        <button type="button" onClick={() => setMonth("all")} aria-pressed={all} className={pill(all)}>All time</button>
+        <div className="min-w-0 max-w-full flex-1 overflow-x-auto [scrollbar-width:none] md:flex-none [&::-webkit-scrollbar]:hidden" ref={(el) => {
+          // Jump to the newest month when the list first fills (or grows once older months load), not on every click.
+          if (el && el.dataset.w !== String(el.scrollWidth)) { el.dataset.w = String(el.scrollWidth); el.scrollLeft = el.scrollWidth }
+        }}>
+          <div className="flex w-max gap-1 rounded-full border p-0.5">
+            {[...allMonths].reverse().map((m) => (
               <button key={m} type="button" onClick={() => setMonth(m)} aria-pressed={month === m}
-                className={cn("flex h-8 items-center gap-1 whitespace-nowrap rounded-md px-3 font-heading text-[12px] font-semibold uppercase tracking-wider", month === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
-                {m === "all" ? "All time" : <>{closed.data?.has(m) && <Lock className="size-3" />}{monthShort(m)}{m.slice(0, 4) !== cur.slice(0, 4) ? ` ${m.slice(2, 4)}` : ""}{m === cur ? " · so far" : ""}</>}
+                className={cn("flex h-8 items-center gap-1 whitespace-nowrap rounded-full px-3 font-heading text-[12px] font-semibold uppercase tracking-wider", month === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
+                {closed.data?.has(m) && <Lock className="size-3" />}{monthShort(m)}{m.slice(0, 4) !== cur.slice(0, 4) ? ` ${m.slice(2, 4)}` : ""}{m === cur ? " · so far" : ""}
               </button>
             ))}
           </div>
         </div>
-        <ToggleGroup type="single" size="sm" value={vert} onValueChange={(v) => v && setVert(v)} className="rounded-lg border p-0.5">
-          {[["all", "All"], ["nicotine_tobacco", "Nicotine & Tobacco"], ["mini_market", "Mini market"]].map(([v, l]) => <ToggleGroupItem key={v} value={v} className="h-8 px-3 text-[11px] data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">{l}</ToggleGroupItem>)}
-        </ToggleGroup>
+        <div className="flex flex-wrap gap-1.5">
+          {[["all", "All"], ["mini_market", "Mini market"], ["nicotine_tobacco", "Nicotine & Tobacco"]].map(([v, l]) => (
+            <button key={v} type="button" onClick={() => setVert(v)} aria-pressed={vert === v} className={pill(vert === v)}>{l}</button>
+          ))}
+        </div>
         <div className="ml-auto flex gap-2">
           <Button variant="outline" onClick={() => setTerms(true)}><Settings2 /> Machine terms</Button>
           {!isCurrent && !all && <Button variant={isClosed ? "outline" : "default"} disabled={busy} onClick={toggleClose}>{busy ? <Spinner /> : isClosed ? <LockOpen /> : <Lock />} {isClosed ? "Reopen" : "Close"} {monthShort(month)}</Button>}
