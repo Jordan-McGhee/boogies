@@ -98,10 +98,48 @@ export async function listTxns(from: string, to = "9999-12-31"): Promise<Txn[]> 
   return out
 }
 
+/** Supabase returns at most 1,000 rows a request, so long ranges are read a page at a time. */
 export async function listSales(from: string, to = "9999-12-31"): Promise<SalesDay[]> {
-  const { data, error } = await supabase.from("ops_money_sales_daily").select("*").gte("day", from).lte("day", to).order("day").limit(10000)
-  if (error) throw error
-  return (data ?? []).map((r) => ({ ...r, gross: n(r.gross), tax: n(r.tax), refunds: n(r.refunds), cogs: n(r.cogs) }) as SalesDay)
+  const out: SalesDay[] = []
+  for (let page = 0; page < 50; page++) {
+    const { data, error } = await supabase.from("ops_money_sales_daily").select("*").gte("day", from).lte("day", to)
+      .order("day").order("machine_id").order("source").range(page * 1000, page * 1000 + 999)
+    if (error) throw error
+    out.push(...(data ?? []).map((r) => ({ ...r, gross: n(r.gross), tax: n(r.tax), refunds: n(r.refunds), cogs: n(r.cogs) }) as SalesDay))
+    if ((data ?? []).length < 1000) break
+  }
+  return out
+}
+
+/** Every sales day and ledger line, for the all-time P&L. */
+export async function loadHistory() {
+  const [sales, txns] = await Promise.all([listSales("2000-01-01"), listTxns("2000-01-01")])
+  return { sales, txns }
+}
+
+export type MachineTotals = Omit<MachinePnl, "margin"> & { margin: number | null }
+
+/**
+ * Machine results over several months, worked out month by month so each month's venue minimum, monthly
+ * fees and go-live day apply as they would in that month. A month before a machine went live adds nothing,
+ * not even fees or commission.
+ */
+export function machinePnlRange(machines: Machine[], sales: SalesDay[], terms: Map<string, Terms>, months: string[], today: string, taxRate: number): MachineTotals[] {
+  const cur = monthStart(today)
+  const by = new Map<string, MachineTotals>()
+  for (const m of machines) by.set(m.id, { machine: m, gross: 0, tax: 0, net: 0, cogs: 0, fees: 0, commission: 0, contrib: 0, margin: null, cogsMissing: 0, hasSales: false, live: false, liveFrom: null })
+  for (const month of months) {
+    const to = month === cur ? today : monthEnd(month)
+    for (const r of machinePnl(machines, sales, terms, month, to, taxRate, month !== cur)) {
+      const t = by.get(r.machine.id)!
+      t.liveFrom = r.liveFrom
+      if (!r.live) continue
+      t.live = true
+      t.hasSales ||= r.hasSales
+      for (const k of ["gross", "tax", "net", "cogs", "fees", "commission", "contrib", "cogsMissing"] as const) t[k] += r[k]
+    }
+  }
+  return [...by.values()].map((t) => ({ ...t, margin: t.net > 0 ? t.contrib / t.net : null }))
 }
 
 export async function listBills(): Promise<Bill[]> {
@@ -438,7 +476,8 @@ export function machinePnl(machines: Machine[], sales: SalesDay[], terms: Map<st
   return machines.map((m) => {
     const liveFrom = terms.get(m.id)?.live_from ?? first.get(m.id) ?? null
     const live = !!liveFrom && liveFrom <= to
-    const rows = sales.filter((s) => s.machine_id === m.id && s.day >= from && s.day <= to)
+    // Test vends before the go-live day don't count.
+    const rows = live ? sales.filter((s) => s.machine_id === m.id && s.day >= from && s.day <= to && s.day >= liveFrom!) : []
     const gross = rows.reduce((s, r) => s + r.gross, 0)
     // VTM rows may not carry tax; estimate it from the sales tax rate.
     const tax = rows.reduce((s, r) => s + (r.tax || (r.source === "vtm" ? r.gross - r.gross / (1 + taxRate) : 0)), 0)

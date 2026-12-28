@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 import { supabase } from "@/ops/lib/supabase"
 import { daysBetween, shortDate, today } from "@/ops/lib/format"
 import { useData } from "@/ops/lib/api"
-import { addMonths, monthLabel, monthStart, saveChecks, usd } from "@/ops/lib/money"
+import { addMonths, listSales, monthLabel, monthStart, saveChecks, usd } from "@/ops/lib/money"
 import { useMoney } from "@/ops/lib/moneyUi"
 import { Tile } from "@/ops/pages/money/parts"
 import { TextLink } from "@/ops/components/TextLink"
@@ -25,7 +25,7 @@ type Pay = { posted_on: string; amount: number; description: string; fee: boolea
 
 async function loadTax(taxCats: string[], rate: number) {
   const [sales, pays] = await Promise.all([
-    supabase.from("ops_money_sales_daily").select("day, source, gross, tax").limit(20000),
+    listSales("2000-01-01").then((data) => ({ data, error: null })),
     taxCats.length ? supabase.from("ops_money_txns").select("posted_on, amount, description").in("category_id", taxCats).order("posted_on").limit(2000) : Promise.resolve({ data: [], error: null }),
   ])
   if (sales.error) throw sales.error

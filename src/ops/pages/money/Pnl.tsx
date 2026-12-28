@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 import { supabase } from "@/ops/lib/supabase"
 import { daysBetween, shortDate, today } from "@/ops/lib/format"
 import { useData, type Machine } from "@/ops/lib/api"
-import { addMonths, catKind, closeMonth, closedMonths, expensesBetween, machinePnl, monthEnd, monthLabel, monthShort, monthStart, reopenMonth, usd, type MoneyData, type Receipt, type Terms, type Txn } from "@/ops/lib/money"
+import { addMonths, catKind, closeMonth, closedMonths, expensesBetween, loadHistory, machinePnl, machinePnlRange, monthEnd, monthLabel, monthShort, monthStart, reopenMonth, usd, type MoneyData, type Receipt, type Terms, type Txn } from "@/ops/lib/money"
 import { TextLink } from "@/ops/components/TextLink"
 import { Badge } from "@/ops/ui/badge"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ops/ui/collapsible"
@@ -20,35 +20,46 @@ import { ToggleGroup, ToggleGroupItem } from "@/ops/ui/toggle-group"
 import { selectCls, useMoney } from "@/ops/lib/moneyUi"
 
 export default function Pnl() {
-  const { d, reload } = useMoney()
+  const { d: base, reload } = useMoney()
   const t = today()
-  const months = [3, 2, 1, 0].map((k) => addMonths(t, -k))
-  const [month, setMonth] = useState(monthStart(t))
+  const cur = monthStart(t)
+  // Money loads the last few months; the P&L reads every sales day and ledger line so any month, or all time, works.
+  const hist = useData(loadHistory)
+  const d = hist.data ? { ...base, sales: hist.data.sales, txns: hist.data.txns } : base
+  const firstSale = d.sales.filter((s) => s.gross > 1).reduce((a, s) => (s.day < a ? s.day : a), cur)
+  const allMonths: string[] = []
+  for (let m = cur; m >= monthStart(firstSale); m = addMonths(m, -1)) allMonths.push(m)
+  const [month, setMonth] = useState(cur)
+  const all = month === "all"
   const [vert, setVert] = useState("all")
   const [terms, setTerms] = useState(false)
   const [busy, setBusy] = useState(false)
   const closed = useData(closedMonths)
-  const isCurrent = month === monthStart(t)
-  const to = isCurrent ? t : monthEnd(month)
-  const isClosed = closed.data?.has(month) ?? false
+  const isCurrent = month === cur
+  const from = all ? allMonths[allMonths.length - 1] : month
+  const to = all || isCurrent ? t : monthEnd(month)
+  const isClosed = !all && (closed.data?.has(month) ?? false)
   const machines = d.machines.filter((m) => vert === "all" || m.kind === vert)
-  const rows = machinePnl(machines, d.sales, d.terms, month, to, d.settings.sales_tax_rate, !isCurrent)
-  // Machines that weren't live yet in this month show greyed and stay out of every total.
+  const rows = all ? machinePnlRange(machines, d.sales, d.terms, allMonths, t, d.settings.sales_tax_rate) : machinePnl(machines, d.sales, d.terms, month, to, d.settings.sales_tax_rate, !isCurrent)
+  // Machines that weren't live yet in this period show greyed and stay out of every total, fees and commission included.
   const liveRows = rows.filter((r) => r.live)
   const sum = (k: "gross" | "tax" | "net" | "cogs" | "fees" | "commission" | "contrib") => liveRows.reduce((s, r) => s + r[k], 0)
-  const expenses = expensesBetween(d.txns, d.cats, month, to)
-  const costs = pnlCosts(d, month, to, isCurrent)
+  const expenses = expensesBetween(d.txns, d.cats, from, to)
+  const costs = all ? allTimeCosts(d, from, t) : pnlCosts(d, month, to, isCurrent)
   const fixed = costs.total
   // Machine financing and the investor pool: not operating costs, but they leave the account every month.
   // Each one counts from the month of its first payment (a recorded one, else its next due date), never before.
   const firstPaid = useData(firstPayments)
   const startOf = (b: { id: string; next_due: string }) => [firstPaid.data?.get(b.id), b.next_due].filter(Boolean).sort()[0]!.slice(0, 7)
-  const obligations = d.bills.filter((b) => b.active && b.repeat === "monthly" && (b.kind === "loan" || b.kind === "investor") && b.amount && startOf(b) <= month.slice(0, 7))
-  const owedOut = obligations.reduce((s, b) => s + (b.amount ?? 0), 0)
+  const periodMonths = all ? allMonths : [month]
+  const obligations = d.bills.filter((b) => b.active && b.repeat === "monthly" && (b.kind === "loan" || b.kind === "investor") && b.amount)
+    .map((b) => ({ ...b, n: periodMonths.filter((m) => startOf(b) <= m.slice(0, 7)).length })).filter((b) => b.n > 0)
+  const owedOut = obligations.reduce((s, b) => s + (b.amount ?? 0) * b.n, 0)
   const ranked = [...liveRows].filter((r) => r.hasSales).sort((a, b) => b.contrib - a.contrib)
   const max = Math.max(1, ...ranked.map((r) => Math.abs(r.contrib)))
   const missing = rows.reduce((s, r) => s + r.cogsMissing, 0)
   const noVtm = machines.some((m) => m.kind === "nicotine_tobacco") && !d.sales.some((s) => s.source === "vtm")
+  const period = all ? `All time · ${monthShort(from)} ${from.slice(0, 4)} to today` : monthLabel(month)
 
   const toggleClose = async () => {
     setBusy(true)
@@ -63,18 +74,27 @@ export default function Pnl() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center gap-3">
-        <ToggleGroup type="single" size="sm" value={month} onValueChange={(v) => v && setMonth(v)} className="rounded-lg border p-0.5">
-          {months.map((m) => <ToggleGroupItem key={m} value={m} className="h-8 px-3 text-[11px] data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">{closed.data?.has(m) && <Lock className="size-3" />}{monthShort(m)}{m === monthStart(t) ? " · so far" : ""}</ToggleGroupItem>)}
-        </ToggleGroup>
+        <div className="-mx-4 w-[calc(100%+2rem)] overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:w-auto md:max-w-full md:px-0 [&::-webkit-scrollbar]:hidden">
+          <div className="flex w-max gap-1 rounded-lg border p-0.5">
+            {["all", ...allMonths].map((m) => (
+              <button key={m} type="button" onClick={() => setMonth(m)} aria-pressed={month === m}
+                className={cn("flex h-8 items-center gap-1 whitespace-nowrap rounded-md px-3 font-heading text-[12px] font-semibold uppercase tracking-wider", month === m ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
+                {m === "all" ? "All time" : <>{closed.data?.has(m) && <Lock className="size-3" />}{monthShort(m)}{m.slice(0, 4) !== cur.slice(0, 4) ? ` ${m.slice(2, 4)}` : ""}{m === cur ? " · so far" : ""}</>}
+              </button>
+            ))}
+          </div>
+        </div>
         <ToggleGroup type="single" size="sm" value={vert} onValueChange={(v) => v && setVert(v)} className="rounded-lg border p-0.5">
           {[["all", "All"], ["nicotine_tobacco", "Nicotine & Tobacco"], ["mini_market", "Mini market"]].map(([v, l]) => <ToggleGroupItem key={v} value={v} className="h-8 px-3 text-[11px] data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">{l}</ToggleGroupItem>)}
         </ToggleGroup>
         <div className="ml-auto flex gap-2">
           <Button variant="outline" onClick={() => setTerms(true)}><Settings2 /> Machine terms</Button>
-          {!isCurrent && <Button variant={isClosed ? "outline" : "default"} disabled={busy} onClick={toggleClose}>{busy ? <Spinner /> : isClosed ? <LockOpen /> : <Lock />} {isClosed ? "Reopen" : "Close"} {monthShort(month)}</Button>}
+          {!isCurrent && !all && <Button variant={isClosed ? "outline" : "default"} disabled={busy} onClick={toggleClose}>{busy ? <Spinner /> : isClosed ? <LockOpen /> : <Lock />} {isClosed ? "Reopen" : "Close"} {monthShort(month)}</Button>}
         </div>
       </div>
 
+      {!hist.data && !hist.error && <p className="text-xs text-muted-foreground">Loading every month… Recent months show now.</p>}
+      {hist.error && <p className="text-xs text-destructive">Couldn't load older months: {hist.error}</p>}
       {(noVtm || missing > 0) && (
         <p className="rounded-lg border border-dashed border-warning/40 bg-warning/5 px-3 py-2 text-xs text-warning">
           {noVtm && "Nicotine & Tobacco sales aren't connected yet (VTM), so those machines show $0. "}
@@ -84,7 +104,7 @@ export default function Pnl() {
 
       <Card>
         <CardHeader>
-          <CardTitle>By machine · {monthLabel(month)}</CardTitle>
+          <CardTitle>By machine · {period}</CardTitle>
           <CardDescription>Sales from HaHa{d.sales.some((s) => s.source === "vtm") ? " and VTM" : ""} · goods at cost price · venue terms applied</CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto">
@@ -92,9 +112,9 @@ export default function Pnl() {
             <TableHeader><TableRow><TableHead>Machine</TableHead><TableHead className="text-right">Gross</TableHead><TableHead className="text-right">Sales tax</TableHead><TableHead className="text-right">Goods</TableHead><TableHead className="text-right">Venue</TableHead><TableHead className="text-right">Fees</TableHead><TableHead className="text-right">Profit</TableHead><TableHead className="text-right">Margin</TableHead></TableRow></TableHeader>
             <TableBody>
               {rows.map((r) => (
-                <TableRow key={r.machine.id} className={cn(!r.live && "opacity-40")} title={r.live ? undefined : "Not live yet this month. Left out of the totals."}>
+                <TableRow key={r.machine.id} className={cn(!r.live && "opacity-40")} title={r.live ? undefined : "Not live yet in this period. Left out of the totals, fees and commission included."}>
                   <TableCell><p className="font-semibold">{r.machine.name}</p><p className="text-[11px] text-muted-foreground">{r.machine.kind === "nicotine_tobacco" ? "Nicotine & Tobacco" : "Mini market"}
-                    {!r.live ? " · not live yet" : r.liveFrom && r.liveFrom > month ? ` · live from ${shortDate(r.liveFrom)}` : ""}</p></TableCell>
+                    {!r.live ? " · not live yet" : r.liveFrom && r.liveFrom > from ? ` · live from ${shortDate(r.liveFrom)}` : ""}</p></TableCell>
                   <TableCell className="text-right tabular-nums">{usd(r.gross)}</TableCell>
                   <TableCell className="text-right tabular-nums text-muted-foreground">{less(r.tax)}</TableCell>
                   <TableCell className="text-right tabular-nums text-muted-foreground">{less(r.cogs)}</TableCell>
@@ -114,7 +134,7 @@ export default function Pnl() {
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader><CardTitle>Bottom line</CardTitle><CardDescription>{monthLabel(month)}{isCurrent ? " so far" : ""}{isClosed ? " · closed" : ""}</CardDescription>
+          <CardHeader><CardTitle>Bottom line</CardTitle><CardDescription>{period}{isCurrent ? " so far" : ""}{isClosed ? " · closed" : ""}</CardDescription>
             <CardAction><span className={cn("font-heading text-3xl font-bold", sum("contrib") - fixed < 0 ? "text-destructive" : "text-gold")}>{usd(sum("contrib") - fixed)}</span></CardAction></CardHeader>
           <CardContent className="space-y-1.5 text-sm">
             <div className="flex justify-between font-semibold"><span>Gross sales</span><span>{usd(sum("gross"))}</span></div>
@@ -125,22 +145,22 @@ export default function Pnl() {
             <Step label="Less card and platform fees" amount={sum("fees")} />
             <div className="flex justify-between border-t pt-2 font-semibold"><span>Machine profit</span><span>{usd(sum("contrib"))}</span></div>
             <div className="flex justify-between pt-2 font-heading text-[12px] font-semibold uppercase tracking-wider text-muted-foreground"><span>Less business costs</span><span className="tabular-nums">{less(fixed)}</span></div>
-            <ExpenseDetail d={d} c={costs} from={month} />
+            <ExpenseDetail d={d} c={costs} from={all ? cur : month} />
             <div className="flex justify-between border-t pt-2 font-semibold"><span>Operating profit</span><span>{usd(sum("contrib") - fixed)}</span></div>
             {obligations.length > 0 && <>
               <p className="pt-3 font-heading text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">Below the line: monthly schedule</p>
-              {obligations.map((b) => <div key={b.id} className="flex justify-between text-muted-foreground"><span>{b.name}{b.amount_is_estimate ? " (estimate)" : ""}</span><span>−{usd(b.amount ?? 0)}</span></div>)}
+              {obligations.map((b) => <div key={b.id} className="flex justify-between text-muted-foreground"><span>{b.name}{b.amount_is_estimate ? " (estimate)" : ""}{b.n > 1 ? ` × ${b.n} months` : ""}</span><span>−{usd((b.amount ?? 0) * b.n)}</span></div>)}
               <div className="flex justify-between border-t pt-2 font-semibold"><span>Left for you after payments</span><span className={cn(sum("contrib") - fixed - owedOut < 0 && "text-destructive")}>{usd(sum("contrib") - fixed - owedOut)}</span></div>
             </>}
             <p className="pt-2 text-xs text-muted-foreground">Stock purchases aren't counted again here: goods are costed per item sold. Machine payments pay down what you owe on equipment and investor payouts are their share of profit, so neither is a cost in operating profit. They come out below the line so you can see what's really left. Card payments and owner money stay on Bills & debt and the ledger.</p>
           </CardContent>
         </Card>
         <div className="space-y-6">
-        <Purchases d={d} from={month} to={to} goodsSold={sum("cogs")} />
+        <Purchases d={d} from={from} to={to} goodsSold={sum("cogs")} />
         <Card>
           <CardHeader><CardTitle>Ranked</CardTitle><CardDescription>Profit per machine</CardDescription></CardHeader>
           <CardContent className="space-y-2.5">
-            {!ranked.length && <p className="text-sm text-muted-foreground">No sales this month yet.</p>}
+            {!ranked.length && <p className="text-sm text-muted-foreground">No sales in this period yet.</p>}
             {ranked.map((r) => (
               <div key={r.machine.id} className="grid grid-cols-[7.5rem_1fr_4.5rem] items-center gap-2 text-sm">
                 <span className="truncate">{r.machine.name}</span>
@@ -237,6 +257,13 @@ function pnlCosts(d: MoneyData, from: string, to: string, isCurrent: boolean) {
   const noStatement = d.accounts.filter((a) => a.kind === "card" && a.feed === "statement" && !d.statements.some((st) => st.account_id === a.id && st.status === "done" && (st.period_end ?? "") >= from))
   const total = groups.reduce((s, g) => s + g.total, 0) + expected.reduce((s, e) => s + e.amount, 0)
   return { groups, loose, expected, noStatement, total }
+}
+
+/** All-time business costs: every categorized line since the first sale, plus this month's not-yet-charged costs. */
+function allTimeCosts(d: MoneyData, from: string, t: string) {
+  const past = pnlCosts(d, from, t, false)
+  const now = pnlCosts(d, monthStart(t), t, true)
+  return { ...past, expected: now.expected, noStatement: now.noStatement, total: past.total + now.expected.reduce((s, e) => s + e.amount, 0) }
 }
 
 /** Each category expandable to its lines, then expected costs and what's left out. */
