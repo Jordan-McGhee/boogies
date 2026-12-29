@@ -213,47 +213,66 @@ const STATUS: Record<Statement["status"], [string, string]> = {
   error: ["Couldn't read", "border-destructive/40 bg-destructive/15 text-destructive"],
 }
 
-/** Every uploaded statement, newest first, across all cards. */
+const KIND_LABEL: Record<string, string> = { card: "Cards", loan: "Loans" }
+
+/** Every uploaded statement, grouped by account type (cards, then loans) and account, newest first. */
 function AllStatements({ onOpen }: { onOpen: (s: Statement) => void }) {
   const { d } = useMoney()
-  const [all, setAll] = useState(false)
-  const list = [...d.statements].sort((x, y) => y.created_at.localeCompare(x.created_at))
-  if (!list.length) return null
-  const shown = all ? list : list.slice(0, 8)
-  const name = (id: string) => d.accounts.find((a) => a.id === id)?.name ?? "Card"
+  if (!d.statements.length) return null
+  const accounts = new Map(d.accounts.map((a) => [a.id, a]))
+  const byAccount = new Map<string, Statement[]>()
+  for (const s of d.statements) byAccount.set(s.account_id, [...(byAccount.get(s.account_id) ?? []), s])
+  const kinds = [...new Set([...byAccount.keys()].map((id) => accounts.get(id)?.kind ?? "other"))]
+    .sort((x, y) => (x === "card" ? 0 : x === "loan" ? 1 : 2) - (y === "card" ? 0 : y === "loan" ? 1 : 2))
   return (
     <Card>
       <CardHeader>
         <CardTitle>Uploaded statements</CardTitle>
-        <CardDescription>Everything you've uploaded, newest first. Open the file or its lines any time.</CardDescription>
+        <CardDescription>Grouped by account, newest first. Open the file or its lines any time.</CardDescription>
       </CardHeader>
-      <CardContent>
-        <div className="divide-y rounded-lg border text-sm">
-          {shown.map((s) => {
-            const [label, cls] = STATUS[s.status]
-            return (
-              <div key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
-                <div className="min-w-0 flex-1 basis-56">
-                  <p className="font-semibold">{name(s.account_id)}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {s.period_start && s.period_end ? `${shortDate(s.period_start)} to ${fullDate(s.period_end)}` : s.period_end ? `Ends ${fullDate(s.period_end)}` : "Period not read yet"}
-                    {" · uploaded "}{shortDate(tsDay(s.created_at))}
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                  {s.closing_balance !== null && <span className="tabular-nums">Balance {usd(s.closing_balance, true)}</span>}
-                  {s.payment_due && <span className="text-muted-foreground">Due {shortDate(s.payment_due)}{s.minimum_due ? ` · min ${usd(s.minimum_due, true)}` : ""}</span>}
-                  <Badge variant="outline" className={cls}>{s.status === "reading" && <Spinner className="size-3" />}{label}</Badge>
-                  {(s.status === "review" || s.status === "done") && <button type="button" onClick={() => onOpen(s)} className="font-semibold text-primary underline underline-offset-2">{s.status === "review" ? "Check it" : "Lines"}</button>}
-                  <button type="button" onClick={() => openFile(s.storage_path)} className="flex items-center gap-1 text-primary underline underline-offset-2"><ExternalLink className="size-3" />View file</button>
-                </div>
-              </div>
-            )
-          })}
-        </div>
-        {list.length > 8 && <button type="button" onClick={() => setAll(!all)} className="mt-2 text-xs font-semibold text-primary underline underline-offset-2">{all ? "Show fewer" : `Show all ${list.length}`}</button>}
+      <CardContent className="space-y-5">
+        {kinds.map((kind) => (
+          <div key={kind} className="space-y-2">
+            <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{KIND_LABEL[kind] ?? "Other accounts"}</p>
+            {[...byAccount.entries()].filter(([id]) => (accounts.get(id)?.kind ?? "other") === kind)
+              .sort(([x], [y]) => (accounts.get(x)?.name ?? "").localeCompare(accounts.get(y)?.name ?? ""))
+              .map(([id, list]) => <AccountStatements key={id} name={accounts.get(id)?.name ?? "Account"} list={list} onOpen={onOpen} />)}
+          </div>
+        ))}
       </CardContent>
     </Card>
+  )
+}
+
+function AccountStatements({ name, list, onOpen }: { name: string; list: Statement[]; onOpen: (s: Statement) => void }) {
+  const [all, setAll] = useState(false)
+  const sorted = [...list].sort((x, y) => (y.period_end ?? y.created_at).localeCompare(x.period_end ?? x.created_at))
+  const shown = all ? sorted : sorted.slice(0, 4)
+  return (
+    <div className="rounded-lg border text-sm">
+      <p className="border-b px-3 py-2 font-semibold">{name}<span className="ml-2 text-xs font-normal text-muted-foreground">{list.length} statement{list.length === 1 ? "" : "s"}</span></p>
+      <div className="divide-y">
+        {shown.map((s) => {
+          const [label, cls] = STATUS[s.status]
+          return (
+            <div key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
+              <p className="min-w-0 flex-1 basis-48 text-xs">
+                <span className="font-medium text-foreground">{s.period_start && s.period_end ? `${shortDate(s.period_start)} to ${fullDate(s.period_end)}` : s.period_end ? `Ends ${fullDate(s.period_end)}` : "Period not read yet"}</span>
+                <span className="text-muted-foreground">{" · uploaded "}{shortDate(tsDay(s.created_at))}</span>
+              </p>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                {s.closing_balance !== null && <span className="tabular-nums">Balance {usd(s.closing_balance, true)}</span>}
+                {s.payment_due && <span className="text-muted-foreground">Due {shortDate(s.payment_due)}{s.minimum_due ? ` · min ${usd(s.minimum_due, true)}` : ""}</span>}
+                <Badge variant="outline" className={cls}>{s.status === "reading" && <Spinner className="size-3" />}{label}</Badge>
+                {(s.status === "review" || s.status === "done") && <button type="button" onClick={() => onOpen(s)} className="font-semibold text-primary underline underline-offset-2">{s.status === "review" ? "Check it" : "Lines"}</button>}
+                <button type="button" onClick={() => openFile(s.storage_path)} className="flex items-center gap-1 text-primary underline underline-offset-2"><ExternalLink className="size-3" />View file</button>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+      {sorted.length > 4 && <button type="button" onClick={() => setAll(!all)} className="px-3 pb-2 text-xs font-semibold text-primary underline underline-offset-2">{all ? "Show fewer" : `Show all ${sorted.length}`}</button>}
+    </div>
   )
 }
 
