@@ -4,7 +4,7 @@
 //   packs = units rounded up to the pack size (carton = 10 packs, a ZYN roll = 5 cans, "24ct" = 24)
 //   store = the owner's pick, else Jordan's rule for nicotine (cigarettes and ZYN at Costco,
 //           other nicotine at Regal or Cali), else the cheapest recent receipt price.
-// Quantities and totals are plain math. AI only reviews the list, it never changes it.
+// Quantities and totals here are plain math. Generate with AI works on top of this (aiLists.ts).
 import { addDays, today } from "@/ops/lib/format"
 import { supabase } from "@/ops/lib/supabase"
 import { loadStock, nicKind, VAPE_POOL, type StockData, type StockRow, type Vert } from "@/ops/lib/stock"
@@ -18,11 +18,17 @@ export type ShopLine = {
   units: number; packs: number; packUnits: number; packLabel: string; packUnknown: boolean
   store: string; price: Price | null; line: number | null; why: string; guessed: boolean
   ticked: boolean; uncounted: boolean; saved: Saved | null; options: Price[]
+  /** The Stock row it comes from; missing on lines AI added. */
+  row?: StockRow
 }
 export type ShopData = {
   lines: ShopLine[]; stores: string[]; freeAfter: number | null; friday: string | null
   missingSql: boolean; counted: boolean; shopDay: number | null; stock: StockData; prices: Price[]
   skipped: { vertical: Vert; item: string; name: string }[]
+  /** Items ticked lately, including ones AI added ("add:" + name). */
+  ticks: Set<string>
+  /** Nicotine AI may add: vape flavors with empty slots and none in storage, and fast sellers storage only just covers. */
+  gaps: { item: string; name: string; store: string; each: number | null; pack: string; max: number; info: Record<string, unknown> }[]
 }
 
 type Line = { name: string; qty: number; amount: number; type: string }
@@ -65,7 +71,7 @@ const packWord = (units: number, vertical: Vert, name: string) => {
   }
   return units > 1 ? "case" : "each"
 }
-const plural = (w: string, n: number) => (n === 1 ? w : w === "box" ? "boxes" : w + "s")
+const plural = (w: string, n: number) => (n === 1 || w === "each" ? w : w === "box" ? "boxes" : w + "s")
 
 const isCig = (name: string) => /marlboro|\bmarl|camel|american spirit|amer ?sp|amsp|newport|newpt|parliament|pall mall|pail|l&m|winston|kool/i.test(name)
 const isZyn = (name: string) => /zyn/i.test(name)
@@ -143,7 +149,7 @@ export async function loadShopping(): Promise<ShopData> {
       key: `${r.vertical}|${r.item}`, vertical: r.vertical, item: r.item, name: r.name, productId: r.productId,
       units, packs, packUnits, packUnknown, packLabel: packUnknown ? "case (size not set)" : `${plural(word, packs)}${packUnits > 1 ? ` of ${packUnits}` : ""}`,
       store, price, line: price ? Math.round(packs * price.each * 100) / 100 : null, why,
-      guessed: !s?.store && !s?.buy_name, ticked: !!s?.ticked_on && s.ticked_on >= tickFrom, uncounted, saved: s, options,
+      guessed: !s?.store && !s?.buy_name, ticked: !!s?.ticked_on && s.ticked_on >= tickFrom, uncounted, saved: s, options, row: r,
     })
   }
   const order = ["Costco", "Sam's Club", "BJ's", "Georgia Wholesale", "Regal Wholesale", "Cali Kulture"]
@@ -158,7 +164,8 @@ export async function loadShopping(): Promise<ShopData> {
     friday = res.weeks[0]?.friday ?? null
   }
   const shop = (settings?.checks?.shopping ?? {}) as { day?: number | null }
-  return { lines, stores, freeAfter, friday, missingSql, counted, shopDay: typeof shop.day === "number" ? shop.day : null, stock, prices, skipped }
+  return { lines, stores, freeAfter, friday, missingSql, counted, shopDay: typeof shop.day === "number" ? shop.day : null, stock, prices, skipped,
+    ticks: new Set([...savedBy.values()].filter((s) => s.ticked_on && s.ticked_on >= tickFrom).map((s) => s.item)), gaps: [...vapeGaps(stock, prices), ...fastSellers(stock, prices, savedBy)] }
 }
 
 const VAPE_STORES = ["Regal Wholesale", "Cali Kulture"]
@@ -178,8 +185,31 @@ function vapeLine(r: StockRow, s: Saved | null, prices: Price[], uncounted: bool
     key: `${r.vertical}|${r.item}`, vertical: r.vertical, item: r.item, name: r.name, productId: null,
     units, packs, packUnits, packUnknown: false, packLabel: `${plural("box", packs)} of ${packUnits}`,
     store, price, line: price ? Math.round(packs * price.each * 100) / 100 : null, why,
-    guessed: !s?.store, ticked: !!s?.ticked_on && s.ticked_on >= tickFrom, uncounted, saved: s, options: [],
+    guessed: !s?.store, ticked: !!s?.ticked_on && s.ticked_on >= tickFrom, uncounted, saved: s, options: [], row: r,
   }
+}
+
+/** Covered for the next trip, so not on the list, but with under two weeks of sales left after it. */
+function fastSellers(stock: StockData, prices: Price[], saved: Map<string, Saved>): ShopData["gaps"] {
+  return stock.rows.filter((r) => r.vertical === "nicotine_tobacco" && r.item !== VAPE_POOL && r.have !== null && r.short === 0 && r.sold30 >= 4
+    && r.have - r.need < r.sold30 / 2 && !saved.get(`${r.vertical}|${r.item}`)?.skip).map((r) => {
+    const s = saved.get(`${r.vertical}|${r.item}`)
+    const options = prices.filter((p) => matchScore(r.name, p.name) >= 0.6)
+    const price = (s?.buy_name && prices.find((p) => p.name === s.buy_name && (!s.store || p.store === s.store))) || pickStore(r, s?.store ? options.filter((p) => p.store === s.store) : options)
+    const units = s?.pack_units ?? packKnown(price?.name ?? r.name, r.vertical) ?? packKnown(r.name, r.vertical) ?? 1
+    return { item: r.item, name: r.name, store: s?.store ?? price?.store ?? "Not sure where", each: price?.each ?? null, pack: `${packWord(units, r.vertical, price?.name ?? r.name)}${units > 1 ? ` of ${units}` : ""}`, max: 2,
+      info: { in_storage: r.have, machines_need_next_trip: r.need, sold_7_days: r.sold7, sold_30_days: r.sold30 } }
+  })
+}
+
+function vapeGaps(stock: StockData, prices: Price[]): ShopData["gaps"] {
+  const pool = stock.rows.find((r) => r.item === VAPE_POOL)
+  const per = prices.filter((p) => VAPE_STORES.includes(p.store) && nicKind(p.name) === "vape")
+  return (pool?.pool ?? []).filter((x) => x.empty > 0 && x.left === 0).map((x) => {
+    const known = per.filter((p) => matchScore(x.name, p.name) >= 0.99).sort((a, b) => b.date.localeCompare(a.date))[0]
+    const units = known ? packKnown(known.name, "nicotine_tobacco") ?? 5 : 5
+    return { item: x.name, name: x.name, store: known?.store ?? "Regal Wholesale", each: known?.each ?? null, pack: `box of ${units}`, max: Math.max(1, Math.ceil(x.empty / units)), info: { empty_slots: x.empty, sold_30_days: x.sold30 } }
+  })
 }
 
 export async function saveShopItem(v: Vert, item: string, patch: Partial<Omit<Saved, "vertical" | "item">>) {

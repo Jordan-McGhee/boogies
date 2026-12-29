@@ -17,7 +17,8 @@ import type { Vert } from "@/ops/lib/stock"
 import type { Vertical } from "@/ops/lib/verticals"
 import { FilterMenu } from "@/ops/components/Filters"
 import { VerticalSwitch } from "@/ops/components/VerticalSwitch"
-import { useAiReview } from "@/ops/lib/ai"
+import { AiListPanel, AiWhy, GenerateButton } from "@/ops/components/AiList"
+import { useAiList, type AiListState, type ListInput } from "@/ops/lib/aiLists"
 import { Button } from "@/ops/ui/button"
 import { Card, CardContent } from "@/ops/ui/card"
 import { Checkbox } from "@/ops/ui/checkbox"
@@ -29,6 +30,10 @@ import { Spinner } from "@/ops/ui/spinner"
 
 const vertOf = (v: Vertical | "all"): Vert | null => (v === "all" ? null : v === "mini" ? "mini_market" : "nicotine_tobacco")
 
+const packCount = (label: string, n: number) => label.replace(/^(carton|roll|box|case)(es|s)?\b/, (_, w: string) => (n === 1 ? w : w === "box" ? "boxes" : `${w}s`))
+
+type AiLine = ShopLine & { was?: number; aiWhy?: string }
+
 export default function Shopping() {
   const d = useData(loadShopping)
   const [vert, setVert] = useState<Vertical | "all">("all")
@@ -38,21 +43,43 @@ export default function Shopping() {
   const data = d.data
   const v = vertOf(vert)
 
-  const lines = useMemo(() => (data?.lines ?? []).filter((l) => !v || l.vertical === v).map((l) => ({ ...l, ticked: local[l.key] ?? l.ticked })), [data, v, local])
-  const stores = (data?.stores ?? []).filter((s) => lines.some((l) => l.store === s))
+  const ai = useAiList("shopping")
+  const base = useMemo(() => (data?.lines ?? []).filter((l) => !v || l.vertical === v).map((l) => ({ ...l, ticked: local[l.key] ?? l.ticked })), [data, v, local])
+  // AI can cut a line, or raise it to at most double the app's packs. The app works out the money.
+  const all: AiLine[] = [
+    ...base.map((l) => {
+      const c = ai.change("list", l.key, l.packs)
+      return c ? { ...l, packs: c.qty, packLabel: packCount(l.packLabel, c.qty), line: l.price ? Math.round(c.qty * l.price.each * 100) / 100 : null, was: l.packs, aiWhy: c.why } : l
+    }),
+    ...(v === "mini_market" ? [] : ai.adds).map((a): AiLine => ({
+      key: `add|${a.item}`, vertical: "nicotine_tobacco", item: `add:${a.item}`, name: a.name, productId: null, units: 0, packs: a.qty, packUnits: 5, packLabel: packCount(a.pack, a.qty), packUnknown: false,
+      store: a.store, price: a.each === null ? null : { store: a.store, name: a.name, each: a.each, date: "" }, line: a.each === null ? null : a.qty * a.each, why: "", guessed: true,
+      ticked: local[`add|${a.item}`] ?? data?.ticks.has(`add:${a.item}`) ?? false, uncounted: false, saved: null, options: [], was: 0, aiWhy: a.why,
+    })),
+  ]
+  const waiting = all.filter((l) => l.packs === 0)
+  const lines = all.filter((l) => l.packs > 0)
+  const stores = [...new Set([...(data?.stores ?? []), ...lines.map((l) => l.store)])].filter((s) => lines.some((l) => l.store === s)).sort((a, b) => Number(a === "Not sure where") - Number(b === "Not sure where"))
   const shown = store && stores.includes(store) ? [store] : stores
   const total = lines.reduce((a, l) => a + (l.line ?? 0), 0)
   const left = lines.filter((l) => !l.ticked).reduce((a, l) => a + (l.line ?? 0), 0)
   const unpriced = lines.filter((l) => l.line === null).length
 
-  const ai = useAiReview("shopping", () => ({
-    shop_day: data?.shopDay != null ? DAYS[data.shopDay] : "when needed",
-    free_cash_after_friday: data?.freeAfter, list_total: Math.round(total * 100) / 100, storage_counted: data?.counted,
-    list: lines.map((l) => ({ item: l.name, vertical: l.vertical === "mini_market" ? "mini market" : "nicotine", store: l.store, buy: `${l.packs} ${l.packLabel}`, units_needed: l.units, last_paid_each: l.price?.each ?? null, line_total: l.line, why: l.why })),
-    // Last prices at every store for the same items, so it can spot a cheaper store or pack.
-    other_prices: lines.flatMap((l) => l.options.slice(0, 6).map((o) => ({ item: l.name, store: o.store, receipt_line: o.name, each: o.each, on: o.date }))),
-    dating_out: data?.stock.dating.map((x) => ({ item: x.name, qty: x.qty, where: x.where, expires_on: x.expires_on })) ?? [],
-  }), [{ path: "/money/plan", label: "Plan" }, { path: "/stock", label: "Stock" }, { path: "/money/receipts", label: "Receipts" }])
+  const math = base.reduce((a, l) => a + (l.line ?? 0), 0)
+  const input = (d: ShopData): ListInput => ({
+    lines: d.lines.map((l) => ({
+      where: "list", place: l.store, item: l.key, name: l.name, qty: l.packs, max: l.packs * 2, stored: null,
+      info: {
+        line: TAG_LABEL[l.vertical], pack: l.packLabel, units_short: l.units, machines_need: l.row?.need, in_storage: l.row?.have ?? "not counted", sold_7_days: l.row?.sold7, sold_30_days: l.row?.sold30,
+        last_paid_each: l.price?.each ?? null, other_stores: l.options.filter((o) => o.store !== l.store).slice(0, 4).map((o) => ({ store: o.store, receipt_line: o.name, each: o.each, on: o.date })),
+      },
+    })),
+    candidates: d.gaps,
+    context: {
+      shop_day: d.shopDay != null ? DAYS[d.shopDay] : "when needed", free_cash_after_fridays_bills: d.freeAfter, app_total: Math.round(d.lines.reduce((a, l) => a + (l.line ?? 0), 0) * 100) / 100,
+      dating_out: d.stock.dating.map((x) => ({ item: x.name, units: x.units, where: x.where, expires_on: x.expires_on })),
+    },
+  })
 
   const tick = async (l: ShopLine, on: boolean) => {
     setLocal((x) => ({ ...x, [l.key]: on }))
@@ -68,9 +95,11 @@ export default function Shopping() {
         {data.shopDay !== null ? <>For <b className="text-foreground">{fullDate(nextShopDay(data.shopDay)!)}</b> · </> : null}
         Covers every machine through its next trip, at the last price you paid.
       </> : "What to buy before the next trips."}>
-        <PageActions>
+        <PageActions main={data ? <GenerateButton ai={ai} what="shopping" dayLabel="Shopping on" scope="For every machine, both verticals."
+            looksAt={["What each machine will be short, and what's in storage", "How fast each item sold in the last 7 and 30 days", "Last prices at every store, and dates on what you have", "Free cash after Friday's bills"]}
+            limits="It can drop an item, or buy up to twice what the app's math says. Prices and totals always come from your receipts. Going over free cash is a warning, never a cut."
+            onRun={(day) => void ai.run(day, input(data))} /> : null}>
           {data && <ShopDay value={data.shopDay} onSaved={d.reload} />}
-          {ai.button}
         </PageActions>
       </PageTitle>
 
@@ -98,7 +127,7 @@ export default function Shopping() {
             : <div className="rounded-xl border border-[#2f7a52] bg-[#13221a] p-4"><p className="text-xs font-bold uppercase tracking-wider text-[#8fe0b5]">Within free cash</p><p className="mt-1.5 text-sm text-[#cfeedd]">{data.freeAfter === null ? "Free cash isn't available." : `${usd(data.freeAfter - total)} left after this list.`} {left < total && <>Still to get: <b>{usd(left)}</b>.</>}</p></div>}
         </div>
 
-        {ai.panel}
+        <AiListPanel ai={ai} title="Shopping list" totals={`${usd(total)}, app's math had ${usd(math)}`} owner />
 
         {stores.length > 1 && (
           <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Store">
@@ -109,7 +138,13 @@ export default function Shopping() {
 
         {!lines.length && <Card><CardContent className="py-10 text-center text-muted-foreground">Nothing to buy. Every machine is covered through its next trip.</CardContent></Card>}
         <div className="space-y-5">
-          {shown.map((s) => <StoreBlock key={s} store={s} lines={lines.filter((l) => l.store === s)} onTick={tick} onEdit={setEdit} canSave={!data.missingSql} />)}
+          {shown.map((s) => <StoreBlock key={s} store={s} lines={lines.filter((l) => l.store === s)} onTick={tick} onEdit={setEdit} ai={ai} canSave={!data.missingSql} />)}
+          {waiting.length > 0 && !store && (
+            <Card className="gap-0 overflow-hidden py-0 md:gap-0 md:py-0">
+              <div className="flex items-center justify-between gap-3 border-b px-4 py-3 md:px-5"><h2 className="font-heading text-xl font-bold uppercase tracking-wider">Can wait</h2><span className="text-sm text-muted-foreground">saves <b className="text-primary">{usd(waiting.reduce((a, l) => a + (l.was ?? 0) * (l.price?.each ?? 0), 0))}</b></span></div>
+              <ul className="divide-y">{waiting.map((l) => <li key={l.key} className="px-4 py-2.5 text-sm md:px-5"><span className="font-medium">{l.name}</span><AiWhy was={`${l.was} ${packCount(l.packLabel, l.was ?? 1)}`} why={l.aiWhy ?? ""} label={l.name} onUndo={() => void ai.undo("list", l.key)} /></li>)}</ul>
+            </Card>
+          )}
         </div>
         <p className="mt-5 text-xs leading-relaxed text-muted-foreground">
           Need = what each machine will be short at its next trip (Par for mini markets, VTM aisles for nicotine) minus what's in storage, rounded up to the pack size.
@@ -141,15 +176,15 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 const TAG = { mini_market: "border-[#3a4248] bg-[#1f2326] text-[#c9d3da]", nicotine_tobacco: "border-[#6b4f12] bg-[#2a1f08] text-primary" }
 const TAG_LABEL = { mini_market: "Mini", nicotine_tobacco: "Nicotine" }
 
-function StoreBlock({ store, lines, onTick, onEdit, canSave }: { store: string; lines: ShopLine[]; onTick: (l: ShopLine, on: boolean) => void; onEdit: (l: ShopLine) => void; canSave: boolean }) {
+function StoreBlock({ store, lines, onTick, onEdit, canSave, ai }: { ai: AiListState; store: string; lines: AiLine[]; onTick: (l: ShopLine, on: boolean) => void; onEdit: (l: ShopLine) => void; canSave: boolean }) {
   const sum = lines.reduce((a, l) => a + (l.line ?? 0), 0)
   const done = lines.filter((l) => l.ticked).length
   return (
-    <Card className="gap-0 overflow-hidden border-[#3d2f12] py-0">
+    <Card className="gap-0 overflow-hidden border-[#3d2f12] py-0 md:gap-0 md:py-0">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 md:px-5">
         <h2 className="font-heading text-xl font-bold uppercase tracking-wider">{store}</h2>
         <div className="flex items-center gap-3 text-sm text-muted-foreground">
-          <span>{done ? `${done} of ${lines.length} got · ` : `${lines.length} items · `}<b className="text-primary">{usd(sum)}</b></span>
+          <span>{done ? `${done} of ${lines.length} got · ` : `${lines.length} item${lines.length === 1 ? "" : "s"} · `}<b className="text-primary">{usd(sum)}</b></span>
           {store !== "Not sure where" && <Button size="sm" variant="outline" asChild><Link to={p("/money/receipts")}><Receipt /> Upload receipt</Link></Button>}
         </div>
       </div>
@@ -164,13 +199,14 @@ function StoreBlock({ store, lines, onTick, onEdit, canSave }: { store: string; 
                 {l.name}
               </p>
               <p className="text-xs text-muted-foreground">
-                {l.packLabel}{l.price ? <> · {usd(l.price.each)} each last time{l.price.name !== l.name && <> ({l.price.name})</>}</> : " · no receipt price yet"}
-                <span className="hidden md:inline"> · {l.why}</span>
+                {l.was === 0 && <b className="mr-1 text-primary">Added</b>}{l.packLabel}{l.price ? <> · {usd(l.price.each)} each last time{l.price.name !== l.name && <> ({l.price.name})</>}</> : " · no receipt price yet"}
+                {l.why && <span className="hidden md:inline"> · {l.why}</span>}
                 {l.packUnknown && <> · <button type="button" disabled={!canSave} onClick={() => onEdit(l)} className="text-primary underline underline-offset-2">set the case size</button></>}
               </p>
+              {l.aiWhy && <AiWhy added={l.was === 0} was={String(l.was)} why={l.aiWhy} label={l.name} onUndo={() => (l.was === 0 ? void ai.undo("add", l.item.slice(4)) : void ai.undo("list", l.key))} />}
             </div>
             <span className="hidden whitespace-nowrap text-right font-semibold tabular-nums sm:block">{l.line === null ? "—" : usd(l.line)}</span>
-            <Button variant="ghost" size="icon" disabled={!canSave} onClick={() => onEdit(l)} aria-label={`Change how ${l.name} is bought`}><Pencil /></Button>
+            <Button variant="ghost" size="icon" className={cn(l.was === 0 && "invisible")} disabled={!canSave} onClick={() => onEdit(l)} aria-label={`Change how ${l.name} is bought`}><Pencil /></Button>
           </li>
         ))}
       </ul>

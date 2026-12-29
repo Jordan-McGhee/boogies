@@ -3,9 +3,17 @@ import { ChevronDown, CircleAlert, Printer, RefreshCw, ListChecks, MapPin, Refri
 import { toast } from "sonner"
 import { PageActions } from "@/ops/components/PageMenu"
 import { LoadError, PageTitle } from "@/ops/Layout"
+import { AiListPanel, AiWhy, GenerateButton } from "@/ops/components/AiList"
+import { VerticalSwitch } from "@/ops/components/VerticalSwitch"
+import PackNicotine from "@/ops/pages/PackNicotine"
+import { useAiList, type ListInput } from "@/ops/lib/aiLists"
+import { loadStock, parFor } from "@/ops/lib/stock"
+import { rowsFor } from "@/ops/lib/parCalc"
+import { defaultPar } from "@/ops/lib/parRules"
+import type { Vertical } from "@/ops/lib/verticals"
 import { MachinePicker } from "@/ops/components/MachinePicker"
 import { DatePicker } from "@/ops/components/DatePicker"
-import { lastVisitNotes, listMachines, listNotices, listProducts, useData, type Category, type LastVisit, type Machine, type Notice } from "@/ops/lib/api"
+import { lastVisitNotes, listMachines, listNotices, listParOverrides, listProducts, useData, type Category, type LastVisit, type Machine, type Notice } from "@/ops/lib/api"
 import { LastVisitLine, NoticeBanner, NoticeDialog, PulseDot } from "@/ops/components/Notices"
 import { HoverNote } from "@/ops/components/Paged"
 import { ExpiringSoon } from "@/ops/components/ExpiringSoon"
@@ -20,7 +28,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ops/ui/co
 import { Skeleton } from "@/ops/ui/skeleton"
 import { Spinner } from "@/ops/ui/spinner"
 
-type Item = { product_id: string | null; name: string; qty: number; category: Category | null }
+type Item = { product_id: string | null; name: string; qty: number; category: Category | null; was?: number; why?: string; onUndo?: () => void }
 type Sales = { total: number; items: Item[] }
 type Result = { machines: Record<string, Sales> }
 
@@ -44,8 +52,8 @@ function Groups({ items, owner, onCategory, flags }: { items: Item[]; owner: boo
       <div className="bg-muted px-5 py-1.5 text-2xs font-bold uppercase tracking-widest text-primary">{label}</div>
       {list.map((it) => (
         <label key={it.name} className="flex min-h-11 cursor-pointer items-center gap-3 px-5 text-sm hover:bg-muted/50 has-[[data-state=checked]]:text-muted-foreground has-[[data-state=checked]]:line-through">
-          <span className="w-7 font-heading text-base font-bold text-foreground">{it.qty}</span>
-          <span className="flex flex-1 items-center gap-2">{it.name}{it.product_id && flags.has(it.product_id) && <PulseDot label={`Notice: ${flags.get(it.product_id)}`} />}</span>
+          <span className={cn("w-7 font-heading text-base font-bold", it.why ? "text-primary" : "text-foreground")}>{it.qty}</span>
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 py-1">{it.name}{it.product_id && flags.has(it.product_id) && <PulseDot label={`Notice: ${flags.get(it.product_id)}`} />}{it.why && <span className="w-full"><AiWhy was={String(it.was)} why={it.why} label={it.name} onUndo={it.onUndo} /></span>}</span>
           {owner && !it.category && it.product_id && (
             <span className="no-print flex gap-1">
               {(["drink", "snack"] as const).map((c) => (
@@ -73,7 +81,7 @@ function MachineCard({ m, since, sales, loading, onSince, owner, onCategory, not
   const d = daysBetween(since, today())
   return (
     <Collapsible open={open} onOpenChange={setOpen} asChild>
-      <Card className="gap-0 overflow-hidden py-0 break-inside-avoid">
+      <Card className="print-list gap-0 overflow-hidden py-0 break-inside-avoid print:mb-4">
         <CardHeader className="gap-0 border-b bg-secondary/60 px-5 pb-4 pt-4">
           <div className="flex items-start gap-3">
             <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground"><Refrigerator className="size-5" /></span>
@@ -117,7 +125,15 @@ function MachineCard({ m, since, sales, loading, onSince, owner, onCategory, not
   )
 }
 
+/** Mini market trips and bar trips are separate, so Pack shows one at a time. */
 export default function PackPlanner() {
+  const [vert, setVert] = useState<Vertical>(() => (localStorage.getItem("ops-pack") === "nicotine" ? "nicotine" : "mini"))
+  const pick = (v: Vertical | "all") => { if (v !== "all") { localStorage.setItem("ops-pack", v); setVert(v) } }
+  const filter = <div className="no-print mb-4 flex"><VerticalSwitch value={vert} onChange={pick} /></div>
+  return vert === "mini" ? <PackMini>{filter}</PackMini> : <PackNicotine>{filter}</PackNicotine>
+}
+
+function PackMini({ children }: { children: React.ReactNode }) {
   const owner = useRole() === "owner"
   const ms = useData(listMachines)
   const [sel, setSel] = useState<string[]>([])
@@ -160,11 +176,49 @@ export default function PackPlanner() {
   }
 
   const shown = usable.filter((m) => sel.includes(m.id))
+  const ai = useAiList("pack:mini")
+  const withAi = (m: Machine, s: Sales | undefined): Sales | undefined => {
+    if (!s) return s
+    const items = s.items.map((it) => {
+      const c = ai.change(m.id, it.name, it.qty)
+      return c ? { ...it, qty: c.qty, was: it.qty, why: c.why, onUndo: owner ? () => void ai.undo(m.id, it.name) : undefined } : it
+    })
+    return { items, total: items.reduce((a, i) => a + i.qty, 0) }
+  }
+  // What AI gets: the list on screen plus par, sales per restock cycle, storage and dates.
+  const input = async (): Promise<ListInput> => {
+    const ids = shown.map((m) => m.id)
+    const [stock, par, ov] = await Promise.all([loadStock(), parFor(usable.map((m) => m.id)).catch(() => ({} as Awaited<ReturnType<typeof parFor>>)), listParOverrides()])
+    const inStorage = stock.rows.filter((r) => r.vertical === "mini_market")
+    const lines = shown.flatMap((m) => {
+      const sold = par[m.id] ? rowsFor(m, par[m.id], ov, "now").rows : []
+      return (sales[m.id]?.items ?? []).map((it) => {
+        const p = sold.find((r) => (it.product_id ? r.product_id === it.product_id : r.name === it.name))
+        const s = inStorage.find((r) => r.item === it.product_id) ?? inStorage.find((r) => r.name === it.name)
+        const slot = p?.par || defaultPar(m.name, it.name).par
+        const stored = s?.have ?? null
+        return {
+          // Never less room than the app's own number, never a raise past the slot or past storage.
+          where: m.id, place: m.name, item: it.name, name: it.name, qty: it.qty, max: Math.max(it.qty, Math.min(slot, stored ?? slot)), stored,
+          info: { type: it.category, slot_holds: slot, sold_in_last_cycles_oldest_first: p?.recent, sells_per_day: p && par[m.id].cycles ? Math.round(p.rate * 100) / 100 : "not enough restocks yet" },
+        }
+      })
+    })
+    return {
+      lines,
+      context: {
+        machines: shown.map((m) => ({ name: m.name, sales_counted_since: since[m.id], usual_days_between_restocks: par[m.id]?.cycle_days ?? null })),
+        dating_out: stock.dating.map((x) => ({ item: x.name, units: x.units, where: x.where, expires_on: x.expires_on })),
+        machine_notices: (notices.data ?? []).filter((n) => ids.includes(n.machine_id)).map((n) => ({ machine: shown.find((m) => m.id === n.machine_id)?.name, note: n.body })),
+      },
+    }
+  }
+  const total = (f: (m: Machine) => Sales | undefined) => shown.reduce((a, m) => a + (f(m)?.total ?? 0), 0)
   const anyLoading = loadingIds.length > 0
   const merged = Object.values(
-    shown.flatMap((m) => sales[m.id]?.items ?? []).reduce<Record<string, Item>>((acc, it) => {
+    shown.flatMap((m) => withAi(m, sales[m.id])?.items ?? []).reduce<Record<string, Item>>((acc, it) => {
       const k = it.product_id ?? it.name
-      acc[k] = acc[k] ? { ...acc[k], qty: acc[k].qty + it.qty } : { ...it }
+      acc[k] = acc[k] ? { ...acc[k], qty: acc[k].qty + it.qty } : { ...it, why: undefined }
       return acc
     }, {}),
   ).sort((a, b) => b.qty - a.qty || a.name.localeCompare(b.name))
@@ -172,11 +226,15 @@ export default function PackPlanner() {
   return (
     <>
       <PageTitle title="What to pack" sub="Each machine counts sales from 12 AM on the day of its last restock. Change a date and it recounts.">
-        <PageActions>
+        <PageActions main={owner ? <GenerateButton ai={ai} what="packing" dayLabel="Packing for" scope={`For ${shown.map((m) => m.name).join(", ") || "no machines yet"}. Change machines on the page first if that's not right.`}
+            looksAt={["Sales since each machine's last restock", "Sales pace over the last few trips, up to the day you pick", "What's in storage and what's dating out", "Machine notices and slot sizes"]}
+            limits="It can't raise a line past what the slot holds or past what storage has. Every change shows its reason."
+            onRun={(day) => void ai.run(day, input)} /> : null}>
           <Button variant="outline" onClick={() => setCombined(!combined)}>{combined ? <><LayoutGrid /> By machine</> : <><ListChecks /> Combined</>}</Button>
           <Button variant="outline" onClick={() => window.print()}><Printer /> Print</Button>
         </PageActions>
       </PageTitle>
+      {children}
       {ms.error && <div className="mb-4"><LoadError message={ms.error} retry={ms.reload} /></div>}
       <ExpiringSoon className="no-print mb-6" venue={(id) => ms.data?.find((m) => m.id === id)?.name ?? ""} />
 
@@ -191,8 +249,10 @@ export default function PackPlanner() {
       </Card>
       {err && <div className="mb-4"><LoadError message={err} retry={() => pull(shown.map((m) => m.id), since)} /></div>}
 
+      <AiListPanel ai={ai} title="Packing list" totals={`${total((m) => withAi(m, sales[m.id]))} units, app's math had ${total((m) => sales[m.id])}`} seenBy="Jacob and Abbey see it too" owner={owner} />
+
       {combined ? (
-        <Card className="gap-0 overflow-hidden py-0">
+        <Card className="print-list gap-0 overflow-hidden py-0">
           <CardHeader className="border-b bg-secondary/60 px-5 py-4">
             <span className="font-heading text-2xl font-bold uppercase tracking-wide text-primary">All machines <span className="text-xl text-[#8a8494]">{merged.reduce((s, i) => s + i.qty, 0)}</span></span>
             <p className="text-xs text-muted-foreground">{shown.map((m) => `${m.name} since ${shortDate(since[m.id] ?? today())}`).join(" · ")}</p>
@@ -202,10 +262,10 @@ export default function PackPlanner() {
           <CardContent className="px-0 pb-3 pt-3">{anyLoading ? <ListSkeleton /> : <Groups items={merged} owner={owner} onCategory={setCategory} flags={flagsFor(shown.flatMap((m) => noticesFor(m.id)))} />}</CardContent>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-2 xl:grid-cols-3 print:block print:columns-2 print:gap-4">
           {!ms.data && [0, 1, 2].map((i) => <Card key={i} className="gap-3 p-5"><Skeleton className="shimmer h-6 w-32" /><Skeleton className="shimmer h-4 w-44" />{[100, 92, 96].map((w, j) => <Skeleton key={j} className="shimmer h-6" style={{ width: `${w}%` }} />)}</Card>)}
           {shown.map((m) => (
-            <MachineCard key={m.id} m={m} since={since[m.id] ?? today()} sales={sales[m.id]} loading={loadingIds.includes(m.id)}
+            <MachineCard key={m.id} m={m} since={since[m.id] ?? today()} sales={withAi(m, sales[m.id])} loading={loadingIds.includes(m.id)}
               onSince={(v) => changeSince(m.id, v)} owner={owner} onCategory={setCategory}
               notices={noticesFor(m.id)} onNoticesChanged={notices.reload} lastVisit={last.data?.get(m.id)}
               onAddNotice={() => setDialog({ key: Date.now(), machineId: m.id })} onEditNotice={(n) => setDialog({ key: Date.now(), notice: n })} />
