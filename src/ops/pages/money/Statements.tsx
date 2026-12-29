@@ -7,7 +7,7 @@ import { useNavigate } from "react-router-dom"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { AiTag } from "@/ops/components/Ai"
-import { daysBetween, fullDate, shortDate, today, when } from "@/ops/lib/format"
+import { daysBetween, fullDate, shortDate, today, tsDay, when } from "@/ops/lib/format"
 import { p as path } from "@/ops/lib/paths"
 import { addReceipts, addStatement, confirmStatement, detectStatement, discardUpload, listProducts, receiptUrl, statementBillUpdate, statementsDue, usd, type Account, type Statement, type StatementGuess, type StatementLine } from "@/ops/lib/money"
 import { selectCls, useMoney } from "@/ops/lib/moneyUi"
@@ -42,6 +42,7 @@ export default function Statements() {
   return (
     <div className="space-y-6">
       <UploadBox cards={cards} />
+      <AllStatements onOpen={setOpen} />
       <Card>
         <CardHeader>
           <CardTitle>Card and loan statements</CardTitle>
@@ -200,6 +201,57 @@ function UploadBox({ cards }: { cards: Account[] }) {
             {it.status === "error" && <div className="mt-2"><Button size="sm" variant="outline" onClick={() => set(it.key, { status: "gone" })}>Dismiss</Button></div>}
           </div>
         ))}
+      </CardContent>
+    </Card>
+  )
+}
+
+const STATUS: Record<Statement["status"], [string, string]> = {
+  reading: ["Reading", "text-muted-foreground"],
+  review: ["Ready to check", "border-primary/40 bg-primary/10 text-primary"],
+  done: ["Saved", "text-success"],
+  error: ["Couldn't read", "border-destructive/40 bg-destructive/15 text-destructive"],
+}
+
+/** Every uploaded statement, newest first, across all cards. */
+function AllStatements({ onOpen }: { onOpen: (s: Statement) => void }) {
+  const { d } = useMoney()
+  const [all, setAll] = useState(false)
+  const list = [...d.statements].sort((x, y) => y.created_at.localeCompare(x.created_at))
+  if (!list.length) return null
+  const shown = all ? list : list.slice(0, 8)
+  const name = (id: string) => d.accounts.find((a) => a.id === id)?.name ?? "Card"
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Uploaded statements</CardTitle>
+        <CardDescription>Everything you've uploaded, newest first. Open the file or its lines any time.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="divide-y rounded-lg border text-sm">
+          {shown.map((s) => {
+            const [label, cls] = STATUS[s.status]
+            return (
+              <div key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
+                <div className="min-w-0 flex-1 basis-56">
+                  <p className="font-semibold">{name(s.account_id)}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {s.period_start && s.period_end ? `${shortDate(s.period_start)} to ${fullDate(s.period_end)}` : s.period_end ? `Ends ${fullDate(s.period_end)}` : "Period not read yet"}
+                    {" · uploaded "}{shortDate(tsDay(s.created_at))}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                  {s.closing_balance !== null && <span className="tabular-nums">Balance {usd(s.closing_balance, true)}</span>}
+                  {s.payment_due && <span className="text-muted-foreground">Due {shortDate(s.payment_due)}{s.minimum_due ? ` · min ${usd(s.minimum_due, true)}` : ""}</span>}
+                  <Badge variant="outline" className={cls}>{s.status === "reading" && <Spinner className="size-3" />}{label}</Badge>
+                  {(s.status === "review" || s.status === "done") && <button type="button" onClick={() => onOpen(s)} className="font-semibold text-primary underline underline-offset-2">{s.status === "review" ? "Check it" : "Lines"}</button>}
+                  <button type="button" onClick={() => openFile(s.storage_path)} className="flex items-center gap-1 text-primary underline underline-offset-2"><ExternalLink className="size-3" />View file</button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+        {list.length > 8 && <button type="button" onClick={() => setAll(!all)} className="mt-2 text-xs font-semibold text-primary underline underline-offset-2">{all ? "Show fewer" : `Show all ${list.length}`}</button>}
       </CardContent>
     </Card>
   )
