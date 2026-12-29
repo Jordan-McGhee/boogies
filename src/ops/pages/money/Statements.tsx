@@ -232,12 +232,16 @@ function AllStatements({ onOpen }: { onOpen: (s: Statement) => void }) {
       </CardHeader>
       <CardContent className="space-y-5">
         {kinds.map((kind) => (
-          <div key={kind} className="space-y-2">
-            <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{KIND_LABEL[kind] ?? "Other accounts"}</p>
-            {[...byAccount.entries()].filter(([id]) => (accounts.get(id)?.kind ?? "other") === kind)
-              .sort(([x], [y]) => (accounts.get(x)?.name ?? "").localeCompare(accounts.get(y)?.name ?? ""))
-              .map(([id, list]) => <AccountStatements key={id} name={accounts.get(id)?.name ?? "Account"} list={list} onOpen={onOpen} />)}
-          </div>
+          <Collapsible key={kind} defaultOpen className="space-y-2">
+            <CollapsibleTrigger className="group flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground">
+              <ChevronDown className="size-3.5 transition-transform group-data-[state=closed]:-rotate-90" />{KIND_LABEL[kind] ?? "Other accounts"}
+            </CollapsibleTrigger>
+            <CollapsibleContent className="space-y-2">
+              {[...byAccount.entries()].filter(([id]) => (accounts.get(id)?.kind ?? "other") === kind)
+                .sort(([x], [y]) => (accounts.get(x)?.name ?? "").localeCompare(accounts.get(y)?.name ?? ""))
+                .map(([id, list]) => <AccountStatements key={id} name={accounts.get(id)?.name ?? "Account"} list={list} onOpen={onOpen} />)}
+            </CollapsibleContent>
+          </Collapsible>
         ))}
       </CardContent>
     </Card>
@@ -248,10 +252,19 @@ function AccountStatements({ name, list, onOpen }: { name: string; list: Stateme
   const [all, setAll] = useState(false)
   const sorted = [...list].sort((x, y) => (y.period_end ?? y.created_at).localeCompare(x.period_end ?? x.created_at))
   const shown = all ? sorted : sorted.slice(0, 4)
+  // Closed unless something here still needs you (being read, ready to check or couldn't read).
+  const open = list.some((s) => s.status !== "done")
+  const latest = sorted.find((s) => s.payment_due)
   return (
-    <div className="rounded-lg border text-sm">
-      <p className="border-b px-3 py-2 font-semibold">{name}<span className="ml-2 text-xs font-normal text-muted-foreground">{list.length} statement{list.length === 1 ? "" : "s"}</span></p>
-      <div className="divide-y">
+    <Collapsible defaultOpen={open} className="rounded-lg border text-sm">
+      <CollapsibleTrigger className="group flex w-full flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-2 text-left font-sans text-sm normal-case tracking-normal">
+        <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=closed]:-rotate-90" />
+        <span className="font-semibold">{name}</span>
+        <span className="text-xs text-muted-foreground">{list.length} statement{list.length === 1 ? "" : "s"}{latest?.payment_due ? ` · last due ${shortDate(latest.payment_due)}` : ""}</span>
+        {open && <Badge variant="outline" className="ml-auto border-primary/40 bg-primary/10 text-primary">Needs you</Badge>}
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+      <div className="divide-y border-t">
         {shown.map((s) => {
           const [label, cls] = STATUS[s.status]
           return (
@@ -272,7 +285,8 @@ function AccountStatements({ name, list, onOpen }: { name: string; list: Stateme
         })}
       </div>
       {sorted.length > 4 && <button type="button" onClick={() => setAll(!all)} className="px-3 pb-2 text-xs font-semibold text-primary underline underline-offset-2">{all ? "Show fewer" : `Show all ${sorted.length}`}</button>}
-    </div>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 
