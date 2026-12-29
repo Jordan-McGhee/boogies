@@ -8,9 +8,12 @@ import { fetchParSales, listMachines, listParOverrides, type Machine, type ParMa
 import { rowsFor } from "@/ops/lib/parCalc"
 import { listVtm, type VtmMachine } from "@/ops/lib/vtm"
 import { supabase } from "@/ops/lib/supabase"
+import { getSettings, saveChecks } from "@/ops/lib/money"
 
 export type Vert = "mini_market" | "nicotine_tobacco"
-export type Move = { id: string; vertical: Vert; item: string; name: string; kind: "count" | "bought"; qty: number; on_date: string; created_at: string }
+export type PullReason = "expired" | "damaged" | "stopped" | "other"
+export type Move = { id: string; vertical: Vert; item: string; name: string; kind: "count" | "bought" | "pulled"; qty: number; on_date: string; created_at: string
+  reason?: PullReason | null; note?: string | null }
 type Prod = { id: string; name: string; category: string | null; shelf_life_days: number | null; case_units: number | null }
 type Batch = { id: string; qty: number; expires_on: string | null; purchased_on: string | null; location: string; machine_id: string | null; product_id: string | null }
 type Line = { name: string; qty: number; amount: number; type: string }
@@ -31,15 +34,23 @@ export function nicKind(name: string): NicKind {
 }
 export type StockRow = {
   vertical: Vert; item: string; name: string; productId: string | null; caseUnits: number | null
-  count: Move | null; bought: number; loaded: number; have: number | null; need: number
+  count: Move | null; bought: number; loaded: number; pulled: number; have: number | null; need: number
   status: StockStatus; short: number; trips: number | null; lastBought: string | null; soonest: string | null
   /** Only on the vape pool row: the flavors in it. */
   pool?: PoolSku[]
+  /** Dated batches of this product in storage (from Log stock), soonest expiry first. */
+  batches?: { id: string; qty: number; units: number; expires_on: string | null; purchased_on: string | null }[]
 }
-export type Dating = { id: string; name: string; qty: number; where: string; expires_on: string; days: number }
+/** Items Jordan no longer sells: hidden from Stock, Buy before next run and the shopping list. */
+export type Stopped = { vertical: Vert; item: string; name: string; on: string }
+export type Dating = { id: string; name: string; qty: number; where: string; expires_on: string; days: number
+  /** The storage row this batch belongs to (mini markets), so it can be pulled from the card. */
+  item: string | null; units: number }
 export type CostChange = { name: string; vendor: string; from: number; to: number; fromDate: string; toDate: string; pct: number }
 export type StockData = {
-  rows: StockRow[]; dating: Dating[]; costs: CostChange[]; lastCount: string | null
+  rows: StockRow[]; dating: Dating[]; costs: CostChange[]; lastCount: string | null; stopped: Stopped[]
+  /** Stock taken out of storage (expired, damaged, stopped selling), newest first. */
+  pulled: Move[]
   missingSql: boolean; vtmUnitsReady: boolean; machines: Machine[]
 }
 
@@ -62,7 +73,7 @@ export async function loadStock(): Promise<StockData> {
   const t = today()
   const machines = await listMachines("all")
   const minis = machines.filter((m) => m.kind === "mini_market" && !m.soon && m.haha_market_id)
-  const [par, ov, vtm, prods, moves, batches, receipts] = await Promise.all([
+  const [par, ov, vtm, prods, moves, batches, receipts, settings] = await Promise.all([
     minis.length ? parFor(minis.map((m) => m.id)).catch(() => ({} as Record<string, ParMachine>)) : Promise.resolve({} as Record<string, ParMachine>),
     listParOverrides(),
     listVtm().catch(() => [] as VtmMachine[]),
@@ -70,6 +81,7 @@ export async function loadStock(): Promise<StockData> {
     supabase.from("ops_storage_moves").select("*").order("on_date").order("created_at"),
     supabase.from("ops_stock_items").select("id, qty, expires_on, purchased_on, location, machine_id, product_id").is("removed_at", null),
     supabase.from("ops_money_receipts").select("vendor, receipt_date, lines, status").not("receipt_date", "is", null).order("receipt_date"),
+    getSettings().catch(() => null),
   ])
   let missingSql = missing(moves.error) || missing(prods.error)
   let products = (prods.data ?? []) as Prod[]
@@ -94,6 +106,8 @@ export async function loadStock(): Promise<StockData> {
   const counts = new Map<string, Move>()
   for (const m of allMoves) if (m.kind === "count") counts.set(key(m.vertical, m.item), m)
   const after = (c: Move | null, day: string, created?: string) => !c || day > c.on_date || (day === c.on_date && !!created && created > c.created_at)
+  const pulledSince = (c: Move | null, pred: (m: Move) => boolean) =>
+    allMoves.filter((m) => m.kind === "pulled" && pred(m) && after(c, m.on_date, m.created_at)).reduce((a, m) => a + m.qty, 0)
 
   // Mini markets: need per product across machines (refill to par at the next trip) and the
   // estimated units loaded since the count (sales rate up to each machine's last restock).
@@ -120,12 +134,15 @@ export async function loadStock(): Promise<StockData> {
     const c = counts.get(key("mini_market", pid)) ?? null
     const cu = p?.case_units ?? 1
     const mine = stock.filter((s) => s.product_id && canon(s.product_id) === pid && s.location === "storage")
-    const bought = mine.filter((s) => s.purchased_on && after(c, s.purchased_on)).reduce((a, s) => a + s.qty * cu, 0)
+    // A merged product's batches use their own case size (e.g. "Lay's 64ct" under "Lays Classic").
+    const units = (b: Batch) => b.qty * (prodById.get(b.product_id!)?.case_units ?? cu)
+    const bought = mine.filter((s) => s.purchased_on && after(c, s.purchased_on)).reduce((a, s) => a + units(s), 0)
       + allMoves.filter((m) => m.vertical === "mini_market" && m.item === pid && m.kind === "bought" && after(c, m.on_date, m.created_at)).reduce((a, m) => a + m.qty, 0)
     const loaded = c ? Math.round(e.rates.reduce((a, r) => a + r.rate * Math.max(0, daysBetween(c.on_date, r.last)), 0)) : 0
-    rows.push(build("mini_market", pid, p?.name ?? e.name, pid, p?.case_units ?? null, c, bought, loaded, Math.round(e.need),
+    rows.push({ ...build("mini_market", pid, p?.name ?? e.name, pid, p?.case_units ?? null, c, bought, loaded, pulledSince(c, (m) => m.vertical === "mini_market" && m.item === pid), Math.round(e.need),
       mine.map((s) => s.purchased_on).filter(Boolean).sort().pop() ?? null,
-      mine.map((s) => s.expires_on).filter(Boolean).sort()[0] ?? null))
+      mine.map((s) => s.expires_on).filter(Boolean).sort()[0] ?? null),
+      batches: mine.map((s) => ({ id: s.id, qty: s.qty, units: units(s), expires_on: s.expires_on, purchased_on: s.purchased_on })).sort((a, b) => (a.expires_on ?? "9999").localeCompare(b.expires_on ?? "9999")) })
   }
 
   // Nicotine: real gaps per product from VTM aisles; loaded = units sold since the count.
@@ -147,7 +164,7 @@ export async function loadStock(): Promise<StockData> {
     const c = counts.get(key("nicotine_tobacco", name)) ?? null
     const bought = nicMoves.filter((m) => m.item === name && m.kind === "bought" && after(c, m.on_date, m.created_at)).reduce((a, m) => a + m.qty, 0)
     const loaded = c ? sold.filter((s) => s.product_name === name && s.day > c.on_date).reduce((a, s) => a + s.units, 0) : 0
-    rows.push(build("nicotine_tobacco", name, name, null, null, c, bought, loaded, need, lastBuy((m) => m.item === name), null))
+    rows.push(build("nicotine_tobacco", name, name, null, null, c, bought, loaded, pulledSince(c, (m) => m.vertical === "nicotine_tobacco" && m.item === name), need, lastBuy((m) => m.item === name), null))
   }
   // Vapes: one pool. The count is the latest count day across all vape lines (flavors counted that day add up).
   const isVape = (m: Move) => nicKind(m.item) === "vape"
@@ -172,9 +189,12 @@ export async function loadStock(): Promise<StockData> {
       name: n, counted: countedOn.get(n) ?? null, empty: nic.get(n) ?? 0,
       sold30: sold.filter((s2) => s2.product_name === n && s2.day > from30).reduce((a, s2) => a + s2.units, 0),
     })).sort((x, y) => y.sold30 - x.sold30 || (y.counted ?? 0) - (x.counted ?? 0) || x.name.localeCompare(y.name))
-    rows.push({ ...build("nicotine_tobacco", VAPE_POOL, "Vapes (any flavor)", null, null, pc, bought, loaded, need, lastBuy(isVape), null), pool })
+    rows.push({ ...build("nicotine_tobacco", VAPE_POOL, "Vapes (any flavor)", null, null, pc, bought, loaded, pulledSince(pc, (m) => m.vertical === "nicotine_tobacco" && isVape(m)), need, lastBuy(isVape), null), pool })
   }
   if (missingSql) vtmUnitsReady = false
+  const stopped = stoppedList(settings?.checks)
+  const isStopped = new Set(stopped.map((x) => x.vertical + "|" + x.item))
+  for (let i = rows.length - 1; i >= 0; i--) if (isStopped.has(rows[i].vertical + "|" + rows[i].item)) rows.splice(i, 1)
   rows.sort((a, b) => RANK[a.status] - RANK[b.status] || b.short - a.short || a.name.localeCompare(b.name))
 
   // Dating out: dated batches in storage or machines, inside their window.
@@ -185,20 +205,22 @@ export async function loadStock(): Promise<StockData> {
     const days = daysBetween(t, s.expires_on)
     if (days > datingWindow(p?.shelf_life_days ?? null)) continue
     const where = s.location === "machine" ? machines.find((m) => m.id === s.machine_id)?.name ?? "machine" : "storage"
-    dating.push({ id: s.id, name: p?.name ?? "Item", qty: s.qty, where, expires_on: s.expires_on, days })
+    const item = s.location === "storage" && s.product_id ? canon(s.product_id) : null
+    dating.push({ id: s.id, name: p?.name ?? "Item", qty: s.qty, where, expires_on: s.expires_on, days, item, units: s.qty * (p?.case_units ?? 1) })
   }
   dating.sort((a, b) => a.expires_on.localeCompare(b.expires_on))
 
   const lastCount = allMoves.filter((m) => m.kind === "count").map((m) => m.on_date).sort().pop() ?? null
   if (!allMoves.length && moves.error) missingSql = true
-  return { rows, dating, costs: costChanges(receipts.data ?? []), lastCount, missingSql, vtmUnitsReady, machines }
+  const pulled = allMoves.filter((m) => m.kind === "pulled").reverse()
+  return { rows, dating, costs: costChanges(receipts.data ?? []), lastCount, stopped, pulled, missingSql, vtmUnitsReady, machines }
 }
 
 const RANK: Record<StockStatus, number> = { short: 0, thin: 1, uncounted: 2, ok: 3, idle: 4 }
 
 function build(vertical: Vert, item: string, name: string, productId: string | null, caseUnits: number | null, count: Move | null,
-  bought: number, loaded: number, need: number, lastBought: string | null, soonest: string | null): StockRow {
-  const have = count ? Math.max(0, count.qty + bought - loaded) : null
+  bought: number, loaded: number, pulled: number, need: number, lastBought: string | null, soonest: string | null): StockRow {
+  const have = count ? Math.max(0, count.qty + bought - loaded - pulled) : null
   let status: StockStatus, short = 0, trips: number | null = null
   if (have === null) status = need > 0 ? "uncounted" : "idle"
   else if (need <= 0) { status = have > 0 ? "ok" : "idle" }
@@ -207,7 +229,7 @@ function build(vertical: Vert, item: string, name: string, productId: string | n
     short = Math.max(0, need - have)
     status = have < need ? "short" : have < need * 2 ? "thin" : "ok"
   }
-  return { vertical, item, name, productId, caseUnits, count, bought, loaded, have, need, status, short, trips, lastBought, soonest }
+  return { vertical, item, name, productId, caseUnits, count, bought, loaded, pulled, have, need, status, short, trips, lastBought, soonest }
 }
 
 /** Unit cost per receipt line name, first purchase vs latest. Only names bought at least twice. */
@@ -230,10 +252,43 @@ function costChanges(receipts: { vendor: string | null; receipt_date: string; li
     .sort((a, b) => b.pct - a.pct)
 }
 
-export async function saveMoves(rows: { vertical: Vert; item: string; name: string; kind: "count" | "bought"; qty: number; on_date: string }[]) {
+export async function saveMoves(rows: { vertical: Vert; item: string; name: string; kind: "count" | "bought" | "pulled"; qty: number; on_date: string; reason?: PullReason; note?: string | null }[]) {
   if (!rows.length) return
   const { error } = await supabase.from("ops_storage_moves").insert(rows)
   if (error) throw error
+}
+
+const stoppedList = (checks: Record<string, unknown> | undefined) => (Array.isArray(checks?.stock_stopped) ? (checks!.stock_stopped as Stopped[]) : [])
+
+/**
+ * Takes units out of storage (expired, damaged, stopped selling): saves a "pulled" move so it's
+ * tracked on its own, and marks any dated batches picked as pulled so they leave Dating out.
+ * Before the pulled SQL is run, it falls back to a new count of what's left.
+ */
+export async function removeFromStorage(r: StockRow, qty: number, reason: PullReason, batchIds: string[], note?: string | null): Promise<"pulled" | "count"> {
+  if (batchIds.length) {
+    const { error } = await supabase.from("ops_stock_items").update({ removed_at: new Date().toISOString() }).in("id", batchIds)
+    if (error) throw error
+  }
+  if (qty <= 0) return "pulled"
+  const { error } = await supabase.from("ops_storage_moves").insert({ vertical: r.vertical, item: r.item, name: r.name, kind: "pulled", qty, reason, note: note?.trim() || null, on_date: today() })
+  if (!error) return "pulled"
+  if (error.code !== "23514" && !missing(error)) throw error
+  await saveMoves([{ vertical: r.vertical, item: r.item, name: r.name, kind: "count", qty: Math.max(0, (r.have ?? 0) - qty), on_date: today() }])
+  return "count"
+}
+
+/** Stops stocking an item: what's left is pulled as "stopped" and it's hidden until brought back. */
+export async function stopStocking(r: StockRow, batchIds: string[]) {
+  await removeFromStorage(r, r.have ?? 0, "stopped", batchIds)
+  const s = await getSettings()
+  const list = stoppedList(s.checks).filter((x) => !(x.vertical === r.vertical && x.item === r.item))
+  await saveChecks({ ...s.checks, stock_stopped: [...list, { vertical: r.vertical, item: r.item, name: r.name, on: today() }] })
+}
+
+export async function restartStocking(x: Stopped) {
+  const s = await getSettings()
+  await saveChecks({ ...s.checks, stock_stopped: stoppedList(s.checks).filter((y) => !(y.vertical === x.vertical && y.item === x.item)) })
 }
 
 export async function setCaseUnits(productId: string, n: number | null) {

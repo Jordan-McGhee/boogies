@@ -19,7 +19,9 @@ export type Txn = {
   category_id: string | null; machine_id: string | null; personal: boolean; pending: boolean
   source: "mercury" | "statement" | "manual" | "trips"; receipt_id: string | null; notes: string | null
 }
-export type ReceiptLine = { name: string; qty: number; amount: number; type: "stock" | "personal" | "supplies" | "other"; matched_product: string | null; category: "drink" | "snack" | null; shelf_life_days: number | null }
+export type ReceiptLine = { name: string; qty: number; amount: number; type: "stock" | "personal" | "supplies" | "other"; matched_product: string | null; category: "drink" | "snack" | null; shelf_life_days: number | null
+  /** Single units in one pack on this line (24 for a 24pk), when the receipt shows it. */
+  units_per_pack?: number | null }
 export type Receipt = {
   id: string; storage_path: string | null; media_type: string | null; via: "photo" | "upload" | "email"; vendor: string | null
   receipt_date: string | null; total: number | null; tax: number | null; card_last4: string | null; category_id: string | null
@@ -319,6 +321,15 @@ export async function confirmReceipt(r: Receipt, opts: { txn_id: string | null; 
   if (error) throw error
 }
 
+/** Units in one pack on a receipt line: the AI's read, else "24pk" / "48 ct" / "18 pack" in the name. */
+function packSize(l: ReceiptLine): number | null {
+  const ai = Number(l.units_per_pack)
+  if (Number.isInteger(ai) && ai > 0 && ai <= 1000) return ai
+  const m = l.name.match(/(\d{1,4})\s*-?\s*(pk|pack|ct|count)\b/i)
+  const n = m ? Number(m[1]) : NaN
+  return n > 0 && n <= 1000 ? n : null
+}
+
 async function addStockFromLines(lines: ReceiptLine[], purchased: string, receipt_path: string | null, products: Product[]) {
   const known = new Map(products.map((p) => [p.name.toLowerCase(), p]))
   const rows = []
@@ -332,6 +343,9 @@ async function addStockFromLines(lines: ReceiptLine[], purchased: string, receip
       prod = data as Product
       known.set(name.toLowerCase(), prod)
     }
+    // Storage counts single units: save the case size from the receipt when the product has none yet.
+    const per = packSize(l)
+    if (per && per > 1) await supabase.from("ops_products").update({ case_units: per }).eq("id", prod.id).is("case_units", null)
     const shelf = prod.shelf_life_days ?? l.shelf_life_days
     rows.push({
       product_id: prod.id, qty: Math.max(1, Math.round(n(l.qty))), purchased_on: purchased, location: "storage", receipt_path: null,

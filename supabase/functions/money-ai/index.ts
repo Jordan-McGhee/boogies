@@ -61,7 +61,7 @@ function receiptSchema(catIds: string[]) {
         type: "array",
         items: {
           type: "object", additionalProperties: false,
-          required: ["name", "qty", "amount", "type", "matched_product", "category", "shelf_life_days"],
+          required: ["name", "qty", "amount", "type", "matched_product", "category", "shelf_life_days", "units_per_pack"],
           properties: {
             name: { type: "string", description: "clear name with size, e.g. 'Celsius variety 18ct'" },
             qty: { type: "integer", description: "how many of this line were bought (cases or packs as printed)" },
@@ -70,6 +70,7 @@ function receiptSchema(catIds: string[]) {
             matched_product: { type: ["string", "null"], description: "exact name from the known product list when it's the same product, else null" },
             category: nullableEnum(["drink", "snack"]),
             shelf_life_days: { type: ["integer", "null"], description: "typical days from purchase to expiry, stock only" },
+            units_per_pack: { type: ["integer", "null"], description: "single sellable units in one of the packs or cases on this line, e.g. 24 for a 24pk, 48 for a 48ct box; null if it's sold singly or not shown" },
           },
         },
       },
