@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { ArrowDownWideNarrow, CalendarDays, Layers, MapPin, TrendingDown, TrendingUp } from "lucide-react"
+import { ArrowDownWideNarrow, Layers, MapPin, TrendingDown, TrendingUp } from "lucide-react"
 import { LoadError, PageTitle } from "@/ops/Layout"
-import { FilterMenu } from "@/ops/components/Filters"
+import { DateRangeFilter, FilterMenu, FilterMulti, type MultiGroup } from "@/ops/components/Filters"
 import { useData } from "@/ops/lib/api"
 import { niceMax, plural } from "@/ops/lib/format"
-import { buildReport, busyTimes, dayText, hourText, loadSalesData, matches, rankItems, WEEKDAYS, type Change, type Filters, type Measure, type Period, type Report, type SalesData } from "@/ops/lib/salesReport"
+import { buildReport, busyTimes, dayOf, dayText, hourText, loadSalesData, matches, movers, rangeText, rankItems, unfinished, WEEKDAYS, type Change, type Filters, type Measure, type Period, type Report, type SalesData } from "@/ops/lib/salesReport"
 import { VerticalIcon, VERTICALS, type Vertical } from "@/ops/lib/verticals"
 import { AccountTabs } from "@/ops/pages/accounts/parts"
 import { Button } from "@/ops/ui/button"
@@ -21,6 +21,9 @@ const usd0 = (c: number) => `${c < 0 ? "-" : ""}$${Math.round(Math.abs(c) / 100)
 const usd2 = (c: number) => `${c < 0 ? "-" : ""}$${(Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const count = (n: number, word: string) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`
 const pct = (x: number) => `${x < 0 ? "-" : "+"}${Math.abs(Math.round(x * 100))}%`
+// The calendar works in the browser's own dates; the report counts days.
+const localDate = (n: number) => { const x = dayOf(n); return new Date(x.getUTCFullYear(), x.getUTCMonth(), x.getUTCDate()) }
+const dayOfLocal = (x: Date) => Math.round(Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()) / 864e5)
 const share = (x: number) => `${Math.round(x * 100)}%`
 
 function useWidth() {
@@ -67,7 +70,7 @@ function Tiles({ r }: { r: Report }) {
       <Tile label="Sales" value={usd0(r.sales)} className="text-primary" sub={r.weeks >= 1 ? `About ${usd0(r.sales / r.weeks)} a week` : "Less than a week so far"} />
       {!r.prev ? <Tile label="First sale" value={r.locs.length ? dayText(r.open) : "–"} sub={`${dayText(r.open, { year: "numeric" })}, ${plural(r.locs.length, "machine")} now`} />
         // New places hide a slowdown at the old ones, so the like-for-like number leads.
-        : r.same !== null ? <Tile label="Same locations" value={pct(r.same)} className={tone(r.same)} sub={r.change === null ? `vs ${r.vs}` : `All locations: ${pct(r.change)}, new ones included`} />
+        : r.same !== null ? <Tile label="Same locations" value={pct(r.same)} className={tone(r.same)} sub={r.change === null ? `vs ${r.vs}` : `${pct(r.change)} with new ones included`} />
         : <Tile label="Change" value={r.change === null ? "–" : pct(r.change)} className={tone(r.change)} sub={r.change === null ? "Too little before this to compare" : `vs ${r.vs}`} />}
       <Tile label="Orders" value={n.toLocaleString("en-US")} sub={r.was.length ? `${r.was.length.toLocaleString("en-US")} ${r.during}` : `Since ${dayText(Math.max(r.from, r.open))}`} />
       <Tile label="Average order" value={n ? usd2(r.sales / n) : "–"} sub={r.was.length >= 10 ? `${usd2(r.before / r.was.length)} before` : "Tax included"} />
@@ -109,7 +112,7 @@ function Trend({ r, phone }: { r: Report; phone: boolean }) {
 
   const h = hover === null ? null : bars[hover]
   const best = bars.reduce<number>((m, b, i) => (b.mini + b.nicotine > bars[m].mini + bars[m].nicotine ? i : m), 0)
-  const sub = unit === "day" ? "By day" : unit === "week" ? `By week, ${dayText(r.from, { weekday: "long" })} to ${dayText(r.end, { weekday: "long" })}` : `By month.${bars.at(-1)?.partial ? ` ${dayText(r.end, { month: "long" })} is still going.` : ""}`
+  const sub = unit === "day" ? "By day" : unit === "week" ? `By week, ${dayText(r.from, { weekday: "long" })} to ${dayText(r.from + 6, { weekday: "long" })}` : `By month.${bars.some((b) => b.partial) ? " Faded bars aren’t full months." : ""}`
   return (
     <Card>
       <CardHeader className="flex flex-wrap items-start justify-between gap-x-5 gap-y-2">
@@ -121,7 +124,7 @@ function Trend({ r, phone }: { r: Report; phone: boolean }) {
       <CardContent>
         <div ref={box} className="w-full min-w-0">
           {w > 0 && (
-            <svg width={w} height={base + 24} role="img" className="block touch-pan-y" onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)} aria-label={`Sales by ${unit}, ${dayText(r.from)} to ${dayText(r.end)}. ${r.sales ? `Best ${unit}: ${usd0(bars[best].mini + bars[best].nicotine)}, ${bars[best].title}.` : "No sales."}`}>
+            <svg width={w} height={base + 24} role="img" className="block touch-pan-y" onPointerLeave={(e) => e.pointerType === "mouse" && setHover(null)} aria-label={`Sales by ${unit}, ${rangeText(r.from, r.to)}. ${r.sales ? `Best ${unit}: ${usd0(bars[best].mini + bars[best].nicotine)}, ${bars[best].title}.` : "No sales."}`}>
               {[0, 0.5, 1].map((f) => <g key={f}><line x1={L} x2={w} y1={y(top * f)} y2={y(top * f)} stroke="var(--border)" /><text x={L - 8} y={y(top * f) + 4} textAnchor="end" fontSize={12} fill="var(--muted-foreground)">{usd0(top * f)}</text></g>)}
               {bars.map((b, i) => {
                 const x = mid(i) - bw / 2, lit = hover === i, split = y(b.mini), gap = b.mini > 0 && b.nicotine > 0 ? 2 : 0
@@ -227,86 +230,199 @@ function Busy({ r, v, phone, className }: { r: Report; v: Vertical; phone: boole
 const TH = "border-b pb-2.5 text-right text-xs font-semibold text-muted-foreground first:text-left"
 const TD = "border-b py-2.5 text-right align-top text-sm tabular-nums"
 
-function Tables({ r, loc, pick }: { r: Report; loc: string; pick: (id: string) => void }) {
+const LOST = "#e5684d"
+
+function Months({ r }: { r: Report }) {
   const years = new Set(r.months.map((m) => dayText(m.start, { year: "numeric" }))).size > 1
-  // As many months as there are places, so the two cards end together. The rest are a tap away.
+  // About as tall as the trends beside it. The rest are a tap away.
   const [all, setAll] = useState(false)
-  const one = r.places.length === 1, rows = one ? 12 : Math.max(4, r.places.length + 1)
+  const rows = r.places.length === 1 ? 12 : Math.max(4, Math.ceil(r.places.length / 2) * 2 + 1)
   // Not worth a button to hide a month or two.
   const fit = r.months.length <= rows + 2 ? r.months.length : rows
   const months = all ? r.months : r.months.slice(0, fit)
   return (
-    <div className={cn("grid grid-cols-1 gap-4", !one && "lg:grid-cols-2")}>
-      {!one && <Card>
-        <CardHeader><CardTitle>By location</CardTitle><CardDescription>{r.prev ? `Change is vs ${r.vs}.` : "Since each one opened."} Pick a name to see only that one.</CardDescription></CardHeader>
-        <CardContent>
-          <table className="w-full table-fixed border-separate border-spacing-0 [&_tbody_tr:last-child>*]:border-b-0">
-            <thead><tr><th scope="col" className={cn(TH, "w-[40%]")}>Location</th><th scope="col" className={TH}>Sales</th><th scope="col" className={TH}>Change</th><th scope="col" className={TH}>Avg week</th></tr></thead>
-            <tbody>{r.places.map((x) => (
-              <tr key={x.l.id}>
-                <th scope="row" className={cn(TD, "text-left font-semibold")}>
-                  <button type="button" onClick={() => pick(loc === x.l.id ? "all" : x.l.id)} className="text-left normal-case tracking-normal text-primary underline underline-offset-4 max-md:-my-1 max-md:min-h-8">{x.l.name}</button>
-                  <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{x.isNew ? `Opened ${dayText(x.l.open)}` : count(x.orders, "order")}</span>
-                </th>
-                <td className={cn(TD, "font-bold")}>{usd0(x.sales)}</td>
-                <td className={TD}>{x.isNew ? (x.openedNow ? "New" : <span className="text-muted-foreground">–</span>) : <Delta value={x.change} />}</td>
-                <td className={TD}>{usd0(x.week)}</td>
-              </tr>
-            ))}</tbody>
-          </table>
-        </CardContent>
-      </Card>}
-      <Card>
-        <CardHeader><CardTitle>Month by month</CardTitle><CardDescription>“Same locations” only counts places already open when the month before began, so new machines don’t hide a slowdown.</CardDescription></CardHeader>
-        <CardContent>
-          <table className="w-full table-fixed border-separate border-spacing-0 [&_tbody_tr:last-child>*]:border-b-0">
-            <thead><tr><th scope="col" className={cn(TH, "w-[34%]")}>Month</th><th scope="col" className={TH}>Sales</th><th scope="col" className={TH}>Change</th><th scope="col" className={cn(TH, "w-[25%]")}>Same locations</th></tr></thead>
-            <tbody>{months.map((m) => (
-              <tr key={m.start}>
-                <th scope="row" className={cn(TD, "text-left font-semibold")}>{dayText(m.start, { month: "long", ...(years ? { year: "numeric" } : {}) })}{m.note && <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{m.note}</span>}</th>
-                <td className={cn(TD, "font-bold")}>{usd0(m.sales)}</td><td className={TD}><Delta value={m.change} /></td><td className={TD}><Delta value={m.same} /></td>
-              </tr>
-            ))}</tbody>
-          </table>
-          {r.months.length > fit && <Button variant="outline" size="sm" className="mt-3" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${r.months.length} months`}</Button>}
-        </CardContent>
-      </Card>
-    </div>
+    <Card>
+      <CardHeader><CardTitle>Month by month</CardTitle><CardDescription>“Same locations” only counts places already open when the month before began, so new machines don’t hide a slowdown.</CardDescription></CardHeader>
+      <CardContent>
+        <table className="w-full table-fixed border-separate border-spacing-0 [&_tbody_tr:last-child>*]:border-b-0">
+          <thead><tr><th scope="col" className={cn(TH, "w-[34%]")}>Month</th><th scope="col" className={TH}>Sales</th><th scope="col" className={TH}>Change</th><th scope="col" className={cn(TH, "w-[25%]")}>Same locations</th></tr></thead>
+          <tbody>{months.map((m) => (
+            <tr key={m.start}>
+              <th scope="row" className={cn(TD, "text-left font-semibold")}>{dayText(m.start, { month: "long", ...(years ? { year: "numeric" } : {}) })}{m.note && <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{m.note}</span>}</th>
+              <td className={cn(TD, "font-bold")}>{usd0(m.sales)}</td><td className={TD}><Delta value={m.change} /></td><td className={TD}><Delta value={m.same} /></td>
+            </tr>
+          ))}</tbody>
+        </table>
+        {r.months.length > fit && <Button variant="outline" size="sm" className="mt-3" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${r.months.length} months`}</Button>}
+      </CardContent>
+    </Card>
+  )
+}
+
+function Place({ r, x, pick }: { r: Report; x: Report["places"][number]; pick: () => void }) {
+  const [box, w] = useWidth()
+  const [on, setOn] = useState<number | null>(null)
+  const H = 48, max = Math.max(1, ...x.weeks), step = Math.max(1, (w - 10) / 12)
+  const px = (i: number) => 5 + i * step, py = (v: number) => H - 5 - (v / max) * (H - 11)
+  const pts = x.weeks.map((v, i) => ({ v, i })).slice(x.first), end = on ?? 12
+  const at = (e: React.PointerEvent<SVGSVGElement>) => setOn(Math.min(12, Math.max(x.first, Math.round((e.clientX - e.currentTarget.getBoundingClientRect().left - 5) / step))))
+  return (
+    <li className="min-w-0">
+      <div className="flex items-baseline justify-between gap-2 text-sm">
+        <button type="button" onClick={pick} className="min-w-0 truncate text-left font-semibold normal-case tracking-normal text-primary underline underline-offset-4 max-md:-my-1 max-md:min-h-8">{x.l.name}</button>
+        {x.old ? <Delta value={x.change} /> : <span className="shrink-0 text-xs text-muted-foreground">Opened {dayText(x.l.open)}</span>}
+      </div>
+      <div ref={box} className="w-full min-w-0">
+        {w > 0 && (
+          <svg width={w} height={H} role="img" className="block touch-pan-y" onPointerMove={at} onPointerDown={at} onPointerLeave={(e) => e.pointerType === "mouse" && setOn(null)} aria-label={`${x.l.name}, sales by week: ${pts.map((q) => usd0(q.v)).join(", ")}`}>
+            <line x1={0} x2={w} y1={H - 5} y2={H - 5} stroke="var(--border)" />
+            <polyline points={pts.map((q) => `${px(q.i)},${py(q.v)}`).join(" ")} fill="none" stroke={COLOR[x.l.v]} strokeWidth={2} strokeLinejoin="round" />
+            <circle cx={px(end)} cy={py(x.weeks[end])} r={4} fill={(on === null ? COLOR : LIT)[x.l.v]} stroke="var(--card)" strokeWidth={2} />
+          </svg>
+        )}
+      </div>
+      <p className="text-xs text-muted-foreground" aria-live="polite">{on === null ? <><b className="text-foreground">{usd0(x.sales)}</b> this period, {usd0(x.weeks[12])} last week</> : <><b className="text-foreground">{usd0(x.weeks[on])}</b>, week of {dayText(r.wk0 + on * 7)}</>}</p>
+    </li>
+  )
+}
+
+function Places({ r, pick }: { r: Report; pick: (id: string) => void }) {
+  const old = r.places.filter((x) => x.change !== null), down = old.filter((x) => x.change! < 0).length
+  return (
+    <Card>
+      <CardHeader><CardTitle>Every location’s trend</CardTitle><CardDescription>{old.length > 1 && <span className="text-foreground">{down === 0 ? "None" : down === old.length ? `All ${down}` : down} of the {old.length} older locations {down === 1 ? "is" : "are"} down over the last 4 weeks. </span>}Pick a name to see only that one.</CardDescription></CardHeader>
+      <CardContent>
+        <ul className="grid grid-cols-1 gap-x-7 gap-y-4 sm:grid-cols-2">{r.places.map((x) => <Place key={x.l.id} r={r} x={x} pick={() => pick(x.l.id)} />)}</ul>
+        <p className="mt-4 border-t pt-3 text-xs text-muted-foreground">Weekly sales for the 13 weeks to {dayText(r.to)}. The percent is the last 4 weeks against the 4 before. Each line has its own scale, so read size from the dollars.</p>
+      </CardContent>
+    </Card>
+  )
+}
+
+function Movers({ d, r, wide }: { d: SalesData; r: Report; /** The two lists side by side. */ wide: boolean }) {
+  const lists = useMemo(() => r.types.map((v) => ({ v, rows: movers(d, r, v, r.types.length > 1 ? 4 : 6) })), [d, r])
+  const [on, setOn] = useState<string | null>(null)
+  const all = lists.flatMap((l) => l.rows), drop = all.reduce<(typeof all)[number] | null>((m, x) => (x.diff < (m?.diff ?? 0) ? x : m), null)
+  const x = all.find((q) => q.key === on) ?? drop
+  return (
+    <Card>
+      <CardHeader><CardTitle>Rising and falling</CardTitle><CardDescription>Sales in the 4 weeks to {dayText(r.to)}, against the 4 before</CardDescription></CardHeader>
+      <CardContent onPointerLeave={(e) => e.pointerType === "mouse" && setOn(null)}>
+        {!all.length && <p className="text-sm text-muted-foreground">Needs a location that has been open at least 8 weeks.</p>}
+        <div className={cn("grid grid-cols-1 gap-x-8 gap-y-4", wide && lists.length > 1 && "lg:grid-cols-2")}>
+          {lists.filter((l) => l.rows.length).map(({ v, rows }) => {
+            const max = Math.max(...rows.map((q) => Math.abs(q.diff)))
+            return (
+              <div key={v}>
+                {lists.length > 1 && <h3 className="mb-1 font-sans text-xs font-semibold normal-case tracking-normal text-muted-foreground">{TYPE[v]}</h3>}
+                <ul>{rows.map((q) => (
+                  <li key={q.key} onPointerEnter={() => setOn(q.key)} onPointerDown={() => setOn(q.key)} className={cn("-mx-2 grid grid-cols-[minmax(0,1fr)_30%_3.5rem] items-center gap-2 rounded-md px-2 py-1 text-sm", on === q.key && "bg-secondary")}>
+                    <span className="truncate font-semibold">{q.name}</span>
+                    {/* Half the track for losses, half for gains, meeting at a line in the middle. */}
+                    <span className="grid h-3.5 grid-cols-2" aria-hidden="true">
+                      <span className="flex justify-end border-r border-[#57503f]">{q.diff < 0 && <span className="h-full rounded-l-[3px] bg-warning" style={{ width: `${(-q.diff / max) * 100}%` }} />}</span>
+                      <span>{q.diff > 0 && <span className="block h-full rounded-r-[3px] bg-success" style={{ width: `${(q.diff / max) * 100}%` }} />}</span>
+                    </span>
+                    <span className={cn("text-right font-bold tabular-nums", q.diff > 0 ? "text-success" : "text-warning")}>{q.diff > 0 && "+"}{usd0(q.diff)}<span className="sr-only">, from {usd0(q.was)} to {usd0(q.now)}</span></span>
+                  </li>
+                ))}</ul>
+              </div>
+            )
+          })}
+        </div>
+        {all.length > 0 && <p className="mt-4 min-h-14 border-t pt-3 text-xs text-muted-foreground" aria-live="polite">{x && <><b className="text-foreground">{on ? "" : "Biggest drop: "}{x.name}</b>, {usd0(x.was)} to {usd0(x.now)}. </>}Only counts locations open all 8 weeks, so a new machine can’t make an item look like it’s rising.</p>}
+      </CardContent>
+    </Card>
+  )
+}
+
+function Unfinished({ d, r }: { d: SalesData; r: Report }) {
+  const [box, w] = useWidth()
+  const u = useMemo(() => unfinished(d, r), [d, r])
+  const [on, setOn] = useState<number | null>(null)
+  const { rows, worst, weeks } = u
+  const top = Math.max(1, ...weeks.map((x) => x.visits)), step = Math.max(1, w / Math.max(1, weeks.length)), bw = Math.min(28, step * 0.62), roomy = step >= 48, H = roomy ? 190 : 120
+  const h = (n: number) => (n / top) * (H - 18), skip = Math.ceil(46 / step), lost = rows.reduce((s, x) => s + x.none, 0)
+  const key = [[LOST, "Left without buying"], [COLOR.nicotine, "Had trouble, then bought"], ["#3a352a", "Bought first time"]]
+  return (
+    <Card>
+      <CardHeader><CardTitle>Unfinished purchases</CardTitle><CardDescription className="text-foreground">{!rows.length ? "No visits to a nicotine machine in this period." : worst ? `At ${worst.l.name}, ${worst.none} of ${plural(worst.visits, "visit")} ended with no sale.` : lost ? `Only ${plural(lost, "visit")} ended with no sale.` : "Every visit ended with a sale."}</CardDescription></CardHeader>
+      {rows.length > 0 && <CardContent>
+        <ul className="space-y-3">{rows.map((x) => (
+          <li key={x.l.id}>
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm"><span className="font-semibold">{x.l.name}</span><span className="text-xs text-muted-foreground"><b className="text-foreground">{x.none} of {x.visits.toLocaleString("en-US")}</b> left without buying{x.worth > 0 && `, about ${usd0(x.worth)}`}</span></div>
+            <div className="mt-1 flex h-3 gap-0.5 overflow-hidden rounded-[3px]">{[x.none, x.retry, x.visits - x.none - x.retry].map((n, i) => n > 0 && <span key={i} className="h-full min-w-[3px]" style={{ flex: `${n} 1 0`, background: key[i][0] }} />)}</div>
+          </li>
+        ))}</ul>
+        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#d8d1bf]">{key.map(([c, t]) => <span key={t} className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-[3px]" style={{ background: c }} />{t}</span>)}</div>
+        {worst && <>
+          <h3 className="mb-2 mt-5 font-sans text-sm font-semibold normal-case tracking-normal">{worst.l.name} by week: visits that ended with no sale</h3>
+          <div ref={box} className="w-full min-w-0">
+            {w > 0 && (
+              <svg width={w} height={H + 20} role="img" className="block touch-pan-y" onPointerLeave={(e) => e.pointerType === "mouse" && setOn(null)} aria-label={`${worst.l.name}: ${weeks.map((x) => `week of ${dayText(x.from)}, ${x.none} of ${x.visits}`).join("; ")}`}>
+                <line x1={0} x2={w} y1={H} y2={H} stroke="var(--border)" />
+                {weeks.map((x, i) => {
+                  const mid = (i + 0.5) * step, a = h(x.visits), b = h(x.none), ok = x.visits > x.none
+                  return (
+                    <g key={x.from} onPointerEnter={() => setOn(i)} onPointerDown={() => setOn(i)}>
+                      <rect x={i * step} y={0} width={step} height={H + 20} fill="transparent" />
+                      <path d={barPath(mid - bw / 2, bw, H, H - b, !ok)} fill={LOST} />
+                      <path d={barPath(mid - bw / 2, bw, H - b - (x.none ? 2 : 0), H - a, true)} fill={on === i ? "#7a7159" : "#57503f"} />
+                      {x.visits > 0 && (roomy || x.none > 0) && <text x={mid} y={H - a - 5} textAnchor="middle" fontSize={12} fontWeight={600} fill="var(--foreground)">{roomy ? `${x.none} of ${x.visits}` : x.none}</text>}
+                      {(weeks.length - 1 - i) % skip === 0 && mid > 18 && <text x={Math.min(mid, w - 20)} y={H + 16} textAnchor="middle" fontSize={12} fill="var(--muted-foreground)">{dayText(x.from)}</text>}
+                    </g>
+                  )
+                })}
+              </svg>
+            )}
+          </div>
+        </>}
+        <p className="mt-3 border-t pt-3 text-xs text-muted-foreground" aria-live="polite">{on !== null && weeks[on] && <><b className="text-foreground">Week of {dayText(weeks[on].from)}: {weeks[on].none} of {plural(weeks[on].visits, "visit")} ended with no sale.</b> </>}Tries within 10 minutes of each other count as one visit. VTM doesn’t say why a purchase stopped: it could be the card, the ID check or a change of mind.</p>
+      </CardContent>}
+    </Card>
   )
 }
 
 export default function Sales() {
   const q = useData(loadSalesData)
   const phone = usePhone()
-  const [f, setF] = useState<Filters>({ period: "13w", type: "both", loc: "all" })
+  const [f, setF] = useState<Filters>({ period: "13w", from: 0, to: 0, type: "both", locs: [] })
   const [slow, setSlow] = useState(false)
   const [by, setBy] = useState<Measure>("sales")
   const d = q.data
   const r = useMemo(() => d && buildReport(d, f), [d, f])
 
   // A new view starts with nothing pointed at.
-  const view = `${f.period} ${f.type} ${f.loc}`
-  const periods: [Period, string][] = [["4w", phone ? "4 weeks" : "Last 4 weeks"], ["13w", phone ? "13 weeks" : "Last 13 weeks"], ["month", "This month"], ["all", "All time"]]
+  const view = `${f.period} ${f.from} ${f.to} ${f.type} ${f.locs}`
+  const periods: [Exclude<Period, "custom">, string, string][] = [["7d", "Last 7 days", "7 days"], ["4w", "Last 4 weeks", "4 weeks"], ["13w", "Last 13 weeks", "13 weeks"], ["month", "This month", "This month"], ["last", "Last month", "Last month"], ["all", "All time", "All time"]]
   const types: [Filters["type"], string][] = [["both", "Both"], ...VERTICALS.map(([v, label, , short]): [Vertical, string] => [v, phone ? short : label])]
-  // A venue with several machines gets a line of its own above them.
-  const places = useMemo(() => {
-    const ls = (d?.locs ?? []).filter((l) => matches(l, { type: f.type, loc: "all" }))
-    const groups = [...new Set(ls.map((l) => l.account))].map((a) => [a, ls.filter((l) => l.account === a).length] as const).filter(([, n]) => n > 1)
-    return [["all", "All locations"], ...groups.map(([a, n]) => [`a:${a}`, `${a}, all ${n}`]), ...ls.map((l) => [l.id, l.name])] as [string, string][]
-  }, [d, f.type])
+  // A venue with several machines gets a box of its own above them.
+  const groups = useMemo(() => VERTICALS.flatMap(([v, title]): MultiGroup[] => {
+    const ls = (d?.locs ?? []).filter((l) => l.v === v && matches(l, { type: f.type, locs: [] })), accounts = [...new Set(ls.map((l) => l.account))]
+    const sets = accounts.map((a) => ({ name: a, ids: ls.filter((l) => l.account === a).map((l) => l.id) })).filter((x) => x.ids.length > 1).map((x) => ({ ...x, name: `${x.name}, all ${x.ids.length}` }))
+    return ls.length ? [{ title, items: ls, sets }] : []
+  }), [d, f.type])
+  const picked = f.locs.length === 0 ? (phone ? "All" : "All locations")
+    : groups.flatMap((g) => g.sets ?? []).find((x) => x.ids.length === f.locs.length && x.ids.every((id) => f.locs.includes(id)))?.name
+      ?? (f.locs.length === 1 ? d?.locs.find((l) => l.id === f.locs[0])?.name ?? "" : `${f.locs.length} ${phone ? "places" : "locations"}`)
+  const setType = (type: Filters["type"]) => setF({ ...f, type, locs: f.locs.filter((id) => d?.locs.some((l) => l.id === id && matches(l, { type, locs: [] }))) })
 
   return (
     <>
-      <PageTitle title="Accounts" sub={`Sales include tax and leave out refunds.${d ? ` Every period ends yesterday, ${dayText(d.end)}.` : ""}`} />
+      <PageTitle title="Accounts" sub={`Sales include tax and leave out refunds.${d ? ` Counted through yesterday, ${dayText(d.end)}.` : ""}`} />
       <AccountTabs />
       {q.error && <LoadError message={q.error} retry={q.reload} />}
       {!d && !q.error && <div className="space-y-4"><Skeleton className="h-10" /><Skeleton className="h-28" /><Skeleton className="h-72" /></div>}
       {d && r && (
         <div className="space-y-4">
           <div className="flex min-w-0 items-center gap-2">
-            <FilterMenu label="Period" icon={CalendarDays} active value={f.period} onPick={(period) => setF({ ...f, period })} options={periods} className="shrink-0" />
-            <FilterMenu label="Vertical" icon={f.type === "both" ? Layers : VerticalIcon[f.type]} active={f.type !== "both"} value={f.type} onPick={(type) => setF({ ...f, type, loc: "all" })} options={types} text={f.type === "both" && !phone ? "Both verticals" : undefined} className="shrink-0" />
-            <FilterMenu label="Location" icon={MapPin} active={f.loc !== "all"} value={f.loc} onPick={(loc) => setF({ ...f, loc })} options={places} />
+            <DateRangeFilter value={f.period} options={periods.map(([v, name]) => [v, name] as const)} wide={!phone} className="shrink-0"
+              from={r.from <= r.to ? localDate(r.from) : undefined} to={r.from <= r.to ? localDate(r.to) : undefined} min={localDate(Math.min(d.end, ...d.locs.map((l) => l.open)))} max={localDate(d.end)}
+              text={f.period === "custom" ? rangeText(f.from, f.to) : periods.find(([v]) => v === f.period)![phone ? 2 : 1]}
+              hint={r.from > r.to ? "This month starts counting tomorrow." : `${rangeText(r.from, r.to)}, ${plural(r.to - r.from + 1, "day")}.${r.prev ? ` Compared with ${rangeText(...r.prev)}.` : ""}`}
+              onPick={(period) => setF({ ...f, period })} onRange={(a, b) => setF({ ...f, period: "custom", from: dayOfLocal(a), to: dayOfLocal(b) })} />
+            <FilterMenu label="Vertical" icon={f.type === "both" ? Layers : VerticalIcon[f.type]} active={f.type !== "both"} value={f.type} onPick={setType} options={types} text={f.type === "both" && !phone ? "Both verticals" : undefined} className="shrink-0" />
+            <FilterMulti label="Locations" all="All locations" icon={MapPin} value={f.locs} groups={groups} text={picked} onPick={(locs) => setF({ ...f, locs })} />
           </div>
           {d.noMini && <p className="rounded-lg border border-dashed border-warning/40 bg-warning/5 px-3 py-2 text-xs text-warning">Mini market sales aren’t in yet, so this only shows nicotine machines. They load on the first hourly sync after the mini market SQL file is run.</p>}
           {r.locs.length === 0 ? <Card><CardContent><p className="text-sm text-muted-foreground">No sales to show yet.</p></CardContent></Card> : <>
@@ -326,7 +442,15 @@ export default function Sales() {
                 <Busy key={`${v}-times-${view}`} r={r} v={v} phone={phone} className={r.types.length > 1 ? (i ? "lg:order-4" : "lg:order-3") : ""} />,
               ])}
             </div>
-            <Tables r={r} loc={f.loc} pick={(loc) => setF({ ...f, loc })} />
+            {/* What changed, and what got away. A mini market view has no unfinished purchases to show. */}
+            <div className={cn("grid grid-cols-1 gap-4", r.types.includes("nicotine") && "lg:grid-cols-2")}>
+              <Movers key={`m ${view}`} d={d} r={r} wide={!r.types.includes("nicotine")} />
+              {r.types.includes("nicotine") && <Unfinished key={`u ${view}`} d={d} r={r} />}
+            </div>
+            <div className={cn("grid grid-cols-1 gap-4", r.places.length > 1 && "lg:grid-cols-2")}>
+              {r.places.length > 1 && <Places key={`p ${view}`} r={r} pick={(id) => setF({ ...f, locs: [id] })} />}
+              <Months r={r} />
+            </div>
           </>}
         </div>
       )}
