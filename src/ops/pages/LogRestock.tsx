@@ -742,7 +742,7 @@ export default function LogRestock() {
       <div role="radiogroup" aria-label="Trip type" className={cn("mb-6 grid w-full gap-1 rounded-xl border bg-card p-1", me.role === "owner" ? "max-w-xl grid-cols-3" : "max-w-md grid-cols-2")}>
         {(me.role === "owner" ? ["mini_market", "nicotine_tobacco", "shopping"] as const : ["mini_market", "nicotine_tobacco"] as const).map((k) => (
           <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
-            className={`rounded-lg border px-3 py-2.5 text-xs font-bold uppercase tracking-wider transition-colors ${kind === k ? "border-primary/60 bg-secondary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
+            className={`min-h-[var(--ctl-h)] rounded-lg border px-3 py-2 text-xs font-bold uppercase tracking-wider transition-colors ${kind === k ? "border-primary/60 bg-secondary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
             {KIND_LABEL[k]}
           </button>
         ))}
@@ -761,7 +761,7 @@ export default function LogRestock() {
           onContinue={() => { setChoice("done"); setTab("form"); setDraft((x) => ({ key: x.key + 1, d: fromSaved(saved.data!.payload), photos: saved.data!.photo_paths })) }} />
       )}
       <Tabs value={tab} onValueChange={setTab} className={cn("gap-6", (asking || waiting) && "pointer-events-none opacity-40")} hidden={kind !== "mini_market"} inert={asking || waiting}>
-        <TabsList className="h-12 w-full max-w-sm">
+        <TabsList className="w-full max-w-sm">
           <TabsTrigger value="form" className="text-xs font-bold">Form</TabsTrigger>
           <TabsTrigger value="note" className="text-xs font-bold">Quick note <AiTag className="ml-1 px-1.5" /></TabsTrigger>
         </TabsList>
