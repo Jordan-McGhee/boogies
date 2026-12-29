@@ -6,6 +6,8 @@
 //                                   for how far back to re-read.
 //                                   "days": "all" reads full history. Cron does that by itself
 //                                   once per source, while a source has nothing older than 30 days.
+//   { "mode": "vtm", "days": 60 }   VTM only, for the owner: re-reads orders before a venue statement
+//                                   is locked, so late refunds are caught.
 //   { "mode": "reminders" }         emails bills that hit a reminder step today
 //                                   (remind_days, e.g. 3 days before and the day of).
 //
@@ -51,6 +53,11 @@ const esc = (s: unknown) => String(s ?? "").replaceAll("&", "&amp;").replaceAll(
 const LIFETIME = "2023-01-01";
 type Span = number | "all";
 const startOf = (span: Span) => span === "all" ? LIFETIME : addDays(todayEastern(), -span);
+/** True while the order list has nothing older than 30 days. False if its table isn't there yet. */
+async function ordersNeedHistory() {
+  const { count, error } = await db.from("ops_vtm_orders").select("*", { count: "exact", head: true }).lt("day", addDays(todayEastern(), -30));
+  return !error && count === 0;
+}
 /** True while a source has no rows older than 30 days, so the first cron run fills in history. */
 async function needsHistory(table: string, col: string, filter: [string, string]) {
   const { count } = await db.from(table).select("*", { count: "exact", head: true }).eq(filter[0], filter[1]).lt(col, addDays(todayEastern(), -30));
@@ -299,7 +306,7 @@ function vtmTime(day: string, end = false) { return `${day} ${end ? "23:59:59" :
 
 type VtmMachine = { machineNo: string; name?: string; status?: string; lastSeen?: string; expireDate?: string };
 type VtmAisle = { machineNo?: string; aisleNo: number; productName?: string; productImageUrl?: string; currentStock?: number; maxStock?: number; alertThreshold?: number; sellingPrice?: number; faulted?: boolean };
-type VtmOrder = { machineNo: string; productName?: string; quantity?: number; sellingPrice?: number; paidPrice?: number; cogs?: number; payStatus?: string; buyTime: string };
+type VtmOrder = { orderNumber?: string; machineNo: string; productName?: string; quantity?: number; sellingPrice?: number; paidPrice?: number; cogs?: number; payStatus?: string; buyTime: string };
 
 async function syncVtm(span: Span) {
   if (!Deno.env.get("VTM_API_KEY")) return { skipped: "No VTM key yet" };
@@ -381,7 +388,24 @@ async function syncVtm(span: Span) {
     const { error } = await db.from("ops_vtm_units_daily").upsert(urows.slice(i, i + 500));
     if (error) { unitsNote = error.message; break }
   }
-  return { units: unitsNote, machines: vm.length, linked: byNo.size, aisles: aisles.length, orders: orders.length, statuses: Object.fromEntries(states), rows: out.length };
+  // Every order, for venue statements (categories, sale-by-sale list, late refunds).
+  const keep = new Map<string, Record<string, unknown>>();
+  for (const o of orders) {
+    const id = byNo.get(o.machineNo);
+    if (!id || !o.orderNumber) continue;
+    keep.set(String(o.orderNumber), {
+      order_number: String(o.orderNumber), machine_id: id, bought_at: new Date(o.buyTime).toISOString(), day: easternDay(o.buyTime),
+      product_name: o.productName ?? null, quantity: num(o.quantity) || 1, price: num(o.sellingPrice), paid: num(o.paidPrice), cogs: num(o.cogs),
+      status: (o.payStatus ?? "unknown").toLowerCase(), updated_at: new Date().toISOString(),
+    });
+  }
+  const orows = [...keep.values()];
+  let saved: string | number = orows.length;
+  for (let i = 0; i < orows.length; i += 500) {
+    const { error } = await db.from("ops_vtm_orders").upsert(orows.slice(i, i + 500));
+    if (error) { saved = error.message; break }
+  }
+  return { orders_saved: saved, units: unitsNote, machines: vm.length, linked: byNo.size, aisles: aisles.length, orders: orders.length, statuses: Object.fromEntries(states), rows: out.length };
 }
 
 // ───────────────────────── Bill reminders ─────────────────────────
@@ -447,13 +471,19 @@ Deno.serve(async (req) => {
   if (asked !== 4 && !owner) return json({ error: "Only the owner can sync more than 4 days" }, 403);
   try {
     if (mode === "reminders") { const r = await reminders(); return json(owner ? { reminders: r } : { ok: true }); }
+    if (mode === "vtm") {
+      if (!owner) return json({ error: "Only the owner can do this" }, 403);
+      return json({ vtm: await syncVtm(await ordersNeedHistory() ? "all" : asked) });
+    }
     if (mode !== "sync") return json({ error: "Unknown mode" }, 400);
     // A source with no history yet gets its full history on this run, owner or cron.
-    const [hm, hh, hv] = await Promise.all([
+    const [hm, hh, hd, ho] = await Promise.all([
       needsHistory("ops_money_txns", "posted_on", ["source", "mercury"]),
       needsHistory("ops_money_sales_daily", "day", ["source", "haha"]),
       needsHistory("ops_money_sales_daily", "day", ["source", "vtm"]),
+      ordersNeedHistory(),
     ]);
+    const hv = hd || ho;
     const [m, h, v] = await Promise.allSettled([
       syncMercury(hm ? "all" : asked), syncHaha(hh ? "all" : asked), syncVtm(hv ? "all" : asked),
     ]);

@@ -1,0 +1,59 @@
+/* The printed statement: US Letter at 96 px an inch, black header, white page. */
+.stmt { width: 816px; background: #fff; color: #1a1a1a; font: 400 15px/1.35 Barlow, Arial, sans-serif; font-variant-numeric: tabular-nums; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.stmt-page { width: 816px; min-height: 1055px; box-sizing: border-box; display: flex; flex-direction: column; background: #fff; }
+.stmt-page + .stmt-page { border-top: 1px dashed #b9b09b; }
+.stmt h1, .stmt h2 { margin: 0; background: none; color: #1a1a1a; font-family: "Barlow Condensed", Arial, sans-serif; text-transform: uppercase; }
+.stmt h1 { font-weight: 800; font-size: 34px; line-height: 1; letter-spacing: 0.01em; }
+.stmt h2 { font-weight: 700; font-size: 18px; line-height: 1.15; letter-spacing: 0.06em; }
+.stmt-head { position: relative; overflow: hidden; box-sizing: border-box; height: 124px; flex: none; padding: 0 48px; display: flex; align-items: center; justify-content: space-between; border-bottom: 4px solid #e0a21a;
+  background: radial-gradient(circle at 88% 52%, rgba(18,18,18,0) 30px, rgba(18,18,18,0.55) 110px, #121212 210px), repeating-conic-gradient(from 0deg at 88% 52%, rgba(250,212,88,0.1) 0deg 7deg, transparent 7deg 14deg), #121212; }
+.stmt-head img { height: 102px; width: auto; }
+.stmt-word { display: block; font: 800 46px/1 "Barlow Condensed", Arial, sans-serif; letter-spacing: 0.01em; }
+.stmt-sub { margin-top: 5px; font: 600 21px/1.1 "Barlow Condensed", Arial, sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: #f3ead0; }
+.stmt-body { flex: 1; display: flex; flex-direction: column; gap: 16px; padding: 20px 48px; }
+.stmt-soft { color: #55503f; }
+.stmt-top { display: flex; justify-content: space-between; gap: 32px; }
+.stmt-meta { display: grid; grid-template-columns: auto auto; column-gap: 16px; row-gap: 3px; align-content: start; flex: none; max-width: 400px; }
+.stmt-meta b { font-weight: 600; }
+.stmt-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; row-gap: 16px; }
+.stmt-wide { grid-column: 1 / -1; }
+.stmt-block { min-width: 0; break-inside: avoid; }
+.stmt table { width: 100%; border-collapse: collapse; }
+.stmt th { padding: 0 0 5px 16px; border-bottom: 2px solid #c98d12; text-align: right; vertical-align: bottom; font-weight: 400; font-size: 14px; line-height: 1.15; color: #55503f; }
+.stmt td { padding: 3px 0 3px 16px; border-bottom: 1px solid #e6e0d0; text-align: right; vertical-align: top; }
+.stmt th:first-child, .stmt td:first-child { padding-left: 0; text-align: left; }
+.stmt tr.b td { font-weight: 700; }
+.stmt-title { padding-bottom: 5px; border-bottom: 2px solid #c98d12; }
+.stmt-total { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; padding: 9px 20px; background: #121212; color: #f3ead0; font: 700 23px/1.2 "Barlow Condensed", Arial, sans-serif; letter-spacing: 0.05em; text-transform: uppercase; }
+.stmt-total b { font-weight: 800; font-size: 38px; line-height: 1; letter-spacing: 0; color: #fad458; }
+.stmt-bar { display: grid; grid-template-columns: 82px minmax(0, 1fr) 76px; column-gap: 10px; align-items: center; margin-top: 3px; }
+.stmt-bar i { display: block; height: 12px; background: #d9a01f; }
+.stmt-bar b { text-align: right; font-weight: 600; }
+.stmt-text { margin: 6px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.stmt-small { font-size: 13px; line-height: 1.45; color: #55503f; }
+/* Two machines add rows, so tighten up to keep it on one page. */
+.stmt-tight .stmt-body { gap: 13px; padding-block: 16px; }
+.stmt-tight .stmt-grid { row-gap: 13px; }
+.stmt-tight .stmt-head { height: 108px; }
+.stmt-tight .stmt-head img { height: 90px; }
+.stmt-tight td { padding-block: 1.5px; line-height: 1.28; }
+.stmt-tight .stmt-total { margin-top: 8px; padding-block: 6px; }
+.stmt-tight .stmt-top { gap: 20px; }
+.stmt-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid #c98d12; display: flex; align-items: baseline; justify-content: space-between; gap: 20px; font-size: 13px; color: #55503f; }
+.stmt-foot b { font: 700 20px/1.2 "Barlow Condensed", Arial, sans-serif; letter-spacing: 0.04em; text-transform: uppercase; color: #1a1a1a; }
+.stmt-strip { box-sizing: border-box; height: 58px; flex: none; padding: 0 48px; display: flex; align-items: center; justify-content: space-between; background: #121212; color: #f3ead0; border-bottom: 4px solid #e0a21a; font: 600 18px/1 "Barlow Condensed", Arial, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; }
+.stmt-strip b { font-weight: 800; font-size: 28px; letter-spacing: 0; color: #fad458; }
+.stmt-list { font-size: 14px; }
+.stmt-list td, .stmt-list th { padding-left: 10px; white-space: nowrap; }
+.stmt-list td.p { white-space: normal; text-align: left; }
+
+/* Printing shows only the copy at the end of <body>, never the app around it. */
+.stmt-print { display: none; }
+@media print {
+  html:has(.stmt-print), body:has(> .stmt-print) { background: #fff !important; }
+  body:has(> .stmt-print) > *:not(.stmt-print) { display: none !important; }
+  .stmt-print { display: block; }
+  .stmt-print .stmt-page { break-after: page; }
+  .stmt-print .stmt-page:last-child { break-after: auto; }
+  .stmt-print .stmt-page + .stmt-page { border-top: 0; }
+}

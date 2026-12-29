@@ -47,10 +47,20 @@ export type Bill = {
 export type SalesDay = { machine_id: string; day: string; source: "haha" | "vtm"; gross: number; tax: number; refunds: number; orders: number; units: number; cogs: number; cogs_missing_units: number; updated_at: string }
 export type Terms = { machine_id: string; commission: "none" | "pct_net_sales" | "pct_profit" | "pct_profit_min"; pct: number; monthly_min: number; processing_pct: number; per_order_fee: number; monthly_fee: number; equipment_cost: number | null; notes: string | null
   /** Owner-set go-live day (settings.checks.live_from), when it differs from the first real sale. */
-  live_from?: string | null }
+  live_from?: string | null
+  /** Later deals, newest first. Each starts on the 1st of a month; earlier months keep the terms above. */
+  changes?: CommissionChange[] }
+export type CommissionChange = { id: string; machine_id: string; starts_on: string; commission: Terms["commission"]; pct: number; monthly_min: number; note: string | null }
+
+/** The deal in force on a day. */
+export function termsOn(t: Terms, day: string): Terms {
+  const c = t.changes?.find((x) => x.starts_on <= day)
+  return c ? { ...t, commission: c.commission, pct: c.pct, monthly_min: c.monthly_min } : t
+}
 export type Settings = { free_cash_floor: number; sales_tax_rate: number; remind_to: string; checks: Record<string, unknown> }
 
 const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) ? x : 0 }
+export const noTable = (e: { code?: string }) => e.code === "42P01" || e.code === "PGRST205"
 const nn = (v: unknown) => (v === null || v === undefined ? null : n(v))
 export const usd = (v: number | null | undefined, cents = true) => {
   const x = n(v)
@@ -153,9 +163,15 @@ export async function listBills(): Promise<Bill[]> {
 }
 
 export async function listTerms(): Promise<Map<string, Terms>> {
-  const { data, error } = await supabase.from("ops_money_machine_terms").select("*")
+  const [{ data, error }, ch] = await Promise.all([
+    supabase.from("ops_money_machine_terms").select("*"),
+    supabase.from("ops_commission_changes").select("*").order("starts_on", { ascending: false }),
+  ])
   if (error) throw error
-  return new Map((data ?? []).map((t) => [t.machine_id, { ...t, pct: n(t.pct), monthly_min: n(t.monthly_min), processing_pct: n(t.processing_pct), per_order_fee: n(t.per_order_fee), monthly_fee: n(t.monthly_fee), equipment_cost: nn(t.equipment_cost) } as Terms]))
+  // Before the contracts SQL is run that table doesn't exist. Any other failure must show, or the wrong deal would be used.
+  if (ch.error && !noTable(ch.error)) throw ch.error
+  const changes = ((ch.data ?? []) as CommissionChange[]).map((c) => ({ ...c, pct: n(c.pct), monthly_min: n(c.monthly_min) }))
+  return new Map((data ?? []).map((t) => [t.machine_id, { ...t, changes: changes.filter((c) => c.machine_id === t.machine_id), pct: n(t.pct), monthly_min: n(t.monthly_min), processing_pct: n(t.processing_pct), per_order_fee: n(t.per_order_fee), monthly_fee: n(t.monthly_fee), equipment_cost: nn(t.equipment_cost) } as Terms]))
 }
 
 export async function getSettings(): Promise<Settings> {
@@ -263,7 +279,7 @@ export async function syncNow(days?: number) {
   return callFunction<{ mercury?: { error?: string; skipped?: string; added?: number }; haha?: { error?: string; skipped?: string }; vtm?: { error?: string; skipped?: string } }>("money-sync", { mode: "sync", ...(days ? { days } : {}) })
 }
 
-async function upload(folder: string, file: File): Promise<string> {
+export async function upload(folder: string, file: File): Promise<string> {
   const ext = (file.name.split(".").pop() || (file.type === "application/pdf" ? "pdf" : "jpg")).toLowerCase().replace(/[^a-z0-9]/g, "")
   const path = `${folder}/${today()}-${crypto.randomUUID()}.${ext}`
   const { error } = await supabase.storage.from(MONEY_BUCKET).upload(path, file, { contentType: file.type || undefined })
@@ -519,7 +535,8 @@ export function machinePnl(machines: Machine[], sales: SalesDay[], terms: Map<st
     const tax = rows.reduce((s, r) => s + (r.tax || (r.source === "vtm" ? r.gross - r.gross / (1 + taxRate) : 0)), 0)
     const net = gross - tax
     const cogs = rows.reduce((s, r) => s + r.cogs, 0)
-    const t = terms.get(m.id)
+    const base = terms.get(m.id)
+    const t = base && termsOn(base, to)
     // Share of a month the period covers, counted from the day the machine went live.
     const start = live && liveFrom! > from ? liveFrom! : from
     const end = fullMonth ? monthEnd(to) : to
@@ -528,12 +545,16 @@ export function machinePnl(machines: Machine[], sales: SalesDay[], terms: Map<st
     const share = !live ? 0 : fullMonth && start === from ? 1 : Math.min(1, (daysBetween(start, end) + 1) / (daysBetween(monthStart(end), monthEnd(end)) + 1))
     // Card processing (Nayax, HaHa) is charged on the full amount paid, plus a per-order fee.
     const orders = rows.reduce((s, r) => s + (r.orders ?? 0), 0)
-    const fees = live ? gross * (t?.processing_pct ?? 0) + orders * (t?.per_order_fee ?? 0) + (t?.monthly_fee ?? 0) * share : 0
+    const cardFees = live ? gross * (t?.processing_pct ?? 0) + orders * (t?.per_order_fee ?? 0) : 0
+    const fees = cardFees + (live ? (t?.monthly_fee ?? 0) * share : 0)
     const profit = net - cogs - fees
+    // A venue's share is of net profit as the contracts define it: sales less tax, goods and card processing.
+    // Our own monthly machine fee can't come off first.
+    const venueProfit = net - cogs - cardFees
     let commission = 0
     if (t?.commission === "pct_net_sales") commission = t.pct * net
-    if (t?.commission === "pct_profit") commission = Math.max(0, t.pct * profit)
-    if (t?.commission === "pct_profit_min") commission = Math.max(t.pct * profit, t.monthly_min * share)
+    if (t?.commission === "pct_profit") commission = Math.max(0, t.pct * venueProfit)
+    if (t?.commission === "pct_profit_min") commission = Math.max(t.pct * venueProfit, t.monthly_min * share)
     const contrib = profit - commission
     return {
       machine: m, gross, tax, net, cogs, fees, commission, contrib, margin: net > 0 ? contrib / net : null,

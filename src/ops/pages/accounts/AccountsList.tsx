@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils"
 import { Button } from "@/ops/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ops/ui/card"
 import { Skeleton } from "@/ops/ui/skeleton"
-import { DateTile } from "@/ops/pages/accounts/parts"
+import { AccountTabs, DateTile } from "@/ops/pages/accounts/parts"
 import { EntryDialog } from "@/ops/pages/accounts/EntryDialog"
 
 /** Nine weeks of sales with a dashed line at the account's weekly average. */
@@ -135,6 +135,7 @@ export default function AccountsList() {
       <PageTitle title="Accounts" sub={`Every place you have machines. Sales are the last 28 full days, ${shortDate(addDays(t, -28))} to ${shortDate(addDays(t, -1))}, after refunds.`}>
         <Button size="lg" disabled={!accounts.data} onClick={() => setAdding(true)}><Plus /> Add entry</Button>
       </PageTitle>
+      <AccountTabs />
       {err && <div className="mb-4"><LoadError message={err} retry={() => { accounts.reload(); entries.reload() }} /></div>}
       {!accounts.data && !err && <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="shimmer h-52 rounded-xl" />)}</div>}
       {accounts.data && (

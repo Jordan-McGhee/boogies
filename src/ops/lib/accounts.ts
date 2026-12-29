@@ -4,7 +4,7 @@ import { toast } from "sonner"
 import { PHOTO_BUCKET, supabase } from "@/ops/lib/supabase"
 import { addNotices, listMachines, type Machine } from "@/ops/lib/api"
 import { addDays, daysBetween, today } from "@/ops/lib/format"
-import { firstSales, getSettings, listSales, listTerms, type SalesDay, type Terms } from "@/ops/lib/money"
+import { firstSales, getSettings, listSales, listTerms, termsOn, type SalesDay, type Terms } from "@/ops/lib/money"
 import { verticalOf, type Vertical } from "@/ops/lib/verticals"
 
 export type EntryKind = "key_date" | "note" | "reminder"
@@ -67,7 +67,7 @@ export async function loadAccounts(): Promise<Account[]> {
       ...a, machines: ms, vertical: verticalOf(ms[0]?.kind),
       opened: ids.map((id) => liveFrom[id] ?? first.get(id)).filter((x): x is string => !!x).sort()[0] ?? null,
       sales: byDay(sales.filter((s) => ids.includes(s.machine_id))),
-      terms: ids.map((id) => terms.get(id)).filter((x): x is Terms => !!x),
+      terms: ids.map((id) => terms.get(id)).filter((x): x is Terms => !!x).map((x) => termsOn(x, today())),
     }
   }).filter((a) => a.machines.length > 0)
 }

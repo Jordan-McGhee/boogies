@@ -11,6 +11,7 @@ import { p } from "@/ops/lib/paths"
 import { VERTICALS, VerticalIcon } from "@/ops/lib/verticals"
 import { TextLink } from "@/ops/components/TextLink"
 import { Choice, DateTile, SalesChart, type Mark } from "@/ops/pages/accounts/parts"
+import { ContractSection } from "@/ops/pages/accounts/ContractCard"
 import { EntryDialog } from "@/ops/pages/accounts/EntryDialog"
 import { cn } from "@/lib/utils"
 import { Button } from "@/ops/ui/button"
@@ -282,6 +283,7 @@ export default function AccountPage() {
             <KeepHandy account={a} onEdit={() => setDetails(true)} />
           </div>
           <div className="min-w-0 lg:col-span-3">
+            <div className="mb-6 space-y-6"><ContractSection accountId={a.id} accountName={a.name} onChange={accounts.reload} /></div>
             {trips.error && <div className="mb-4"><LoadError message={trips.error} retry={trips.reload} /></div>}
             <History account={a} entries={mine} trips={trips.data ?? []} shared={shared.data ?? new Set()} onEdit={(entry) => setDialog({ entry })} onDelete={setDeleting} />
           </div>
