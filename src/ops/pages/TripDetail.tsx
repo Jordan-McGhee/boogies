@@ -12,6 +12,7 @@ import { archiveTrips, deleteTripPhotos, logPhotoChanges, type Photo, getMachine
 import { fullDate, longDate, money, num, owedFor, shortDate, today, tsDay, when } from "@/ops/lib/format"
 import { useAuth } from "@/ops/lib/auth"
 import { p } from "@/ops/lib/paths"
+import { PhotoDrop } from "@/ops/components/DropBox"
 import { usd } from "@/ops/lib/money"
 import { linkReceipts, looseReceipts, tripReceipts, type RunReceipt } from "@/ops/lib/shoppingRuns"
 import { Button } from "@/ops/ui/button"
@@ -210,19 +211,21 @@ export default function TripDetail() {
 
           <Card>
             <CardHeader><CardTitle className="flex items-center gap-2 text-sm">Photos <Badge variant="secondary">{extras.data?.photos.length ?? t.photo_count}</Badge></CardTitle></CardHeader>
-            <CardContent className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-              {extras.loading && !extras.data && Array.from({ length: t.photo_count }).map((_, i) => <Skeleton key={i} className="shimmer aspect-square rounded-lg" />)}
-              {extras.data?.photos.map((ph) => (
-                <a key={ph.id} href={ph.url} target="_blank" rel="noreferrer" className="relative block aspect-square overflow-hidden rounded-lg bg-muted">
-                  {ph.url && <img src={ph.url} alt="Trip photo" loading="lazy" className="size-full object-cover" />}
-                </a>
-              ))}
-              {!locked && (
-                <label className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-primary/40 text-primary hover:bg-secondary/40">
-                  {adding ? <Spinner /> : <Camera className="size-5" />}<span className="text-3xs font-semibold uppercase tracking-wider">Add</span>
-                  <input type="file" accept="image/*" multiple hidden disabled={adding} onChange={(e) => { addPhotos(Array.from(e.target.files ?? [])); e.target.value = "" }} />
-                </label>
-              )}
+            <CardContent>
+              <PhotoArea drop={!locked} busy={adding} onFiles={addPhotos}>
+                {extras.loading && !extras.data && Array.from({ length: t.photo_count }).map((_, i) => <Skeleton key={i} className="shimmer aspect-square rounded-lg" />)}
+                {extras.data?.photos.map((ph) => (
+                  <a key={ph.id} href={ph.url} target="_blank" rel="noreferrer" className="relative block aspect-square overflow-hidden rounded-lg bg-muted">
+                    {ph.url && <img src={ph.url} alt="Trip photo" loading="lazy" className="size-full object-cover" />}
+                  </a>
+                ))}
+                {!locked && (
+                  <label className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-primary/40 text-primary hover:bg-secondary/40">
+                    {adding ? <Spinner /> : <Camera className="size-5" />}<span className="text-3xs font-semibold uppercase tracking-wider">Add</span>
+                    <input type="file" accept="image/*" multiple hidden disabled={adding} onChange={(e) => { addPhotos(Array.from(e.target.files ?? [])); e.target.value = "" }} />
+                  </label>
+                )}
+              </PhotoArea>
             </CardContent>
           </Card>
 
@@ -269,6 +272,12 @@ export default function TripDetail() {
   )
 }
 
+/** The trip's photo grid. Takes dropped photos unless the trip is locked. */
+function PhotoArea({ drop, busy, onFiles, children }: { drop: boolean; busy: boolean; onFiles: (f: File[]) => void; children: React.ReactNode }) {
+  const grid = <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">{children}</div>
+  return drop ? <PhotoDrop disabled={busy} onFiles={onFiles}>{grid}</PhotoDrop> : grid
+}
+
 /** Photo grid for Edit trip: X marks a photo for removal (with Undo), Add queues new ones. Nothing changes until save. */
 function PhotoEditor({ photos, removed, onRemoved, files, onFiles, disabled }: {
   photos: Photo[]; removed: string[]; onRemoved: (ids: string[]) => void; files: File[]; onFiles: (f: File[]) => void; disabled: boolean
@@ -278,38 +287,40 @@ function PhotoEditor({ photos, removed, onRemoved, files, onFiles, disabled }: {
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls])
   return (
     <div className="space-y-2">
-      <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
-        {photos.map((ph, i) => {
-          const gone = removed.includes(ph.id)
-          return (
-            <div key={ph.id} className="relative aspect-square overflow-hidden rounded-lg bg-muted">
-              {ph.url && <img src={ph.url} alt={`Photo ${i + 1}`} className="size-full object-cover" />}
-              {gone ? (
-                <button type="button" disabled={disabled} onClick={() => onRemoved(removed.filter((x) => x !== ph.id))}
-                  className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-black/70 text-3xs font-bold uppercase tracking-wider text-primary">
-                  <Undo2 className="size-4" /> Undo
-                </button>
-              ) : (
-                <button type="button" aria-label={`Remove photo ${i + 1}`} disabled={disabled} onClick={() => onRemoved([...removed, ph.id])}
-                  className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white"><X className="size-3.5" /></button>
-              )}
+      <PhotoDrop disabled={disabled} onFiles={(f) => onFiles([...files, ...f])}>
+        <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+          {photos.map((ph, i) => {
+            const gone = removed.includes(ph.id)
+            return (
+              <div key={ph.id} className="relative aspect-square overflow-hidden rounded-lg bg-muted">
+                {ph.url && <img src={ph.url} alt={`Photo ${i + 1}`} className="size-full object-cover" />}
+                {gone ? (
+                  <button type="button" disabled={disabled} onClick={() => onRemoved(removed.filter((x) => x !== ph.id))}
+                    className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-black/70 text-3xs font-bold uppercase tracking-wider text-primary">
+                    <Undo2 className="size-4" /> Undo
+                  </button>
+                ) : (
+                  <button type="button" aria-label={`Remove photo ${i + 1}`} disabled={disabled} onClick={() => onRemoved([...removed, ph.id])}
+                    className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white"><X className="size-3.5" /></button>
+                )}
+              </div>
+            )
+          })}
+          {urls.map((u, i) => (
+            <div key={u} className="relative aspect-square overflow-hidden rounded-lg bg-muted">
+              <img src={u} alt={`New photo ${i + 1}`} className="size-full object-cover" />
+              <Badge className="absolute left-1 top-1 bg-brand-pink text-3xs text-[#121212]">New</Badge>
+              <button type="button" aria-label={`Remove new photo ${i + 1}`} disabled={disabled} onClick={() => onFiles(files.filter((_, j) => j !== i))}
+                className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white"><X className="size-3.5" /></button>
             </div>
-          )
-        })}
-        {urls.map((u, i) => (
-          <div key={u} className="relative aspect-square overflow-hidden rounded-lg bg-muted">
-            <img src={u} alt={`New photo ${i + 1}`} className="size-full object-cover" />
-            <Badge className="absolute left-1 top-1 bg-brand-pink text-3xs text-[#121212]">New</Badge>
-            <button type="button" aria-label={`Remove new photo ${i + 1}`} disabled={disabled} onClick={() => onFiles(files.filter((_, j) => j !== i))}
-              className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white"><X className="size-3.5" /></button>
-          </div>
-        ))}
-        <Button type="button" variant="outline" disabled={disabled} onClick={() => input.current?.click()}
-          className="aspect-square h-auto flex-col gap-1 border-dashed border-primary/40 text-primary">
-          <Camera className="size-5" /><span className="text-3xs">Add</span>
-        </Button>
-        <input ref={input} type="file" accept="image/*" multiple hidden onChange={(e) => { onFiles([...files, ...Array.from(e.target.files ?? [])]); e.target.value = "" }} />
-      </div>
+          ))}
+          <Button type="button" variant="outline" disabled={disabled} onClick={() => input.current?.click()}
+            className="aspect-square h-auto flex-col gap-1 border-dashed border-primary/40 text-primary">
+            <Camera className="size-5" /><span className="text-3xs">Add</span>
+          </Button>
+          <input ref={input} type="file" accept="image/*" multiple hidden onChange={(e) => { onFiles([...files, ...Array.from(e.target.files ?? [])]); e.target.value = "" }} />
+        </div>
+      </PhotoDrop>
       <p className="text-xs text-muted-foreground">
         {files.length || removed.length ? <>On save: {[files.length && `${files.length} added`, removed.length && `${removed.length} removed`].filter(Boolean).join(", ")}. </> : null}
         Nothing changes until you tap Save changes.

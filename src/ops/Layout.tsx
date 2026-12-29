@@ -7,6 +7,7 @@ import { useAuth, useMember } from "@/ops/lib/auth"
 import { useNotifs } from "@/ops/lib/notifs"
 import { newCount, useRequests } from "@/ops/lib/requests"
 import { p } from "@/ops/lib/paths"
+import { useBlockStrayDrops } from "@/ops/lib/fileDrop"
 import { ViewAsBanner, ViewAsPicker } from "@/ops/components/ViewAs"
 import { AskBoogie } from "@/ops/components/AskBoogie"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/ops/ui/sheet"
@@ -35,6 +36,7 @@ const OWNER = [
 const OWNER_BAR = ["/home", "/money", "/par", "/trips"]
 
 export default function Layout() {
+  useBlockStrayDrops()
   const { signOut } = useAuth()
   const me = useMember()
   const owner = me.role === "owner"

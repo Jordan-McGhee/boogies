@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils"
 import { LoadError, PageTitle } from "@/ops/Layout"
 import { useData } from "@/ops/lib/api"
 import { p } from "@/ops/lib/paths"
+import { PHOTOS_PDF, useFileDrop } from "@/ops/lib/fileDrop"
 import { when, todayLong } from "@/ops/lib/format"
 import { addReceipts, listProducts, loadMoney, needsAttention, syncNow, type MoneyCategory } from "@/ops/lib/money"
 import { selectCls, type MoneyCtx } from "@/ops/lib/moneyUi"
@@ -48,12 +49,11 @@ export function Bar({ pct, tone }: { pct: number; tone?: "good" | "warn" | "bad"
   )
 }
 
-/** Hidden file input + button that opens the camera on phones. */
+/** Hidden file input + button that opens the camera on phones. Receipts can also be dropped on the button. */
 export function ReceiptButton({ onDone, variant = "default" }: { onDone?: () => void; variant?: "default" | "outline" }) {
   const ref = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
-  const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = [...(e.target.files ?? [])]; e.target.value = ""
+  const add = async (files: File[]) => {
     if (!files.length) return
     setBusy(true)
     try {
@@ -64,10 +64,11 @@ export function ReceiptButton({ onDone, variant = "default" }: { onDone?: () => 
       toast.error("Couldn't upload", { description: err instanceof Error ? err.message : String(err) })
     } finally { setBusy(false) }
   }
+  const { over, bind } = useFileDrop({ accept: PHOTOS_PDF, onFiles: add, disabled: busy })
   return (
     <>
-      <input ref={ref} type="file" accept="image/*,application/pdf" multiple className="hidden" onChange={pick} />
-      <Button variant={variant} disabled={busy} onClick={() => ref.current?.click()}>{busy ? <Spinner /> : <Camera />} Add receipt</Button>
+      <input ref={ref} type="file" accept={PHOTOS_PDF} multiple className="hidden" onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; void add(f) }} />
+      <Button {...bind} variant={variant} disabled={busy} className={cn(over && "ring-2 ring-primary ring-offset-2 ring-offset-background")} onClick={() => ref.current?.click()}>{busy ? <Spinner /> : <Camera />} Add receipt</Button>
     </>
   )
 }

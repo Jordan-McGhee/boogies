@@ -2,11 +2,13 @@
 // reads it, Jordan checks the lines, and saving adds the new lines to the ledger, sets the balance,
 // and moves the card's statement bill to the new due date and amount. Every statement stays viewable.
 import { useEffect, useRef, useState } from "react"
-import { ChevronDown, ExternalLink, FileUp, Upload } from "lucide-react"
+import { ChevronDown, ExternalLink, FileUp } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { AiTag } from "@/ops/components/Ai"
+import { DropBox } from "@/ops/components/DropBox"
+import { STATEMENTS, useFileDrop } from "@/ops/lib/fileDrop"
 import { daysBetween, fullDate, shortDate, today, tsDay, when } from "@/ops/lib/format"
 import { p as path } from "@/ops/lib/paths"
 import { addReceipts, addStatement, confirmStatement, detectStatement, discardUpload, listProducts, receiptUrl, statementBillUpdate, statementsDue, usd, type Account, type Statement, type StatementGuess, type StatementLine } from "@/ops/lib/money"
@@ -46,7 +48,7 @@ export default function Statements() {
       <Card>
         <CardHeader>
           <CardTitle>Card and loan statements</CardTitle>
-          <CardDescription>Drop a statement on a card (PDF, CSV or a photo). Once you check it, the new lines go into the ledger, the balance updates, and the card's bill moves to the new due date and amount.</CardDescription>
+          <CardDescription>Drop one or more statements on a card (PDF, CSV or a photo). Once you check one, the new lines go into the ledger, the balance updates, and the card's bill moves to the new due date and amount.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {cards.map((a) => <AccountRow key={a.id} a={a} onOpen={setOpen} />)}
@@ -105,8 +107,6 @@ function Facts({ g }: { g: StatementGuess }) {
 function UploadBox({ cards }: { cards: Account[] }) {
   const { reload } = useMoney()
   const nav = useNavigate()
-  const input = useRef<HTMLInputElement>(null)
-  const [drag, setDrag] = useState(false)
   const [items, setItems] = useState<Item[]>([])
   const set = (key: string, patch: Partial<Item>) => setItems((xs) => xs.map((x) => x.key === key ? { ...x, ...patch } : x))
   const name = (id: string | null | undefined) => cards.find((a) => a.id === id)?.name
@@ -129,9 +129,7 @@ function UploadBox({ cards }: { cards: Account[] }) {
     } catch (e) { set(it.key, { status: "error", error: e instanceof Error ? e.message : String(e) }) }
   }
   const add = (files: File[]) => {
-    const ok = files.filter((f) => f.type.startsWith("image/") || f.type === "application/pdf" || f.type === "text/csv" || f.name.toLowerCase().endsWith(".csv"))
-    if (ok.length < files.length) toast.error("Some files were skipped", { description: "Use a PDF, a CSV or a photo." })
-    const fresh = ok.map((f) => ({ key: crypto.randomUUID(), file: f, status: "checking" as const }))
+    const fresh = files.map((f) => ({ key: crypto.randomUUID(), file: f, status: "checking" as const }))
     setItems((xs) => [...fresh, ...xs])
     fresh.forEach((it) => { void check(it) })
   }
@@ -158,18 +156,7 @@ function UploadBox({ cards }: { cards: Account[] }) {
         <CardDescription>Drop one or more statements (PDF, CSV or a photo). The AI figures out which card it's for and when it's due.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-2.5">
-        <input ref={input} type="file" accept="application/pdf,text/csv,.csv,image/*" multiple className="hidden" onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; add(f) }} />
-        <div
-          onDragOver={(e) => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
-          onDrop={(e) => { e.preventDefault(); setDrag(false); add([...e.dataTransfer.files]) }}
-          className={cn("flex flex-col items-center gap-3 rounded-lg border-2 border-dashed border-primary/40 bg-primary/[0.03] p-5 text-center sm:flex-row sm:text-left", drag && "border-primary bg-primary/10")}>
-          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary/10 text-primary"><Upload className="size-5" /></span>
-          <div className="min-w-0 flex-1 max-sm:hidden">
-            <p className="text-sm font-semibold">Drop statements here</p>
-            <p className="text-xs text-muted-foreground">or pick files from your computer</p>
-          </div>
-          <Button className="max-sm:w-full" onClick={() => input.current?.click()}>Choose files</Button>
-        </div>
+        <DropBox title="Drop statements here" accept={STATEMENTS} onFiles={add} />
         {shown.map((it) => (
           <div key={it.key} className="rounded-lg border p-3 text-sm">
             <div className="flex flex-wrap items-center gap-2">
@@ -294,24 +281,25 @@ function AccountRow({ a, onOpen }: { a: Account; onOpen: (s: Statement) => void 
   const { d, reload } = useMoney()
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
-  const [drag, setDrag] = useState(false)
   const due = statementsDue(d.accounts, d.statements).find((x) => x.account.id === a.id)
   const mine = d.statements.filter((s) => s.account_id === a.id).sort((x, y) => (y.period_end ?? y.created_at).localeCompare(x.period_end ?? x.created_at))
   const pending = mine.filter((s) => s.status !== "done")
   const done = mine.filter((s) => s.status === "done")
-  const upload = async (file: File | undefined) => {
-    if (!file) return
+  const upload = async (files: File[]) => {
+    if (!files.length) return
     setBusy(true)
-    try { await addStatement(a.id, file); toast.success("Statement uploaded", { description: "Reading it now. It'll be ready to check in a minute or two." }); await reload() }
-    catch (e) { toast.error("Couldn't upload", { description: e instanceof Error ? e.message : String(e) }) }
-    finally { setBusy(false) }
+    let sent = 0
+    try {
+      for (const f of files) { await addStatement(a.id, f); sent++ }
+      toast.success(sent === 1 ? "Statement uploaded" : `${sent} statements uploaded`, { description: `Reading ${sent === 1 ? "it now. It'll" : "them now. They'll"} be ready to check in a minute or two.` })
+    } catch (e) {
+      toast.error(files.length === 1 ? "Couldn't upload" : `Uploaded ${sent} of ${files.length}`, { description: `${files.length > 1 ? `Stopped at ${files[sent].name}. ` : ""}${e instanceof Error ? e.message : String(e)}` })
+    } finally { setBusy(false); if (sent) await reload() }
   }
+  const { over, bind } = useFileDrop({ accept: STATEMENTS, onFiles: upload, disabled: busy })
   return (
-    <div
-      onDragOver={(e) => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
-      onDrop={(e) => { e.preventDefault(); setDrag(false); void upload(e.dataTransfer.files?.[0]) }}
-      className={cn("rounded-lg border p-3 transition-colors", drag && "border-primary bg-primary/5")}>
-      <input ref={input} type="file" accept="application/pdf,text/csv,.csv,image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void upload(f) }} />
+    <div {...bind} className={cn("rounded-lg border p-3 transition-colors", over && "border-dashed border-primary bg-primary/10")}>
+      <input ref={input} type="file" accept={STATEMENTS} multiple className="hidden" onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; void upload(f) }} />
       <div className="flex flex-wrap items-center gap-3">
         <span className={cn("size-2 rounded-full", a.feed === "manual" ? "bg-muted-foreground" : due?.late ? "bg-warning" : "bg-success")} />
         <div className="min-w-0 flex-1">

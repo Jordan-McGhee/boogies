@@ -38,16 +38,15 @@ export default function VenueStatements() {
   const waiting = (d?.contracts ?? []).flatMap((c) => c.files).filter((f) => !f.storage_path).length
   return (
     <>
-      <PageTitle title="Accounts" sub="Commission statements for the venues you pay.">
-        {d && !d.missingSql && d.contracts.length > 0 && <AddFiles contracts={d.contracts} variant={waiting ? "default" : "outline"} onDone={v.reload} />}
-      </PageTitle>
+      <PageTitle title="Accounts" sub="Commission statements for the venues you pay." />
       <AccountTabs />
       {v.error && <LoadError message={v.error} retry={v.reload} />}
       {!d && !v.error && <div className="space-y-4"><Skeleton className="shimmer h-56 rounded-xl" /><Skeleton className="shimmer h-56 rounded-xl" /></div>}
       {d?.missingSql && <p className="text-sm text-muted-foreground">Statements aren't set up yet. Run the contracts SQL first.</p>}
       {d && !d.missingSql && (
         <div className="space-y-6">
-          {waiting > 0 && <p className="rounded-xl border border-warning/40 bg-card px-4 py-3 text-sm"><b>{waiting} {waiting === 1 ? "PDF" : "PDFs"} still to add.</b> Press Add files and pick them all at once. Each one goes to its account by itself.</p>}
+          {waiting > 0 && <p className="rounded-xl border border-warning/40 bg-card px-4 py-3 text-sm"><b>{waiting} {waiting === 1 ? "PDF" : "PDFs"} still to add.</b> Add them all at once below. Each one goes to its account by itself.</p>}
+          {d.contracts.length > 0 && <AddFiles contracts={d.contracts} sub="or pick files from your computer. Each one goes to its account." onDone={v.reload} />}
           {months.map((m) => {
             const rows = d.drafts.filter((x) => x.month === m), open = isOpenMonth(m)
             return (

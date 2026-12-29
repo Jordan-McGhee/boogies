@@ -2,6 +2,8 @@ import { useRef, useState } from "react"
 import { AiTag } from "@/ops/components/Ai"
 import { ScanLine, Upload, CalendarRange, Trash2, Plus, Sparkles, Info, Camera } from "lucide-react"
 import { toast } from "sonner"
+import { cn } from "@/lib/utils"
+import { PHOTOS, PHOTOS_PDF, useFileDrop } from "@/ops/lib/fileDrop"
 import { DatePicker } from "@/ops/components/DatePicker"
 import { TextLink } from "@/ops/components/TextLink"
 import { PageTitle } from "@/ops/Layout"
@@ -68,10 +70,20 @@ export default function LogStock() {
     }
   }
 
-  const pick = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0]; e.target.value = ""
-    if (f) read(f, dateShots)
+  const addReceipt = (files: File[]) => {
+    if (!files.length) return
+    if (files.length > 1) toast.info("One receipt at a time here", { description: `Reading ${files[0].name}. Save it, then add the next one.` })
+    void read(files[0], dateShots)
   }
+  const pick = (e: React.ChangeEvent<HTMLInputElement>) => { const f = Array.from(e.target.files ?? []); e.target.value = ""; addReceipt(f) }
+  const addDates = (fs: File[]) => {
+    if (!fs.length) return
+    const next = [...dateShots, ...fs]; setDateShots(next)
+    if (receipt) read(receipt, next)
+    else toast.success(`${plural(fs.length, "photo")} added`, { description: "They'll be read along with the receipt." })
+  }
+  const receiptDrop = useFileDrop({ accept: PHOTOS_PDF, onFiles: addReceipt, disabled: state === "reading" })
+  const datesDrop = useFileDrop({ accept: PHOTOS, onFiles: addDates, disabled: state === "reading" })
 
   const update = (key: number, patch: Partial<Item>) => setItems((xs) => xs.map((i) => (i.key === key ? { ...i, ...patch } : i)))
   const remove = (it: Item) => {
@@ -149,27 +161,23 @@ export default function LogStock() {
       <input ref={scanInput} type="file" accept="image/*" capture="environment" hidden onChange={pick} />
       <input ref={uploadInput} type="file" accept="image/*,application/pdf" hidden onChange={pick} />
       <input ref={datesInput} type="file" accept="image/*" multiple hidden onChange={(e) => {
-        const fs = Array.from(e.target.files ?? []); e.target.value = ""
-        if (!fs.length) return
-        const next = [...dateShots, ...fs]; setDateShots(next)
-        if (receipt) read(receipt, next)
-        else toast.success(`${plural(fs.length, "photo")} added`, { description: "They'll be read along with the receipt." })
+        const fs = Array.from(e.target.files ?? []); e.target.value = ""; addDates(fs)
       }} />
 
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Card className="items-center gap-3 border-2 border-dashed border-primary/40 bg-card/60 py-8 text-center">
+        <Card {...receiptDrop.bind} className={cn("items-center gap-3 border-2 border-dashed border-primary/40 bg-card/60 py-8 text-center transition-colors", receiptDrop.over && "border-primary bg-primary/10")}>
           <ScanLine className="size-8 text-primary" />
           <p className="flex items-center gap-2 text-sm font-semibold">Scan or upload a receipt <AiTag /></p>
-          <p className="-mt-2 text-xs text-muted-foreground">{receipt ? receipt.name : "Photo or PDF, phone or desktop"}</p>
+          <p className="-mt-2 text-xs text-muted-foreground">{receipt ? receipt.name : <>Photo or PDF<span className="hidden pointer-fine:inline">. Drop it here or press Upload.</span></>}</p>
           <div className="flex gap-2">
             <Button onClick={() => scanInput.current?.click()} disabled={state === "reading"}>{state === "reading" ? <><Spinner /> Reading…</> : <><ScanLine /> Scan</>}</Button>
             <Button variant="outline" onClick={() => uploadInput.current?.click()} disabled={state === "reading"}><Upload /> Upload</Button>
           </div>
         </Card>
-        <Card className="items-center gap-3 border-2 border-dashed py-8 text-center">
+        <Card {...datesDrop.bind} className={cn("items-center gap-3 border-2 border-dashed py-8 text-center transition-colors", datesDrop.over && "border-primary bg-primary/10")}>
           <CalendarRange className="size-8 text-primary" />
           <p className="text-sm font-semibold">Snap date stamps (optional)</p>
-          <p className="-mt-2 px-6 text-xs text-muted-foreground">Receipts don't print expiration dates. A photo of the case fills them in.</p>
+          <p className="-mt-2 px-6 text-xs text-muted-foreground">Receipts don't print expiration dates. A photo of the case fills them in.<span className="hidden pointer-fine:inline"> Drop photos here.</span></p>
           <Button variant="outline" onClick={() => datesInput.current?.click()} disabled={state === "reading"}><Camera /> Add photos{dateShots.length ? ` · ${dateShots.length}` : ""}</Button>
         </Card>
       </div>
