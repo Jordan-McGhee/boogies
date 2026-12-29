@@ -33,6 +33,10 @@ const num = (v: unknown) => { const n = Number(v); return Number.isFinite(n) ? n
 const addDays = (day: string, n: number) => { const d = new Date(`${day}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
 const DATE = { type: ["string", "null"], description: "YYYY-MM-DD, or null if not shown" };
+// The API rejects an enum inside a type list with null. A nullable enum must be an anyOf
+// with a plain enum on one side and {"type": "null"} on the other.
+const nullableEnum = (values: string[], description?: string) =>
+  ({ anyOf: [{ type: "string", enum: values }, { type: "null" }], ...(description ? { description } : {}) });
 
 async function categories() {
   const { data } = await admin.from("ops_money_categories").select("id, label, kind").order("sort");
@@ -49,7 +53,7 @@ function receiptSchema(catIds: string[]) {
       total: { type: ["number", "null"], description: "amount charged, tax included" },
       tax: { type: ["number", "null"] },
       card_last4: { type: ["string", "null"], description: "last 4 digits of the card used, digits only" },
-      category_id: { type: ["string", "null"], enum: [...catIds, null], description: "best category for the business part of this receipt" },
+      category_id: nullableEnum(catIds, "best category for the business part of this receipt"),
       lines: {
         type: "array",
         items: {
@@ -61,7 +65,7 @@ function receiptSchema(catIds: string[]) {
             amount: { type: "number", description: "line total in dollars before tax" },
             type: { type: "string", enum: ["stock", "personal", "supplies", "other"], description: "stock = sold in a vending machine or fridge; personal = clearly for home (groceries, household, clothing); supplies = for running the business (batteries, cleaning, bags)" },
             matched_product: { type: ["string", "null"], description: "exact name from the known product list when it's the same product, else null" },
-            category: { type: ["string", "null"], enum: ["drink", "snack", null] },
+            category: nullableEnum(["drink", "snack"]),
             shelf_life_days: { type: ["integer", "null"], description: "typical days from purchase to expiry, stock only" },
           },
         },
@@ -90,7 +94,7 @@ function statementSchema(catIds: string[]) {
             date: { type: "string", description: "YYYY-MM-DD the charge or payment posted" },
             description: { type: "string" },
             amount: { type: "number", description: "charges and fees NEGATIVE; payments, refunds and credits POSITIVE" },
-            category_id: { type: ["string", "null"], enum: [...catIds, null] },
+            category_id: nullableEnum(catIds),
           },
         },
       },
@@ -236,8 +240,13 @@ Deno.serve(async (req) => {
     if (body.mode === "statement") return json(await readStatement(body.id));
     return json({ error: "Unknown mode" }, 400);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+    // Log the full error so a failure can be traced in the function logs later.
+    if (e instanceof Anthropic.APIError) console.error(`money-ai ${body.mode} ${body.id}: AI ${e.status ?? "network"}`, e.message);
+    else console.error(`money-ai ${body.mode} ${body.id}:`, e);
+    const msg = e instanceof Anthropic.APIError
+      ? `AI service error (${e.status ?? "network"}): ${e.message}`
+      : e instanceof Error ? e.message : String(e);
     await admin.from(table).update({ status: "error", error: msg.slice(0, 500) }).eq("id", body.id);
-    return json({ error: msg }, 500);
+    return json({ error: msg }, e instanceof Anthropic.APIError ? 502 : 500);
   }
 });
