@@ -7,6 +7,9 @@
 //   { "mode": "statement", "id": "<ops_money_statements.id>", "products"?: [...] }
 //     Reads a card statement (PDF, CSV or text) into its lines, period and closing balance,
 //     marks lines already in the ledger, and sets status "review".
+//   { "mode": "detect", "path": "statements/<file>" }
+//     Quick look at an uploaded file before it's filed: is it a card or loan statement, which of
+//     our accounts it belongs to, and the due date, minimum and balance. Writes nothing.
 //
 // Owner only. Nothing is added to the books here: the app shows the result and the owner
 // confirms it.
@@ -181,6 +184,38 @@ ${products.slice(0, 400).join("\n") || "(none)"}`;
   return { ok: true };
 }
 
+function detectSchema(accountIds: string[]) {
+  return {
+    type: "object", additionalProperties: false,
+    required: ["is_statement", "account_id", "issuer", "card_last4", "period_end", "payment_due_date", "minimum_payment", "closing_balance", "reason"],
+    properties: {
+      is_statement: { type: "boolean", description: "true only for a credit card or loan statement (not a receipt, invoice or bank statement)" },
+      account_id: nullableEnum(accountIds, "the account from the list this statement belongs to, or null if none fits"),
+      issuer: { type: ["string", "null"], description: "card issuer and product as printed, e.g. 'American Express Blue Business Plus'" },
+      card_last4: { type: ["string", "null"], description: "last 4 digits of the account, digits only" },
+      period_end: DATE,
+      payment_due_date: { ...DATE, description: "payment due date printed on the statement, YYYY-MM-DD, or null" },
+      minimum_payment: { type: ["number", "null"] },
+      closing_balance: { type: ["number", "null"], description: "new balance owed, positive" },
+      reason: { type: "string", description: "one short sentence: what this file is and why you picked that account" },
+    },
+  };
+}
+
+async function detectStatement(path: string) {
+  if (!/^statements\/[\w.-]+$/.test(path)) throw new Error("Bad file path");
+  const { data: accts } = await admin.from("ops_money_accounts").select("id, name, kind, last4, feed").in("kind", ["card", "loan"]).neq("feed", "mercury");
+  const list = accts ?? [];
+  const system = `You sort files uploaded to Boogie's books. Decide whether the file is a credit card or loan statement,
+and if so which of these accounts it belongs to (match on issuer and card name, and last 4 digits when listed):
+${list.map((a) => `${a.id}: ${a.name} (${a.kind}${a.last4 ? `, ends ${a.last4}` : ""})`).join("\n")}
+Use null for account_id when none clearly fits. Read the due date, minimum payment and new balance from the summary box.`;
+  const content = [await fileBlock(path, null), { type: "text" as const, text: "What is this file?" }];
+  const out = await ask(system, content, detectSchema(list.map((a) => a.id)));
+  if (out.card_last4 && !/^\d{4}$/.test(out.card_last4)) out.card_last4 = null;
+  return out;
+}
+
 async function readStatement(id: string) {
   const { data: s, error } = await admin.from("ops_money_statements").select("*, ops_money_accounts(name, last4)").eq("id", id).single();
   if (error || !s) throw new Error("Statement not found");
@@ -231,8 +266,16 @@ Deno.serve(async (req) => {
   const { data: role } = await asUser.rpc("ops_role");
   if (role !== "owner") return json({ error: "Only the owner can use this." }, 403);
 
-  let body: { mode?: string; id?: string; products?: string[] } = {};
+  let body: { mode?: string; id?: string; path?: string; products?: string[] } = {};
   try { body = await req.json(); } catch { return json({ error: "Bad request" }, 400); }
+  if (body.mode === "detect") {
+    if (!body.path) return json({ error: "Missing path" }, 400);
+    try { return json(await detectStatement(body.path)); }
+    catch (e) {
+      console.error("money-ai detect:", e);
+      return json({ error: e instanceof Anthropic.APIError ? `AI service error (${e.status ?? "network"}): ${e.message}` : e instanceof Error ? e.message : String(e) }, e instanceof Anthropic.APIError ? 502 : 500);
+    }
+  }
   if (!body.id) return json({ error: "Missing id" }, 400);
   const table = body.mode === "statement" ? "ops_money_statements" : "ops_money_receipts";
   try {
