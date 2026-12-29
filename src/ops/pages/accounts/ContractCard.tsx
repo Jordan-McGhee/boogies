@@ -2,13 +2,13 @@ import { useState } from "react"
 import { Link } from "react-router-dom"
 import { AlertTriangle, Pencil, Plus, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
+import { SelectMenu } from "@/ops/components/SelectMenu"
 import { LoadError } from "@/ops/Layout"
 import { AiTag } from "@/ops/components/Ai"
 import { TextLink } from "@/ops/components/TextLink"
 import { useData } from "@/ops/lib/api"
 import { shortDate, today } from "@/ops/lib/format"
 import { addMonths, monthEnd, monthLabel, monthStart, termsOn, usd, type Terms } from "@/ops/lib/money"
-import { selectCls } from "@/ops/lib/moneyUi"
 import { p } from "@/ops/lib/paths"
 import { addContract, dayRange, dealHistory, dealText, dealsOn, firstOpenMonth, isOpenMonth, loadVenue, openMonths, paidBy, readContract, removeDeal, saveContract, saveDeal, siteLabel, type Contract, type KeyTerm, type VenueData } from "@/ops/lib/venue"
 import { AddFiles, FileRow } from "@/ops/pages/accounts/ContractFiles"
@@ -57,8 +57,8 @@ function DealDialog({ c, onClose, onSaved }: { c: Contract; onClose: () => void;
       <DialogContent className="max-h-[90svh] overflow-y-auto bg-card sm:max-w-md">
         <DialogHeader className="text-left"><DialogTitle>Change the commission</DialogTitle><DialogDescription>Statements and Money use the new deal from the month you pick. Earlier months keep the old one.</DialogDescription></DialogHeader>
         <div className="space-y-4">
-          <div className="grid gap-1.5"><Label htmlFor="dl-start">Starts</Label><select id="dl-start" className={cn(selectCls, "w-full", field)} value={start} onChange={(e) => setStart(e.target.value)}>{months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}</select></div>
-          <div className="grid gap-1.5"><Label htmlFor="dl-kind">Commission</Label><select id="dl-kind" className={cn(selectCls, "w-full", field)} value={kind} onChange={(e) => setKind(e.target.value as Terms["commission"])}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+          <div className="grid gap-1.5"><Label htmlFor="dl-start">Starts</Label><SelectMenu id="dl-start" className="h-11 w-full" value={start} onChange={(e) => setStart(e.target.value)}>{months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}</SelectMenu></div>
+          <div className="grid gap-1.5"><Label htmlFor="dl-kind">Commission</Label><SelectMenu id="dl-kind" className="h-11 w-full" value={kind} onChange={(e) => setKind(e.target.value as Terms["commission"])}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</SelectMenu></div>
           {kind !== "none" && <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5"><Label htmlFor="dl-pct">Percent</Label><Input id="dl-pct" inputMode="decimal" value={pct} onChange={(e) => setPct(e.target.value)} className={field} /></div>
             {kind === "pct_profit_min" && <div className="grid gap-1.5"><Label htmlFor="dl-min">Minimum a month $</Label><Input id="dl-min" inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} className={field} /></div>}
@@ -114,7 +114,7 @@ function DetailsDialog({ c, onClose, onSaved }: { c: Contract; onClose: () => vo
           {files.length > 0 && <div className="space-y-2 rounded-lg border p-3">
             <div className="flex flex-wrap items-center gap-2">
               <AiTag />
-              {files.length > 1 ? <select aria-label="Contract to read" className={cn(selectCls, "h-10 min-w-0 flex-1")} value={pick} onChange={(e) => setPick(e.target.value)}>{files.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select> : <span className="min-w-0 flex-1 truncate text-sm">{files[0].name}</span>}
+              {files.length > 1 ? <SelectMenu aria-label="Contract to read" className="h-10 min-w-0 flex-1" value={pick} onChange={(e) => setPick(e.target.value)}>{files.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</SelectMenu> : <span className="min-w-0 flex-1 truncate text-sm">{files[0].name}</span>}
               <Button variant="outline" size="sm" disabled={reading} onClick={ask}>{reading ? <><Spinner /> Reading…</> : "Read it again"}</Button>
             </div>
             <p className="text-xs text-muted-foreground">{read ? <>It read the commission as: <b className="text-foreground">{read}</b>. Check the rest below against the PDF before you save.</> : "Replaces the summary, key terms and warnings below. Nothing saves until you press Save."}</p>

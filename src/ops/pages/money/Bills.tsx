@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Bell, Pencil, Plus } from "lucide-react"
 import { toast } from "sonner"
+import { SelectMenu } from "@/ops/components/SelectMenu"
 import { cn } from "@/lib/utils"
 import { supabase } from "@/ops/lib/supabase"
 import { longDate, today } from "@/ops/lib/format"
@@ -12,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/ops/ui/input"
 import { Label } from "@/ops/ui/label"
 import { Spinner } from "@/ops/ui/spinner"
-import { selectCls, useMoney } from "@/ops/lib/moneyUi"
+import { useMoney } from "@/ops/lib/moneyUi"
 import { DueBadge } from "./Overview"
 
 const KIND: Record<BillKind, string> = { tax: "Sales tax", license: "License", loan: "Loan", card: "Card", commission: "Commission", investor: "Investors", rent: "Rent", software: "Software", insurance: "Insurance", other: "Other" }
@@ -115,13 +116,13 @@ function BillDialog({ bill, accounts, onClose, onSaved }: { bill: Partial<Bill>;
           <div className="grid gap-1.5"><Label htmlFor="b-name">Name</Label><Input id="b-name" value={v.name ?? ""} onChange={(e) => setV({ ...v, name: e.target.value })} placeholder="e.g. Sales tax (ST-3)" /></div>
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5"><Label htmlFor="b-kind">Type</Label>
-              <select id="b-kind" className={selectCls} value={v.kind ?? "other"} onChange={(e) => setV({ ...v, kind: e.target.value as BillKind })}>{Object.entries(KIND).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+              <SelectMenu id="b-kind" value={v.kind ?? "other"} onChange={(e) => setV({ ...v, kind: e.target.value as BillKind })}>{Object.entries(KIND).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</SelectMenu></div>
             <div className="grid gap-1.5"><Label htmlFor="b-amt">Amount</Label><Input id="b-amt" inputMode="decimal" value={amt} onChange={(e) => setAmt(e.target.value)} placeholder="Leave blank if it varies" /></div>
             <div className="grid gap-1.5"><Label htmlFor="b-due">Next due</Label><Input id="b-due" type="date" value={v.next_due ?? ""} onChange={(e) => setV({ ...v, next_due: e.target.value })} /></div>
             <div className="grid gap-1.5"><Label htmlFor="b-rep">Repeats</Label>
-              <select id="b-rep" className={selectCls} value={v.repeat ?? "monthly"} onChange={(e) => setV({ ...v, repeat: e.target.value as Bill["repeat"] })}>{["none", "weekly", "monthly", "quarterly", "yearly"].map((r) => <option key={r} value={r}>{r === "none" ? "Once" : r[0].toUpperCase() + r.slice(1)}</option>)}</select></div>
+              <SelectMenu id="b-rep" value={v.repeat ?? "monthly"} onChange={(e) => setV({ ...v, repeat: e.target.value as Bill["repeat"] })}>{["none", "weekly", "monthly", "quarterly", "yearly"].map((r) => <option key={r} value={r}>{r === "none" ? "Once" : r[0].toUpperCase() + r.slice(1)}</option>)}</SelectMenu></div>
             <div className="grid gap-1.5"><Label htmlFor="b-acct">Paid from</Label>
-              <select id="b-acct" className={selectCls} value={v.account_id ?? ""} onChange={(e) => setV({ ...v, account_id: e.target.value || null })}><option value="">—</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
+              <SelectMenu id="b-acct" value={v.account_id ?? ""} onChange={(e) => setV({ ...v, account_id: e.target.value || null })}><option value="">—</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</SelectMenu></div>
             <div className="grid gap-1.5"><Label htmlFor="b-rem">Remind (days before)</Label><Input id="b-rem" value={(v.remind_days ?? [3, 0]).join(", ")} onChange={(e) => setV({ ...v, remind_days: e.target.value.split(/[ ,]+/).map(Number).filter((x) => Number.isInteger(x) && x >= 0 && x <= 60) })} /></div>
           </div>
           <div className="flex flex-wrap gap-4 text-sm">
@@ -166,8 +167,8 @@ function AccountDialog({ acct, onClose, onSaved }: { acct: Partial<Account>; onC
         <div className="grid grid-cols-2 gap-3">
           <div className="col-span-2">{field("name", "Name", { placeholder: "e.g. Amex" })}</div>
           <div className="grid gap-1.5"><Label htmlFor="a-kind">Type</Label>
-            <select id="a-kind" className={selectCls} value={v.kind ?? "card"} disabled={v.feed === "mercury"} onChange={(e) => setV({ ...v, kind: e.target.value as Account["kind"] })}>
-              <option value="card">Card</option><option value="loan">Loan</option><option value="processor">Payouts on the way</option><option value="bank">Bank</option></select></div>
+            <SelectMenu id="a-kind" value={v.kind ?? "card"} disabled={v.feed === "mercury"} onChange={(e) => setV({ ...v, kind: e.target.value as Account["kind"] })}>
+              <option value="card">Card</option><option value="loan">Loan</option><option value="processor">Payouts on the way</option><option value="bank">Bank</option></SelectMenu></div>
           {field("last4", "Last 4", { inputMode: "numeric", maxLength: 4 })}
           <div className="grid gap-1.5"><Label htmlFor="a-bal">Balance</Label><Input id="a-bal" inputMode="decimal" value={bal} onChange={(e) => setBal(e.target.value)} /></div>
           {v.kind === "loan" ? field("original_amount", "Amount borrowed", { inputMode: "decimal" }) : field("credit_limit", "Credit limit", { inputMode: "decimal" })}
