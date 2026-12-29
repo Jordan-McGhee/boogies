@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import { CalendarDays, Info, Pencil, Receipt, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
+import { SelectMenu } from "@/ops/components/SelectMenu"
 import { cn } from "@/lib/utils"
 import { LoadError, PageTitle } from "@/ops/Layout"
 import { useData } from "@/ops/lib/api"
@@ -216,10 +217,10 @@ function BuyAsDialog({ line, data, onClose, onSaved }: { line: ShopLine; data: S
         <div className="grid gap-4">
           <div className="grid gap-1.5">
             <Label htmlFor="ba-store">Store</Label>
-            <select id="ba-store" value={store} onChange={(e) => setStore(e.target.value)} className="h-10 rounded-md border border-input bg-card px-3 text-sm">
+            <SelectMenu id="ba-store" value={store} onChange={(e) => setStore(e.target.value)} className="h-10">
               <option value="">Cheapest from receipts</option>
               {known.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
+            </SelectMenu>
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="ba-q">Receipt line to price from</Label>

@@ -1,8 +1,8 @@
 import { Eye, X } from "lucide-react"
+import { SelectMenu } from "@/ops/components/SelectMenu"
 import { cn } from "@/lib/utils"
 import { useAuth, type Member } from "@/ops/lib/auth"
 import { listMembers, useData } from "@/ops/lib/api"
-import { selectCls } from "@/ops/lib/moneyUi"
 
 /** Owner tool: see the app the way a teammate sees it. Read only while it's on. */
 export function ViewAsPicker({ className, onPicked }: { className?: string; onPicked?: () => void }) {
@@ -18,11 +18,11 @@ export function ViewAsPicker({ className, onPicked }: { className?: string; onPi
   return (
     <label className={cn("flex flex-col gap-1", className)}>
       <span className="flex items-center gap-1.5 font-heading text-[0.75rem] font-semibold uppercase tracking-wider text-muted-foreground"><Eye className="size-3.5" />View as</span>
-      <select aria-label="View the app as" className={cn(selectCls, "h-10 w-full bg-card font-heading text-[0.875rem] font-bold uppercase tracking-wider text-primary")} value={viewAs?.id ?? "me"} onChange={(e) => pick(e.target.value)}>
+      <SelectMenu aria-label="View the app as" className="h-10 w-full bg-card font-heading text-[0.875rem] font-bold uppercase tracking-wider text-primary" value={viewAs?.id ?? "me"} onChange={(e) => pick(e.target.value)}>
         <option value="me">Me (owner)</option>
         {others.map((m) => <option key={m.id} value={m.id}>{m.display_name} ({m.role})</option>)}
         <option value="investor" disabled>Investor (not built yet)</option>
-      </select>
+      </SelectMenu>
     </label>
   )
 }

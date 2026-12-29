@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { toast } from "sonner"
+import { SelectMenu } from "@/ops/components/SelectMenu"
 import { signedPhotoUrls, useData } from "@/ops/lib/api"
 import { CHECK_DAYS, addEntries, listAccountTrips, removeEntryPhotos, shareEntry, sharedEntryIds, updateEntry, uploadEntryPhotos, type Entry, type EntryInput, type EntryKind } from "@/ops/lib/accounts"
 import { addDays, daysBetween, longDate, shortDate, today } from "@/ops/lib/format"
-import { selectCls } from "@/ops/lib/moneyUi"
 import { p } from "@/ops/lib/paths"
 import { DatePicker } from "@/ops/components/DatePicker"
 import { PhotoPicker } from "@/ops/components/PhotoPicker"
@@ -127,10 +127,10 @@ export function EntryDialog({ accounts, accountId, kind: startKind = "key_date",
           {one && kind !== "reminder" && (
             <div className="space-y-1.5">
               <Label htmlFor="entry-trip" className={lab}>Trip</Label>
-              <select id="entry-trip" value={trip} onChange={(e) => setTripPick(e.target.value)} className={cn(selectCls, "h-11 w-full text-base")}>
+              <SelectMenu id="entry-trip" value={trip} onChange={(e) => setTripPick(e.target.value)} className="h-11 w-full">
                 <option value="">{sameDay || trip ? "Not tied to a trip" : `No ${one.name} trip on ${shortDate(day)}`}</option>
                 {near.map((x) => <option key={x.id} value={x.id}>{longDate(x.trip_date)}{x.who ? ` · ${x.who}` : ""}</option>)}
-              </select>
+              </SelectMenu>
               {!entry && !trip && !trips.loading && !sameDay && <Button type="button" variant="outline" size="sm" disabled={!ready || busy} onClick={() => save(true)}>Save and log this trip</Button>}
             </div>
           )}

@@ -3,11 +3,11 @@ import { createPortal } from "react-dom"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { ChevronDown, ChevronLeft, ChevronUp, Lock, LockOpen, Printer, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
+import { SelectMenu } from "@/ops/components/SelectMenu"
 import { LoadError } from "@/ops/Layout"
 import { useData } from "@/ops/lib/api"
 import { shortDate, today } from "@/ops/lib/format"
 import { monthEnd, monthLabel, usd } from "@/ops/lib/money"
-import { selectCls } from "@/ops/lib/moneyUi"
 import { p } from "@/ops/lib/paths"
 import { preview } from "@/ops/lib/supabase"
 import type { SectionId } from "@/ops/lib/statementMath"
@@ -132,7 +132,7 @@ function Builder({ v, c, month, reload }: { v: VenueData; c: Contract; month: st
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <div className="min-w-0 space-y-4">
           <Card><CardContent className="space-y-4">
-            {!saved && <div className="grid gap-1.5"><Label htmlFor="st-month">Month</Label><select id="st-month" className={cn(selectCls, "h-11 w-full text-base")} value={month} onChange={(e) => go(p(`/accounts/statements/${c.id}/${e.target.value.slice(0, 7)}`))}>{choices.map((m) => <option key={m} value={m}>{monthLabel(m)}{isOpenMonth(m) ? " (so far)" : ""}</option>)}</select></div>}
+            {!saved && <div className="grid gap-1.5"><Label htmlFor="st-month">Month</Label><SelectMenu id="st-month" className="h-11 w-full" value={month} onChange={(e) => go(p(`/accounts/statements/${c.id}/${e.target.value.slice(0, 7)}`))}>{choices.map((m) => <option key={m} value={m}>{monthLabel(m)}{isOpenMonth(m) ? " (so far)" : ""}</option>)}</SelectMenu></div>}
             {saved && <div className="grid gap-1.5"><Label htmlFor="st-check">Check number</Label>
               <div className="flex gap-2"><Input id="st-check" inputMode="numeric" maxLength={20} value={checkNo} onChange={(e) => setCheckNo(e.target.value.replace(/\D/g, ""))} placeholder="Add it when you write the check" className="h-11 text-base" />
                 <Button variant="outline" className="h-11" disabled={busy || checkNo === (saved.check_number ?? "")} onClick={() => act(async () => { await saveCheckNumber(saved.id, checkNo); toast.success("Check number saved"); await reload() }, "Couldn't save")}>Save</Button></div>

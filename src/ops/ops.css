@@ -82,7 +82,7 @@
   @media (width < 48rem) {
     /* Phone: smaller type, same tap targets. Fields stay 16px or Safari zooms in on tap. */
     html.ops-compact { --spacing: 4px; --type-3xs: 9px; }
-    html.ops-compact :is(input, textarea, select.text-base) { font-size: 16px; }
+    html.ops-compact :is(input, textarea) { font-size: 16px; }
   }
 }
 

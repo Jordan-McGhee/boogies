@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react"
+import { SelectMenu } from "@/ops/components/SelectMenu"
 import { Pager } from "@/ops/components/Paged"
 import { PAGE_SIZE, usePaged } from "@/ops/lib/paged"
 import { Landmark, Download, Lock, Paperclip, Plus } from "lucide-react"
@@ -19,7 +20,7 @@ import { FilterMenu } from "@/ops/components/Filters"
 import { ToggleGroup, ToggleGroupItem } from "@/ops/ui/toggle-group"
 import { CatSelect } from "./parts"
 import { TextLink } from "@/ops/components/TextLink"
-import { selectCls, useMoney } from "@/ops/lib/moneyUi"
+import { useMoney } from "@/ops/lib/moneyUi"
 
 export default function Ledger() {
   const { d, reload } = useMoney()
@@ -114,9 +115,9 @@ function AddLine() {
         <DialogContent>
           <DialogHeader><DialogTitle>Add a ledger line</DialogTitle><DialogDescription>For cash, checks, or anything no feed covers.</DialogDescription></DialogHeader>
           <div className="grid gap-3">
-            <select aria-label="Account" className={selectCls} value={v.account_id} onChange={(e) => setV({ ...v, account_id: e.target.value })}>
+            <SelectMenu aria-label="Account" value={v.account_id} onChange={(e) => setV({ ...v, account_id: e.target.value })}>
               <option value="">Pick an account</option>{d.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </select>
+            </SelectMenu>
             <Input type="date" aria-label="Date" value={v.posted_on} onChange={(e) => setV({ ...v, posted_on: e.target.value })} />
             <Input placeholder="Description" value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} />
             <div className="flex gap-2">

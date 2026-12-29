@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react"
 import { ChevronDown, ExternalLink, FileUp } from "lucide-react"
 import { useNavigate } from "react-router-dom"
 import { toast } from "sonner"
+import { SelectMenu } from "@/ops/components/SelectMenu"
 import { cn } from "@/lib/utils"
 import { AiTag } from "@/ops/components/Ai"
 import { DropBox } from "@/ops/components/DropBox"
@@ -12,7 +13,7 @@ import { STATEMENTS, useFileDrop } from "@/ops/lib/fileDrop"
 import { daysBetween, fullDate, shortDate, today, tsDay, when } from "@/ops/lib/format"
 import { p as path } from "@/ops/lib/paths"
 import { addReceipts, addStatement, confirmStatement, detectStatement, discardUpload, listProducts, receiptUrl, statementBillUpdate, statementsDue, usd, type Account, type Statement, type StatementGuess, type StatementLine } from "@/ops/lib/money"
-import { selectCls, useMoney } from "@/ops/lib/moneyUi"
+import { useMoney } from "@/ops/lib/moneyUi"
 import { Badge } from "@/ops/ui/badge"
 import { Button } from "@/ops/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ops/ui/card"
@@ -177,10 +178,10 @@ function UploadBox({ cards }: { cards: Account[] }) {
             {(it.status === "unsure" || it.status === "not") && (
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
                 {it.status === "not" && <Button size="sm" disabled={it.busy} onClick={() => void toReceipts(it)}>Move to Receipts</Button>}
-                <select aria-label="Card" className={cn(selectCls, "min-w-0 max-sm:flex-1")} value={it.pick ?? ""} onChange={(e) => set(it.key, { pick: e.target.value })}>
+                <SelectMenu aria-label="Card" className="min-w-0 max-sm:flex-1" value={it.pick ?? ""} onChange={(e) => set(it.key, { pick: e.target.value })}>
                   <option value="">{it.status === "not" ? "File under a card anyway…" : "Pick the card…"}</option>
                   {cards.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-                </select>
+                </SelectMenu>
                 <Button size="sm" variant={it.status === "unsure" ? "default" : "outline"} disabled={!it.pick || it.busy} onClick={() => void file(it, it.pick!)}>{it.busy ? <Spinner /> : null}File it</Button>
                 <Button size="sm" variant="outline" disabled={it.busy} onClick={() => void remove(it)}>Remove</Button>
               </div>

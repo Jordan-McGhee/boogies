@@ -1,3 +1,4 @@
+import { SelectMenu } from "@/ops/components/SelectMenu"
 import { InfoTip } from "@/ops/ui/tooltip"
 import { NavLink, Outlet } from "react-router-dom"
 import { useRef, useState } from "react"
@@ -11,7 +12,7 @@ import { p } from "@/ops/lib/paths"
 import { PHOTOS_PDF, useFileDrop } from "@/ops/lib/fileDrop"
 import { when, todayLong } from "@/ops/lib/format"
 import { addReceipts, listProducts, loadMoney, needsAttention, syncNow, type MoneyCategory } from "@/ops/lib/money"
-import { selectCls, type MoneyCtx } from "@/ops/lib/moneyUi"
+import { type MoneyCtx } from "@/ops/lib/moneyUi"
 import { useAiReview } from "@/ops/lib/ai"
 import { LINKS, moneyBrief } from "@/ops/lib/aiData"
 import { Button } from "@/ops/ui/button"
@@ -22,10 +23,10 @@ import { Spinner } from "@/ops/ui/spinner"
 
 export function CatSelect({ cats, value, onChange, className, label = "Category" }: { cats: MoneyCategory[]; value: string | null; onChange: (v: string | null) => void; className?: string; label?: string }) {
   return (
-    <select aria-label={label} className={cn(selectCls, className)} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)}>
+    <SelectMenu aria-label={label} className={className} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)}>
       <option value="">Uncategorized</option>
       {cats.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-    </select>
+    </SelectMenu>
   )
 }
 
