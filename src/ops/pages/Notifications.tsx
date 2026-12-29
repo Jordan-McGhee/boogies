@@ -2,6 +2,7 @@ import { useState } from "react"
 import { Link } from "react-router-dom"
 import { Bell, BellOff, BellRing, PencilLine, Route, PackageX, CalendarClock, X, CheckCheck, MessageSquare, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
+import { PageActions } from "@/ops/components/PageMenu"
 import { PageTitle } from "@/ops/Layout"
 import { notifs, useNotifs, useNotifsLoaded, type Notif } from "@/ops/lib/notifs"
 import { dbLink, p } from "@/ops/lib/paths"
@@ -81,10 +82,10 @@ export default function Notifications() {
   return (
     <>
       <PageTitle title="Notifications" sub="Everything that needs a look: new trips, edits, low stock and expiring items.">
-        <div className="flex gap-2">
+        <PageActions>
           <Button variant="outline" onClick={() => notifs.markAllRead()} disabled={!list.some((n) => !n.read_at)}><CheckCheck /> Mark all read</Button>
           <Button variant="outline" onClick={() => notifs.clearAll()} disabled={!list.length}><X /> Clear all</Button>
-        </div>
+        </PageActions>
       </PageTitle>
       <Tabs value={tab} onValueChange={setTab} className="mb-4">
         <TabsList>

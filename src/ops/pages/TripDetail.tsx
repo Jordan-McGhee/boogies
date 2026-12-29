@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import { ChevronLeft, X, Camera, PencilLine, StickyNote, Refrigerator, CalendarClock, PackageX, CircleCheck, Undo2, FileText, Archive, ArchiveRestore, ShoppingCart } from "lucide-react"
 import { toast } from "sonner"
-import { LoadError } from "@/ops/Layout"
+import { PageActions } from "@/ops/components/PageMenu"
+import { LoadError, PageTitle } from "@/ops/Layout"
 import { KindBadge } from "@/ops/pages/MyTrips"
 import { TripEntries } from "@/ops/components/AccountExtras"
 import { TextLink } from "@/ops/components/TextLink"
@@ -100,13 +101,11 @@ export default function TripDetail() {
   return (
     <>
       <Button asChild variant="ghost" size="sm" className="-ml-3 mb-2"><Link to={p("/trips")}><ChevronLeft /> Trips</Link></Button>
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold md:text-3xl">Trip · {longDate(t.trip_date)}</h1>
+      <PageTitle title={`Trip · ${longDate(t.trip_date)}`} sub={<>
           <div className="mt-2"><KindBadge kind={t.kind} /></div>
-          {owner && t.member_name && <p className="mt-1 text-sm text-muted-foreground">{t.member_name}{t.source === "backfill" ? " · added from past records" : ""}</p>}
-        </div>
-        <div className="flex flex-wrap gap-2">
+          {owner && t.member_name && <p className="mt-1">{t.member_name}{t.source === "backfill" ? " · added from past records" : ""}</p>}
+        </>}>
+        <PageActions main={<Button disabled={locked} onClick={() => setEditing(true)}><PencilLine /> Edit this trip</Button>}>
           {owner && (
             <Button variant="outline" disabled={archiving} onClick={toggleArchived}>
               {archiving ? <Spinner /> : t.archived_at ? <ArchiveRestore /> : <Archive />}{t.archived_at ? "Unarchive" : "Archive"}
@@ -117,9 +116,8 @@ export default function TripDetail() {
               {paying ? <Spinner /> : t.paid_at ? <Undo2 /> : <CircleCheck />}{t.paid_at ? "Mark unpaid" : "Mark paid"}
             </Button>
           )}
-          <Button disabled={locked} onClick={() => setEditing(true)}><PencilLine /> Edit this trip</Button>
-        </div>
-      </div>
+        </PageActions>
+      </PageTitle>
       {t.archived_at && (
         <p className="-mt-3 mb-5 flex items-center gap-2 rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">
           <Archive className="size-4 shrink-0" />Archived {shortDate(tsDay(t.archived_at))}. It doesn't count toward owed totals or last restock dates.

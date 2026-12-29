@@ -3,8 +3,9 @@ import { createPortal } from "react-dom"
 import { Link, useNavigate, useParams } from "react-router-dom"
 import { ChevronDown, ChevronLeft, ChevronUp, Lock, LockOpen, Printer, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
+import { PageActions } from "@/ops/components/PageMenu"
 import { SelectMenu } from "@/ops/components/SelectMenu"
-import { LoadError } from "@/ops/Layout"
+import { LoadError, PageTitle } from "@/ops/Layout"
 import { useData } from "@/ops/lib/api"
 import { shortDate, today } from "@/ops/lib/format"
 import { monthEnd, monthLabel, usd } from "@/ops/lib/money"
@@ -116,18 +117,14 @@ function Builder({ v, c, month, reload }: { v: VenueData; c: Contract; month: st
   const choices = [...new Set([...openMonths(c), month])].sort().reverse()
   return (
     <>
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold md:text-3xl">{c.name}, {monthLabel(month)}</h1>
-          <Badge className={cn("mt-1.5", paid || saved ? "bg-success/10 text-success" : "bg-warning/10 text-warning")}>{paid ? `Paid · check cleared ${shortDate(paid.posted_on)}` : saved ? "Locked" : open ? "Month still open" : "Draft"}</Badge>
-        </div>
-        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-          <Button variant="outline" onClick={print} disabled={sync.state === "busy"}><Printer /> Print or save PDF</Button>
-          {saved
+      <PageTitle title={`${c.name}, ${monthLabel(month)}`} sub={
+          <Badge className={cn(paid || saved ? "bg-success/10 text-success" : "bg-warning/10 text-warning")}>{paid ? `Paid · check cleared ${shortDate(paid.posted_on)}` : saved ? "Locked" : open ? "Month still open" : "Draft"}</Badge>}>
+        <PageActions main={saved
             ? <Button variant="outline" disabled={busy || !!stuck} title={stuck ?? undefined} onClick={unlock}>{busy ? <Spinner /> : <LockOpen />} Unlock</Button>
-            : <Button disabled={busy || open || sync.state === "busy" || preview.on} onClick={lock}>{busy ? <Spinner /> : <Lock />} Lock statement</Button>}
-        </div>
-      </div>
+            : <Button disabled={busy || open || sync.state === "busy" || preview.on} onClick={lock}>{busy ? <Spinner /> : <Lock />} Lock statement</Button>}>
+          <Button variant="outline" onClick={print} disabled={sync.state === "busy"}><Printer /> Print or save PDF</Button>
+        </PageActions>
+      </PageTitle>
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[20rem_minmax(0,1fr)]">
         <div className="min-w-0 space-y-4">

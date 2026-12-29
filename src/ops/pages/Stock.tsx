@@ -3,7 +3,7 @@ import { useAiReview } from "@/ops/lib/ai"
 import { LINKS, stockBrief } from "@/ops/lib/aiData"
 import { useMemo, useState } from "react"
 import { Link } from "react-router-dom"
-import { ArrowUpDown, Boxes, ClipboardList, Info, PackageMinus, Plus, ShoppingCart, TriangleAlert } from "lucide-react"
+import { ArrowUpDown, Boxes, ClipboardList, Info, PackageMinus, Plus, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
 import { LoadError, PageTitle } from "@/ops/Layout"
 import { useData } from "@/ops/lib/api"
@@ -58,7 +58,6 @@ export default function Stock() {
       <PageTitle title="Stock" sub={<>What's in storage, what the next trips need, and what's dating out.{data && <> {data.lastCount ? `Last shelf count: ${shortDate(data.lastCount)} (${daysBetween(data.lastCount, today())} days ago).` : "No shelf count yet."}</>}</>}>
         <PageActions main={<Button disabled={!data || data.missingSql} onClick={() => setDialog("count")}><ClipboardList /> Count storage</Button>}>
           {data && ai.button}
-          <Button variant="outline" asChild><Link to={p("/shopping")}><ShoppingCart /> Shopping list</Link></Button>
           <Button variant="outline" asChild><Link to={p("/stock/log")}><Plus /> Log stock</Link></Button>
           <Button variant="outline" disabled={!data || data.missingSql} onClick={() => setDialog("bought")}><Boxes /> Add bought</Button>
         </PageActions>

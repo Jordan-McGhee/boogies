@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
 import { AlertTriangle, BellRing, CalendarClock, CircleCheck, ClipboardList, FileText, Inbox, PackageX, ShoppingCart, TrendingDown, TrendingUp, WifiOff } from "lucide-react"
+import { PageActions } from "@/ops/components/PageMenu"
+import { PageTitle } from "@/ops/Layout"
 import { listParOverrides, useData, type Machine } from "@/ops/lib/api"
 import { loadStock, parFor, stockSummary } from "@/ops/lib/stock"
 import { parTotals } from "@/ops/lib/parCalc"
 import { VerticalIcon } from "@/ops/lib/verticals"
 import type { LucideIcon } from "lucide-react"
-import { addDays, daysBetween, shortDate, today } from "@/ops/lib/format"
+import { addDays, daysBetween, shortDate, today, todayLong } from "@/ops/lib/format"
 import { getSettings, loadMoney, monthLabel, moneyNeeds, saveChecks, usd, type MoneyData, type SalesDay } from "@/ops/lib/money"
 import { AiFindings } from "@/ops/components/Ai"
 import { aiReview, useAiReview, type Finding } from "@/ops/lib/ai"
@@ -172,7 +174,7 @@ function Machines({ machines, vtm }: { machines: Machine[]; vtm: VtmMachine[] })
   )
 }
 
-export default function HomeDashboard({ machines, left, right }: { machines: Machine[]; left?: React.ReactNode; right?: React.ReactNode }) {
+export default function HomeDashboard({ machines, notices, left, right }: { machines: Machine[]; notices?: React.ReactNode; left?: React.ReactNode; right?: React.ReactNode }) {
   const money = useData(async () => { try { return await loadMoney() } catch (e) { if (missingTable(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e))) return null; throw e } })
   const vtm = useData(listVtm)
   const stock = useData(async () => { try { return await loadStock() } catch { return null } })
@@ -216,12 +218,12 @@ export default function HomeDashboard({ machines, left, right }: { machines: Mac
   const ready = !!d && !money.loading && !vtm.loading && !stock.loading
 
   return (
+    <>
+    <PageTitle title="Home" sub={todayLong()}>{ready && <PageActions>{ai.button}</PageActions>}</PageTitle>
+    {notices}
     <div className="mb-6 space-y-6">
-      <div className="flex flex-wrap items-start gap-4">
-        {d && <MondayDigest d={d} ready={ready} brief={brief} />}
-        <div className="ml-auto">{ready && ai.button}</div>
-      </div>
       {ai.panel}
+      {d && <MondayDigest d={d} ready={ready} brief={brief} />}
       {d && <MoneyTiles d={d} compact />}
       {money.data === null && !money.loading && !money.error && (
         <p className="flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
@@ -241,6 +243,7 @@ export default function HomeDashboard({ machines, left, right }: { machines: Mac
         </div>
       </div>
     </div>
+    </>
   )
 }
 
@@ -270,7 +273,7 @@ function MondayDigest({ d, ready, brief }: { d: MoneyData; ready: boolean; brief
   }, [ready, digest, monday, make])
   if (!digest && !state.busy && !state.error) return null
   return (
-    <AiFindings className="mb-0 min-w-0 flex-1 basis-[28rem]" title={`Monday digest · week of ${shortDate(digest?.week ?? monday)}`} busy={state.busy} error={state.error}
+    <AiFindings title={`Monday digest · week of ${shortDate(digest?.week ?? monday)}`} busy={state.busy} error={state.error}
       findings={state.busy ? null : digest?.findings ?? null} labels={new Map(LINKS.home.map((l) => [l.path, l.label]))} onRetry={make} />
   )
 }

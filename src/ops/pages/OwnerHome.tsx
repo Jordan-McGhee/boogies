@@ -2,10 +2,10 @@ import { useState } from "react"
 import { Link } from "react-router-dom"
 import { FileClock, PencilLine, Plus, CircleCheck, X } from "lucide-react"
 import { toast } from "sonner"
-import { LoadError, PageTitle } from "@/ops/Layout"
+import { LoadError } from "@/ops/Layout"
 import { notifs, useNotifs } from "@/ops/lib/notifs"
 import { listExpiring, listMachines, listOtherDrafts, listTrips, markPaid, useData, type TripDraft } from "@/ops/lib/api"
-import { EXPIRY_WINDOW_DAYS, addDays, daysBetween, longDate, money, shortDate, today, todayLong, tsDay, when } from "@/ops/lib/format"
+import { EXPIRY_WINDOW_DAYS, addDays, daysBetween, longDate, money, shortDate, today, tsDay, when } from "@/ops/lib/format"
 import { appPath, dbLink, p } from "@/ops/lib/paths"
 import { TextLink } from "@/ops/components/TextLink"
 import { useMember } from "@/ops/lib/auth"
@@ -125,7 +125,7 @@ export default function OwnerHome() {
 
   return (
     <>
-      <PageTitle title="Home" sub={todayLong()} />
+      <HomeDashboard machines={machines.data ?? []} notices={<>
       {editNote && (
         <Alert className="relative mb-6 border-[#5c4a1e] bg-[#1f1a10] pr-12 text-[#fefdd3]">
           <PencilLine />
@@ -146,8 +146,7 @@ export default function OwnerHome() {
       )}
 
       {!!drafts.data?.length && <InProgress drafts={drafts.data} venue={(id) => machines.data?.find((m) => m.id === id)?.name ?? ""} />}
-
-      <HomeDashboard machines={machines.data ?? []} right={<>{owedCard}{expiringCard}</>} />
+      </>} right={<>{owedCard}{expiringCard}</>} />
     </>
   )
 }

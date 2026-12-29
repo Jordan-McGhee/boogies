@@ -2,7 +2,8 @@ import { useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import { BellRing, Check, ChevronLeft, Eye, Flag, Percent, Pencil, Plus, Route, StickyNote, Trash2, UserRound } from "lucide-react"
 import { toast } from "sonner"
-import { LoadError } from "@/ops/Layout"
+import { PageActions } from "@/ops/components/PageMenu"
+import { LoadError, PageTitle } from "@/ops/Layout"
 import { signedPhotoUrls, useData } from "@/ops/lib/api"
 import { CHECK_DAYS, commissionText, compareAround, deleteEntry, holidaysBetween, listAccountTrips, listEntries, loadAccounts, openReminders, reminderTitle, saveAccountDetails, setReminderDone, sharedEntryIds, type Account, type AccountTrip, type Entry, type EntryKind } from "@/ops/lib/accounts"
 import { addDays, fullDate, longDate, plural, shortDate, today, tsDay } from "@/ops/lib/format"
@@ -235,13 +236,9 @@ export default function AccountPage() {
   return (
     <>
       {back}
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="text-2xl font-bold md:text-3xl">{a.name}</h1>
-          <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-muted-foreground"><Icon className="size-4 text-primary" aria-hidden="true" />{VERTICALS.find(([v]) => v === a.vertical)![1]} · {a.machines.length > 1 ? a.machines.map((m) => m.name).join(", ") : a.machines[0].type}{a.opened ? ` · Open since ${a.opened.slice(0, 4) === t.slice(0, 4) ? shortDate(a.opened) : fullDate(a.opened)}` : ""}</p>
-        </div>
-        <Button size="lg" className="w-full sm:w-auto" onClick={() => setDialog({})}><Plus /> Add entry</Button>
-      </div>
+      <PageTitle title={a.name} sub={<span className="flex flex-wrap items-center gap-x-1.5"><Icon className="size-4 text-primary" aria-hidden="true" />{VERTICALS.find(([v]) => v === a.vertical)![1]} · {a.machines.length > 1 ? a.machines.map((m) => m.name).join(", ") : a.machines[0].type}{a.opened ? ` · Open since ${a.opened.slice(0, 4) === t.slice(0, 4) ? shortDate(a.opened) : fullDate(a.opened)}` : ""}</span>}>
+        <PageActions main={<Button onClick={() => setDialog({})}><Plus /> Add entry</Button>} />
+      </PageTitle>
 
       <div className="space-y-6">
         <Card className="gap-4">

@@ -1,11 +1,12 @@
 import { useState } from "react"
+import { PageActions } from "@/ops/components/PageMenu"
 import { useAiReview } from "@/ops/lib/ai"
 import { LINKS, parBrief } from "@/ops/lib/aiData"
 import { listVtm } from "@/ops/lib/vtm"
 import { useSearchParams } from "react-router-dom"
 import { ChevronDown, Info, Pencil, RefreshCw, RotateCcw } from "lucide-react"
 import { toast } from "sonner"
-import { LoadError } from "@/ops/Layout"
+import { LoadError, PageTitle } from "@/ops/Layout"
 import { fetchParSales, listMachines, listParOverrides, setParOverride, useData, type Machine, type ParMachine } from "@/ops/lib/api"
 import { parTotals, rowsFor, type ParRow as Row, type ParStatus as Status, type When } from "@/ops/lib/parCalc"
 import { daysBetween, shortDate, today } from "@/ops/lib/format"
@@ -15,7 +16,7 @@ import { Button } from "@/ops/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ops/ui/collapsible"
 import { Skeleton } from "@/ops/ui/skeleton"
 import { Spinner } from "@/ops/ui/spinner"
-import ParVtm from "@/ops/pages/ParVtm"
+import ParVtm, { type ParHead } from "@/ops/pages/ParVtm"
 import { VerticalSwitch } from "@/ops/components/VerticalSwitch"
 import type { Vertical } from "@/ops/lib/verticals"
 
@@ -180,24 +181,20 @@ export default function ParLevels() {
   const vtmData = useData(async () => (owner ? listVtm() : []), [owner])
   const ai = useAiReview("par", () => parBrief(machines, sales.data ?? {}, overrides, vtmData.data ?? []), LINKS.par)
   const err = ms.error || sales.error
+  const head: ParHead = (sub, refresh, loading) => <>
+    <PageTitle title="Par levels" sub={sub}>
+      <PageActions>
+        {owner && sales.data && ai.button}
+        <Button variant="outline" onClick={refresh} disabled={loading}>{loading ? <Spinner /> : <RefreshCw />} Refresh</Button>
+        <VerticalSwitch value={vert} onChange={(v) => setVert(v as Vertical)} />
+      </PageActions>
+    </PageTitle>
+    {ai.panel}
+  </>
   return (
     <div>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="text-2xl leading-none md:text-3xl">Par levels</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          {owner && sales.data && ai.button}
-          <VerticalSwitch value={vert} onChange={(v) => setVert(v as Vertical)} />
-        </div>
-      </div>
-      {ai.panel && <div className="mt-4">{ai.panel}</div>}
-      {vert === "nicotine" ? <div className="mt-4"><ParVtm bare /></div> : <>
-      <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-        <p className="max-w-2xl text-sm text-muted-foreground">A rough estimate of what’s left in each machine: a full machine minus what HaHa says sold since the last logged restock.</p>
-        <Button variant="outline" onClick={() => sales.reload()} disabled={sales.loading}>
-          {sales.loading ? <Spinner /> : <RefreshCw />} Refresh
-        </Button>
-      </div>
-
+      {vert === "nicotine" ? <ParVtm head={head} /> : <>
+      {head("A rough estimate of what’s left in each machine: a full machine minus what HaHa says sold since the last logged restock.", () => sales.reload(), sales.loading)}
       {err && <div className="mt-4"><LoadError message={err} retry={() => (ms.error ? ms.reload() : sales.reload())} /></div>}
 
       <div className="mt-6 grid grid-cols-2 gap-3 xl:grid-cols-4" role="group" aria-label="Machines">
