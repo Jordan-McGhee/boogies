@@ -4,6 +4,7 @@ import { useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import { CalendarDays, Info, Pencil, Receipt, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
+import { PageActions } from "@/ops/components/PageMenu"
 import { SelectMenu } from "@/ops/components/SelectMenu"
 import { cn } from "@/lib/utils"
 import { LoadError, PageTitle } from "@/ops/Layout"
@@ -67,10 +68,10 @@ export default function Shopping() {
         {data.shopDay !== null ? <>For <b className="text-foreground">{fullDate(nextShopDay(data.shopDay)!)}</b> · </> : null}
         Covers every machine through its next trip, at the last price you paid.
       </> : "What to buy before the next trips."}>
-        <div className="flex flex-wrap items-center gap-2">
+        <PageActions>
           {data && <ShopDay value={data.shopDay} onSaved={d.reload} />}
           {ai.button}
-        </div>
+        </PageActions>
       </PageTitle>
 
       {d.error && <LoadError message={d.error} retry={d.reload} />}

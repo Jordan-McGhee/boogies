@@ -1,13 +1,12 @@
 // Par page, nicotine & tobacco half: real stock per aisle from VTM (no estimating needed).
 import { useState } from "react"
-import { RefreshCw, WifiOff } from "lucide-react"
+import type { ReactNode } from "react"
+import { WifiOff } from "lucide-react"
 import { LoadError } from "@/ops/Layout"
 import { useData } from "@/ops/lib/api"
 import { aisleStatus, listVtm, vtmName, type AisleStatus, type VtmAisle, type VtmMachine } from "@/ops/lib/vtm"
 import { cn } from "@/lib/utils"
-import { Button } from "@/ops/ui/button"
 import { Skeleton } from "@/ops/ui/skeleton"
-import { Spinner } from "@/ops/ui/spinner"
 
 const STATUS: Record<AisleStatus, [string, string]> = {
   fault: ["Fault", "border-[#7a2a2a] bg-[#4a1717] text-[#ff9b9b]"],
@@ -80,26 +79,24 @@ function AisleRow({ a }: { a: VtmAisle }) {
   )
 }
 
-export default function ParVtm({ bare }: { bare?: boolean }) {
+/** The page heading, drawn by Par levels so its buttons sit in the same spot for both verticals. */
+export type ParHead = (sub: ReactNode, refresh: () => void, loading: boolean) => ReactNode
+
+export default function ParVtm({ head }: { head: ParHead }) {
   const q = useData(listVtm)
   const [pick, setPick] = useState<string | null>(null)
   const [shortOnly, setShortOnly] = useState(false)
   const list = q.data ?? []
   const m = list.find((x) => x.machine_no === pick) ?? list[0]
   const updated = list.reduce<string | null>((a, x) => (!a || x.updated_at > a ? x.updated_at : a), null)
-  if (!q.loading && !q.error && !list.length) return bare ? <p className="py-8 text-center text-sm text-muted-foreground">No nicotine machines linked to VTM yet.</p> : null
+  const title = head(`Real counts from VTM, aisle by aisle. Copied every hour${updated ? `, last ${ago(updated)}` : ""}.`, () => q.reload(), q.loading)
+  if (!q.loading && !q.error && !list.length) return <>{title}<p className="py-8 text-center text-sm text-muted-foreground">No nicotine machines linked to VTM yet.</p></>
   const rows = (m?.aisles ?? []).filter((a) => !shortOnly || aisleStatus(a) !== "ok")
     .sort((a, b) => RANK[aisleStatus(a)] - RANK[aisleStatus(b)] || a.aisle_no - b.aisle_no)
 
   return (
-    <section className={bare ? "" : "mt-12"} aria-labelledby={bare ? undefined : "vtm-title"} aria-label={bare ? "Nicotine & tobacco" : undefined}>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          {!bare && <h2 id="vtm-title" className="text-3xl leading-none md:text-4xl">Nicotine &amp; tobacco</h2>}
-          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Real counts from VTM, aisle by aisle. Copied every hour{updated && `, last ${ago(updated)}`}.</p>
-        </div>
-        <Button variant="outline" onClick={() => q.reload()} disabled={q.loading}>{q.loading ? <Spinner /> : <RefreshCw />} Refresh</Button>
-      </div>
+    <section aria-label="Nicotine & tobacco">
+      {title}
       {q.error && <div className="mt-4"><LoadError message={q.error} retry={q.reload} /></div>}
       <div className="mt-6 grid grid-cols-2 gap-3 xl:grid-cols-4" role="group" aria-label="Nicotine machines">
         {q.loading && !q.data ? [0, 1, 2, 3].map((i) => <Skeleton key={i} className="shimmer h-36 rounded-xl" />)

@@ -215,10 +215,10 @@ export function Logo({ big }: { big?: boolean }) {
 }
 export function PageTitle({ title, sub, children }: { title: string; sub?: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div>
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4 md:flex-nowrap md:items-start">
+      <div className="min-w-0 md:min-w-40 md:flex-1">
         <h1 className="text-2xl font-bold md:text-3xl">{title}</h1>
-        {sub && <p className="mt-1 text-sm text-muted-foreground">{sub}</p>}
+        {sub && <div className="mt-1 text-sm text-muted-foreground">{sub}</div>}
       </div>
       {children}
     </div>

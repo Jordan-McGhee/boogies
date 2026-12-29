@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { ChevronDown, CircleAlert, Printer, RefreshCw, ListChecks, MapPin, Refrigerator, LayoutGrid, Plus } from "lucide-react"
 import { toast } from "sonner"
+import { PageActions } from "@/ops/components/PageMenu"
 import { LoadError, PageTitle } from "@/ops/Layout"
 import { MachinePicker } from "@/ops/components/MachinePicker"
 import { DatePicker } from "@/ops/components/DatePicker"
@@ -171,10 +172,10 @@ export default function PackPlanner() {
   return (
     <>
       <PageTitle title="What to pack" sub="Each machine counts sales from 12 AM on the day of its last restock. Change a date and it recounts.">
-        <div className="no-print flex gap-2">
+        <PageActions>
           <Button variant="outline" onClick={() => setCombined(!combined)}>{combined ? <><LayoutGrid /> By machine</> : <><ListChecks /> Combined</>}</Button>
           <Button variant="outline" onClick={() => window.print()}><Printer /> Print</Button>
-        </div>
+        </PageActions>
       </PageTitle>
       {ms.error && <div className="mb-4"><LoadError message={ms.error} retry={ms.reload} /></div>}
       <ExpiringSoon className="no-print mb-6" venue={(id) => ms.data?.find((m) => m.id === id)?.name ?? ""} />

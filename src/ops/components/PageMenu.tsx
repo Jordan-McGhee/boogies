@@ -31,6 +31,6 @@ export function PageMenu({ tabs }: { tabs: PageTab[] }) {
 }
 
 /** The buttons at the top right of a page. On a phone they're one row to swipe, with the main one first. */
-export function PageActions({ children, main }: { children: ReactNode; main: ReactNode }) {
-  return <div className={cn("flex gap-2 max-md:w-[calc(100%+2rem)]", SCROLL)}><div className="contents max-md:[&>*]:order-first">{main}</div><div className="contents md:[&>*]:order-first">{children}</div></div>
+export function PageActions({ children, main }: { children?: ReactNode; main?: ReactNode }) {
+  return <div className={cn("no-print flex gap-2 max-md:w-[calc(100%+2rem)] md:min-w-0", SCROLL)}><div className="contents max-md:[&>*]:order-first">{main}</div><div className="contents md:[&>*]:order-first">{children}</div></div>
 }
