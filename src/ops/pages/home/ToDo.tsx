@@ -4,14 +4,15 @@ import { Link } from "react-router-dom"
 import { ChevronDown, CircleCheck, Pencil, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
+import { TextLink } from "@/ops/components/TextLink"
 import { DatePicker } from "@/ops/components/DatePicker"
 import { useData } from "@/ops/lib/api"
 import { setReminderDone } from "@/ops/lib/accounts"
 import { daysBetween, longDate, shortDate, today } from "@/ops/lib/format"
 import { p } from "@/ops/lib/paths"
-import { addTodo, deleteTodo, doneDay, listTodos, setTodoDone, todoGroup, updateTodo, type Group, type Todo } from "@/ops/lib/todos"
+import { addTodo, deleteTodo, listTodos, setTodoDone, todoGroup, updateTodo, type Group, type Todo } from "@/ops/lib/todos"
 import { Button } from "@/ops/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ops/ui/card"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/ops/ui/card"
 import { Checkbox } from "@/ops/ui/checkbox"
 import { Input } from "@/ops/ui/input"
 import { Skeleton } from "@/ops/ui/skeleton"
@@ -33,11 +34,10 @@ export function ToDo({ items, loading, reloadReminders }: { items: AutoItem[]; l
   const [due, setDue] = useState("")
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
-  const [open, setOpen] = useState({ auto: false, later: false, done: false })
+  const [open, setOpen] = useState({ auto: false, later: false })
   const toggle = (k: keyof typeof open) => setOpen((o) => ({ ...o, [k]: !o[k] }))
 
-  const mine = (todos.data ?? []).filter((t) => !t.done_at)
-  const done = (todos.data ?? []).filter((t) => t.done_at)
+  const mine = todos.data ?? []
   const of = (g: Group) => mine.filter((t) => todoGroup(t) === g).sort((a, b) => (a.due_on ?? "9999").localeCompare(b.due_on ?? "9999"))
   const isNow = (i: AutoItem) => !!i.urgent || !!i.reminder
   const autoNow = items.filter(isNow), auto = items.filter((i) => !isNow(i))
@@ -84,6 +84,7 @@ export function ToDo({ items, loading, reloadReminders }: { items: AutoItem[]; l
       <CardHeader>
         <CardTitle className="flex items-center gap-2">Boogie's To Do {count > 0 && <span className="rounded-full bg-secondary px-2 py-0.5 text-2xs font-bold tracking-normal text-primary" aria-label={`${count} to do now`}>{count}</span>}</CardTitle>
         <CardDescription>Tick off your own tasks. Items with a button clear once the work is done.</CardDescription>
+        <CardAction><TextLink to="/completed">Completed</TextLink></CardAction>
       </CardHeader>
       <CardContent>
         <form onSubmit={add} className="flex flex-wrap gap-2">
@@ -106,19 +107,8 @@ export function ToDo({ items, loading, reloadReminders }: { items: AutoItem[]; l
         <div className="flex flex-wrap gap-x-5">
           {auto.length > AUTO_SHOWN && <More open={open.auto} onClick={() => toggle("auto")}>{open.auto ? "Show fewer" : `${auto.length - AUTO_SHOWN} more from ops`}</More>}
           {later.length > 0 && <More open={open.later} onClick={() => toggle("later")}>Later · {later.length}</More>}
-          {done.length > 0 && <More open={open.done} onClick={() => toggle("done")}>Done this week · {done.length}</More>}
         </div>
         {open.later && later.length > 0 && <Section title="Later">{later.map(mineRow)}</Section>}
-        {open.done && done.length > 0 && (
-          <Section title="Done this week">
-            {done.map((t) => (
-              <li key={t.id} className="flex items-center gap-3 py-2.5 text-sm text-muted-foreground">
-                <Checkbox className="size-5" checked aria-label={`Put back: ${t.body}`} onCheckedChange={async () => { try { await setTodoDone(t.id, false); await todos.reload() } catch (x) { fail(x) } }} />
-                <span className="min-w-0 flex-1 break-words line-through">{t.body}</span><span className="shrink-0 text-xs">{shortDate(doneDay(t))}</span>
-              </li>
-            ))}
-          </Section>
-        )}
       </CardContent>
     </Card>
   )

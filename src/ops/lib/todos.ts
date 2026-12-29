@@ -1,21 +1,16 @@
 // Boogie's To Do: tasks the owner types in. Automatic items (bills, receipts, stock) aren't stored
 // here; Home works those out from live data. Owner only (row level security enforces it).
 import { supabase } from "@/ops/lib/supabase"
-import { addDays, tsDay, today } from "@/ops/lib/format"
+import { addDays, today } from "@/ops/lib/format"
 
 export type Todo = { id: string; body: string; due_on: string | null; done_at: string | null; created_at: string }
 const SELECT = "id, body, due_on, done_at, created_at"
-export const DONE_DAYS = 7
 
-/** Every open task, plus the ones finished in the last week. */
+/** Every open task. Finished ones are on the Completed page. */
 export async function listTodos(): Promise<Todo[]> {
-  const [open, done] = await Promise.all([
-    supabase.from("ops_todos").select(SELECT).is("done_at", null).order("created_at", { ascending: false }).limit(500),
-    supabase.from("ops_todos").select(SELECT).gte("done_at", addDays(today(), -DONE_DAYS)).order("done_at", { ascending: false }).limit(50),
-  ])
-  if (open.error) throw open.error
-  if (done.error) throw done.error
-  return [...(open.data as Todo[]), ...(done.data as Todo[])]
+  const { data, error } = await supabase.from("ops_todos").select(SELECT).is("done_at", null).order("created_at", { ascending: false }).limit(1000)
+  if (error) throw error
+  return data as Todo[]
 }
 
 export async function addTodo(body: string, due_on: string | null) {
@@ -40,4 +35,3 @@ export type Group = "now" | "next" | "later"
 /** Now = due or overdue. Next = no date, or due within a week. Later = further out. */
 export const todoGroup = (t: Pick<Todo, "due_on">, now = today()): Group =>
   !t.due_on ? "next" : t.due_on <= now ? "now" : t.due_on <= addDays(now, 7) ? "next" : "later"
-export const doneDay = (t: Todo) => tsDay(t.done_at!)
