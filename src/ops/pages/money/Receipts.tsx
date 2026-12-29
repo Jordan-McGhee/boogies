@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { SelectMenu } from "@/ops/components/SelectMenu"
 import { AiTag } from "@/ops/components/Ai"
 import { Input } from "@/ops/ui/input"
 import { Pager } from "@/ops/components/Paged"
@@ -18,7 +19,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Spinner } from "@/ops/ui/spinner"
 import { ToggleGroup, ToggleGroupItem } from "@/ops/ui/toggle-group"
 import { CatSelect } from "./parts"
-import { selectCls, useMoney } from "@/ops/lib/moneyUi"
+import { useMoney } from "@/ops/lib/moneyUi"
 import { useMember } from "@/ops/lib/auth"
 import { p } from "@/ops/lib/paths"
 import { PHOTOS_PDF, useFileDrop } from "@/ops/lib/fileDrop"
@@ -217,10 +218,10 @@ function ReceiptSheet({ r, onClose, onSaved, products }: { r: Receipt | null; on
             </div>
             <div className="space-y-1.5">
               <p className="text-2xs font-bold uppercase tracking-widest text-muted-foreground">Matching charge</p>
-              <select aria-label="Matching charge" className={cn(selectCls, "w-full")} value={txn ?? ""} onChange={(e) => setTxn(e.target.value || null)}>
+              <SelectMenu aria-label="Matching charge" className="w-full" value={txn ?? ""} onChange={(e) => setTxn(e.target.value || null)}>
                 <option value="">Not in the ledger yet</option>
                 {near.map((t) => <option key={t.id} value={t.id}>{shortDate(t.posted_on)} · {usd(t.amount, true)} · {t.description.slice(0, 34)} · {acct(t.account_id)}</option>)}
-              </select>
+              </SelectMenu>
               {!txn && <p className="text-xs text-muted-foreground">Card charges show up after you upload that card's statement. You can link it then.</p>}
             </div>
             {lines.length > 0 && (
@@ -238,10 +239,10 @@ function ReceiptSheet({ r, onClose, onSaved, products }: { r: Receipt | null; on
                         })()}
                       </span>
                       <span className="tabular-nums">{usd(l.amount, true)}</span>
-                      <select aria-label={`Type for ${l.name}`} value={l.type} onChange={(e) => setLines(lines.map((x, k) => k === i ? { ...x, type: e.target.value as ReceiptLine["type"] } : x))}
+                      <SelectMenu aria-label={`Type for ${l.name}`} value={l.type} onChange={(e) => setLines(lines.map((x, k) => k === i ? { ...x, type: e.target.value as ReceiptLine["type"] } : x))}
                         className={cn("h-7 w-24 rounded-md border-0 px-1.5 text-xs font-semibold capitalize [&>option]:bg-card", TYPE_CLS[l.type])}>
                         {TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
-                      </select>
+                      </SelectMenu>
                     </div>
                   ))}
                 </div>

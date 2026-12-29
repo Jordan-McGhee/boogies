@@ -1,12 +1,11 @@
 import { useState } from "react"
 import { FileText, Trash2 } from "lucide-react"
 import { toast } from "sonner"
+import { SelectMenu } from "@/ops/components/SelectMenu"
 import { DropBox } from "@/ops/components/DropBox"
 import { CONTRACTS } from "@/ops/lib/fileDrop"
 import { receiptUrl } from "@/ops/lib/money"
-import { selectCls } from "@/ops/lib/moneyUi"
 import { deleteFile, FILE_KIND, fileUnder, placeFiles, type Contract, type ContractFile, type FileKind, type Unplaced } from "@/ops/lib/venue"
-import { cn } from "@/lib/utils"
 import { Button } from "@/ops/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/ops/ui/dialog"
 import { Input } from "@/ops/ui/input"
@@ -45,8 +44,8 @@ function PlaceDialog({ list, contracts, home, onClose, onDone }: { list: Unplace
           {rows.map((r, i) => (
             <div key={r.u.sha} className="grid gap-3 rounded-lg border p-3 sm:grid-cols-2">
               <div className="grid gap-1.5 sm:col-span-2"><Label htmlFor={`fn-${i}`}>Name</Label><Input id={`fn-${i}`} maxLength={160} value={r.name} onChange={(e) => set(i, { name: e.target.value })} className="h-11 text-base" /></div>
-              <div className="grid gap-1.5"><Label htmlFor={`fc-${i}`}>Account</Label><select id={`fc-${i}`} className={cn(selectCls, "h-11 w-full text-base")} value={r.contract_id} onChange={(e) => set(i, { contract_id: e.target.value })}><option value="" disabled>Pick one</option>{contracts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
-              <div className="grid gap-1.5"><Label htmlFor={`fk-${i}`}>What it is</Label><select id={`fk-${i}`} className={cn(selectCls, "h-11 w-full text-base")} value={r.kind} onChange={(e) => set(i, { kind: e.target.value as FileKind })}>{Object.entries(FILE_KIND).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+              <div className="grid gap-1.5"><Label htmlFor={`fc-${i}`}>Account</Label><SelectMenu id={`fc-${i}`} className="h-11 w-full" value={r.contract_id} onChange={(e) => set(i, { contract_id: e.target.value })}><option value="" disabled>Pick one</option>{contracts.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</SelectMenu></div>
+              <div className="grid gap-1.5"><Label htmlFor={`fk-${i}`}>What it is</Label><SelectMenu id={`fk-${i}`} className="h-11 w-full" value={r.kind} onChange={(e) => set(i, { kind: e.target.value as FileKind })}>{Object.entries(FILE_KIND).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</SelectMenu></div>
             </div>
           ))}
         </div>
