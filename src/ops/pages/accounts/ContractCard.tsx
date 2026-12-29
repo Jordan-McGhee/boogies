@@ -172,9 +172,10 @@ function Body({ c, accountId, v, onDone }: { c: Contract; accountId: string; v: 
     <>
       <Card>
         <CardHeader className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle>Contract</CardTitle>{others > 0 && <p className="text-sm text-muted-foreground">Shared by {c.machines.map((m) => siteLabel(c, m)).join(" and ")}, with one statement for {c.machines.length === 2 ? "both" : "all"}.</p>}</div>
-          <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => setDetails(true)}><Pencil /> Edit terms</Button><AddFiles contracts={v.contracts} home={c.id} onDone={onDone} /></div></CardHeader>
+          <Button variant="outline" onClick={() => setDetails(true)}><Pencil /> Edit terms</Button></CardHeader>
         <CardContent className="space-y-6">
-          <div className="space-y-2">{agreements.map((f) => <FileRow key={f.id} f={f} onDone={onDone} />)}{!agreements.length && <p className="text-sm text-muted-foreground">No contract file yet.</p>}</div>
+          <div className="space-y-2">{agreements.map((f) => <FileRow key={f.id} f={f} onDone={onDone} />)}{!agreements.length && <p className="text-sm text-muted-foreground">No contract file yet.</p>}
+            <AddFiles contracts={v.contracts} home={c.id} title="Drop files for this account here" onDone={onDone} /></div>
           <div className="rounded-lg border border-primary/50 bg-[#262013] p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 flex-1 basis-60"><p className="text-sm font-semibold text-primary">The deal</p>{deals.map((x) => <p key={x.text} className="mt-0.5 font-heading text-2xl font-bold leading-tight">{deals.length > 1 && `${x.machines.join(", ")}: `}{x.text}</p>)}</div>

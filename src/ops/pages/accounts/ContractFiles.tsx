@@ -1,6 +1,8 @@
-import { useRef, useState } from "react"
-import { FileText, FileUp, Trash2 } from "lucide-react"
+import { useState } from "react"
+import { FileText, Trash2 } from "lucide-react"
 import { toast } from "sonner"
+import { DropBox } from "@/ops/components/DropBox"
+import { CONTRACTS } from "@/ops/lib/fileDrop"
 import { receiptUrl } from "@/ops/lib/money"
 import { selectCls } from "@/ops/lib/moneyUi"
 import { deleteFile, FILE_KIND, fileUnder, placeFiles, type Contract, type ContractFile, type FileKind, type Unplaced } from "@/ops/lib/venue"
@@ -54,14 +56,11 @@ function PlaceDialog({ list, contracts, home, onClose, onDone }: { list: Unplace
   )
 }
 
-/** Adds any number of files at once. Ones that ops is waiting for file themselves. */
-export function AddFiles({ contracts, home, label = "Add files", variant = "outline", onDone }: { contracts: Contract[]; home?: string; label?: string; variant?: "outline" | "default"; onDone: () => void }) {
-  const ref = useRef<HTMLInputElement>(null)
+/** Drop box that adds any number of files at once. Ones that ops is waiting for file themselves. */
+export function AddFiles({ contracts, home, title = "Drop contracts and statements here", sub, onDone }: { contracts: Contract[]; home?: string; title?: string; sub?: string; onDone: () => void }) {
   const [busy, setBusy] = useState(false)
   const [unknown, setUnknown] = useState<Unplaced[]>([])
-  const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = [...(e.target.files ?? [])]; e.target.value = ""
-    if (!files.length) return
+  const add = async (files: File[]) => {
     setBusy(true)
     try {
       const r = await placeFiles(files, contracts)
@@ -73,8 +72,7 @@ export function AddFiles({ contracts, home, label = "Add files", variant = "outl
   }
   return (
     <>
-      <input ref={ref} type="file" multiple accept="application/pdf,image/jpeg,image/png,image/webp,image/heic" className="hidden" onChange={pick} />
-      <Button variant={variant} disabled={busy} onClick={() => ref.current?.click()}>{busy ? <Spinner /> : <FileUp />} {label}</Button>
+      <DropBox title={title} sub={sub} accept={CONTRACTS} onFiles={add} busy={busy} />
       {unknown.length > 0 && <PlaceDialog list={unknown} contracts={contracts} home={home} onClose={() => setUnknown([])} onDone={onDone} />}
     </>
   )

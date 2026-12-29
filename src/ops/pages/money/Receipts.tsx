@@ -21,6 +21,7 @@ import { CatSelect } from "./parts"
 import { selectCls, useMoney } from "@/ops/lib/moneyUi"
 import { useMember } from "@/ops/lib/auth"
 import { p } from "@/ops/lib/paths"
+import { PHOTOS_PDF, useFileDrop } from "@/ops/lib/fileDrop"
 import { lastShoppingMiles, logShoppingRun, shoppingRunOn } from "@/ops/lib/shoppingRuns"
 
 const STATUS: Record<Receipt["status"], [string, string]> = {
@@ -40,7 +41,6 @@ export default function Receipts() {
   const products = useData(listProducts)
   const [filter, setFilter] = useState("open")
   const [open, setOpen] = useState<Receipt | null>(null)
-  const [drag, setDrag] = useState(false)
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const reading = d.receipts.some((r) => r.status === "reading")
@@ -53,13 +53,14 @@ export default function Receipts() {
   }, [reading, reload])
 
   const add = async (files: File[]) => {
-    files = files.filter((f) => f.type.startsWith("image/") || f.type === "application/pdf")
     if (!files.length) return
     setBusy(true)
     try { await addReceipts(files, "upload", products.data ?? await listProducts()); toast.success(`${files.length} added`, { description: "Reading now." }); await reload() }
     catch (e) { toast.error("Couldn't upload", { description: e instanceof Error ? e.message : String(e) }) }
     finally { setBusy(false) }
   }
+
+  const { over, bind } = useFileDrop({ accept: PHOTOS_PDF, onFiles: add, disabled: busy })
 
   const [q, setQ] = useState("")
   const list = d.receipts.filter((r) => (filter === "all" || (filter === "open" ? ["reading", "review", "error"].includes(r.status) : ["done", "personal"].includes(r.status)))
@@ -71,11 +72,10 @@ export default function Receipts() {
   return (
     <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
       <div className="space-y-4">
-        <input ref={input} type="file" accept="image/*,application/pdf" multiple className="hidden" onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; void add(f) }} />
+        <input ref={input} type="file" accept={PHOTOS_PDF} multiple className="hidden" onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; void add(f) }} />
         <button type="button" onClick={() => input.current?.click()}
-          onDragOver={(e) => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
-          onDrop={(e) => { e.preventDefault(); setDrag(false); void add([...e.dataTransfer.files]) }}
-          className={cn("flex w-full flex-col items-center gap-2 rounded-xl border-2 border-dashed border-primary/40 bg-card px-4 py-8 text-center normal-case tracking-normal hover:bg-secondary/40", drag && "bg-secondary/60")}>
+          {...bind}
+          className={cn("flex w-full flex-col items-center gap-2 rounded-xl border-2 border-dashed border-primary/40 bg-card px-4 py-8 text-center normal-case tracking-normal hover:bg-secondary/40", over && "border-primary bg-primary/10")}>
           {busy ? <Spinner className="size-7 text-primary" /> : <Upload className="size-7 text-primary" />}
           <span className="font-heading text-lg font-bold uppercase tracking-wider">Drop receipts here</span>
           <span className="text-xs text-muted-foreground">Photos or PDFs, as many as you like. No tagging needed.</span>
