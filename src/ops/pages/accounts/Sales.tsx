@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { ChevronDown } from "lucide-react"
+import { ArrowDownWideNarrow, CalendarDays, Layers, MapPin, TrendingDown, TrendingUp } from "lucide-react"
 import { LoadError, PageTitle } from "@/ops/Layout"
+import { FilterMenu } from "@/ops/components/Filters"
 import { useData } from "@/ops/lib/api"
 import { niceMax, plural } from "@/ops/lib/format"
 import { buildReport, busyTimes, dayText, hourText, loadSalesData, matches, rankItems, WEEKDAYS, type Change, type Filters, type Measure, type Period, type Report, type SalesData } from "@/ops/lib/salesReport"
-import { VERTICALS, type Vertical } from "@/ops/lib/verticals"
+import { VerticalIcon, VERTICALS, type Vertical } from "@/ops/lib/verticals"
 import { AccountTabs } from "@/ops/pages/accounts/parts"
+import { Button } from "@/ops/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/ops/ui/card"
 import { Skeleton } from "@/ops/ui/skeleton"
 import { cn } from "@/lib/utils"
@@ -40,17 +42,6 @@ function usePhone() {
     return () => q.removeEventListener("change", f)
   }, [])
   return on
-}
-
-function Pick<T extends string>({ label, value, onChange, options, className }: { label: string; value: T; onChange: (v: T) => void; options: readonly (readonly [T, string])[]; className?: string }) {
-  return (
-    <label className={cn("relative block min-w-0", className)}>
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as T)} className="h-11 w-full cursor-pointer appearance-none truncate rounded-md border border-input bg-card pl-2.5 pr-7 text-base font-semibold text-foreground md:h-9 md:text-sm">
-        {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
-      </select>
-      <ChevronDown className="pointer-events-none absolute right-2 top-1/2 size-4 -translate-y-1/2 text-primary" />
-    </label>
-  )
 }
 
 function Delta({ value, empty = "–" }: { value: Change; empty?: string }) {
@@ -97,7 +88,7 @@ function Trend({ r, phone }: { r: Report; phone: boolean }) {
   const [box, w] = useWidth()
   const [hover, setHover] = useState<number | null>(null)
   const { bars, unit } = r
-  const L = 46, T = 30, H = phone ? 160 : 200, base = T + H
+  const L = phone ? 56 : 46, T = 30, H = phone ? 160 : 200, base = T + H
   const step = Math.max(1, (w - L) / Math.max(1, bars.length)), bw = Math.min(26, Math.max(3, step * 0.62))
   const top = niceMax(Math.max(10, ...bars.map((b) => (b.mini + b.nicotine) / 100))) * 100
   const y = (v: number) => base - (v / top) * H
@@ -161,7 +152,7 @@ function Trend({ r, phone }: { r: Report; phone: boolean }) {
   )
 }
 
-function Ranking({ d, r, v, slow, by, className }: { d: SalesData; r: Report; v: Vertical; slow: boolean; by: Measure; className?: string }) {
+function Ranking({ d, r, v, slow, by, wide, className }: { d: SalesData; r: Report; v: Vertical; slow: boolean; by: Measure; /** Two columns of items: one type fills the page. */ wide: boolean; className?: string }) {
   const { rows, max, missingCost } = useMemo(() => rankItems(d, r, v, slow, by, r.types.length > 1 ? 6 : 10), [d, r, v, slow, by])
   const sub = slow ? (v === "nicotine" ? "In your machines now, fewest first" : "Sold in the last 13 weeks, fewest first")
     : { sales: "By sales, tax included", units: "By units sold", profit: "By profit after what you paid for the product" }[by]
@@ -176,7 +167,7 @@ function Ranking({ d, r, v, slow, by, className }: { d: SalesData; r: Report; v:
       <CardHeader><CardTitle>{slow ? "Slowest" : "Best sellers"}: {TYPE[v]}</CardTitle><CardDescription>{sub}</CardDescription></CardHeader>
       <CardContent>
         {rows.length === 0 && <p className="text-sm text-muted-foreground">Nothing sold in this period.</p>}
-        <ol className="space-y-3">
+        <ol className={cn("grid grid-cols-1 gap-x-8 gap-y-3", wide && "lg:grid-flow-col lg:grid-cols-2 lg:grid-rows-5")}>
           {rows.map((x) => {
             const val = x.t[by]
             const bits = slow
@@ -238,9 +229,15 @@ const TD = "border-b py-2.5 text-right align-top text-sm tabular-nums"
 
 function Tables({ r, loc, pick }: { r: Report; loc: string; pick: (id: string) => void }) {
   const years = new Set(r.months.map((m) => dayText(m.start, { year: "numeric" }))).size > 1
+  // As many months as there are places, so the two cards end together. The rest are a tap away.
+  const [all, setAll] = useState(false)
+  const one = r.places.length === 1, rows = one ? 12 : Math.max(4, r.places.length + 1)
+  // Not worth a button to hide a month or two.
+  const fit = r.months.length <= rows + 2 ? r.months.length : rows
+  const months = all ? r.months : r.months.slice(0, fit)
   return (
-    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-      <Card>
+    <div className={cn("grid grid-cols-1 gap-4", !one && "lg:grid-cols-2")}>
+      {!one && <Card>
         <CardHeader><CardTitle>By location</CardTitle><CardDescription>{r.prev ? `Change is vs ${r.vs}.` : "Since each one opened."} Pick a name to see only that one.</CardDescription></CardHeader>
         <CardContent>
           <table className="w-full table-fixed border-separate border-spacing-0 [&_tbody_tr:last-child>*]:border-b-0">
@@ -258,19 +255,20 @@ function Tables({ r, loc, pick }: { r: Report; loc: string; pick: (id: string) =
             ))}</tbody>
           </table>
         </CardContent>
-      </Card>
+      </Card>}
       <Card>
         <CardHeader><CardTitle>Month by month</CardTitle><CardDescription>“Same locations” only counts places already open when the month before began, so new machines don’t hide a slowdown.</CardDescription></CardHeader>
         <CardContent>
           <table className="w-full table-fixed border-separate border-spacing-0 [&_tbody_tr:last-child>*]:border-b-0">
             <thead><tr><th scope="col" className={cn(TH, "w-[34%]")}>Month</th><th scope="col" className={TH}>Sales</th><th scope="col" className={TH}>Change</th><th scope="col" className={cn(TH, "w-[25%]")}>Same locations</th></tr></thead>
-            <tbody>{r.months.map((m) => (
+            <tbody>{months.map((m) => (
               <tr key={m.start}>
                 <th scope="row" className={cn(TD, "text-left font-semibold")}>{dayText(m.start, { month: "long", ...(years ? { year: "numeric" } : {}) })}{m.note && <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{m.note}</span>}</th>
                 <td className={cn(TD, "font-bold")}>{usd0(m.sales)}</td><td className={TD}><Delta value={m.change} /></td><td className={TD}><Delta value={m.same} /></td>
               </tr>
             ))}</tbody>
           </table>
+          {r.months.length > fit && <Button variant="outline" size="sm" className="mt-3" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${r.months.length} months`}</Button>}
         </CardContent>
       </Card>
     </div>
@@ -289,7 +287,7 @@ export default function Sales() {
   // A new view starts with nothing pointed at.
   const view = `${f.period} ${f.type} ${f.loc}`
   const periods: [Period, string][] = [["4w", phone ? "4 weeks" : "Last 4 weeks"], ["13w", phone ? "13 weeks" : "Last 13 weeks"], ["month", "This month"], ["all", "All time"]]
-  const types: [Filters["type"], string][] = [["both", phone ? "Both" : "Both types"], ...VERTICALS.map(([v, label, , short]): [Vertical, string] => [v, phone ? short : label])]
+  const types: [Filters["type"], string][] = [["both", "Both"], ...VERTICALS.map(([v, label, , short]): [Vertical, string] => [v, phone ? short : label])]
   // A venue with several machines gets a line of its own above them.
   const places = useMemo(() => {
     const ls = (d?.locs ?? []).filter((l) => matches(l, { type: f.type, loc: "all" }))
@@ -305,10 +303,10 @@ export default function Sales() {
       {!d && !q.error && <div className="space-y-4"><Skeleton className="h-10" /><Skeleton className="h-28" /><Skeleton className="h-72" /></div>}
       {d && r && (
         <div className="space-y-4">
-          <div className="flex gap-2">
-            <Pick label="Period" value={f.period} onChange={(period) => setF({ ...f, period })} options={periods} className="flex-[1.15] md:w-44 md:flex-none" />
-            <Pick label="Type of machine" value={f.type} onChange={(type) => setF({ ...f, type, loc: "all" })} options={types} className="flex-1 md:w-48 md:flex-none" />
-            <Pick label="Location" value={f.loc} onChange={(loc) => setF({ ...f, loc })} options={places} className="flex-[1.35] md:w-48 md:flex-none" />
+          <div className="flex min-w-0 items-center gap-2">
+            <FilterMenu label="Period" icon={CalendarDays} active value={f.period} onPick={(period) => setF({ ...f, period })} options={periods} className="shrink-0" />
+            <FilterMenu label="Vertical" icon={f.type === "both" ? Layers : VerticalIcon[f.type]} active={f.type !== "both"} value={f.type} onPick={(type) => setF({ ...f, type, loc: "all" })} options={types} text={f.type === "both" && !phone ? "Both verticals" : undefined} className="shrink-0" />
+            <FilterMenu label="Location" icon={MapPin} active={f.loc !== "all"} value={f.loc} onPick={(loc) => setF({ ...f, loc })} options={places} />
           </div>
           {d.noMini && <p className="rounded-lg border border-dashed border-warning/40 bg-warning/5 px-3 py-2 text-xs text-warning">Mini market sales aren’t in yet, so this only shows nicotine machines. They load on the first hourly sync after the mini market SQL file is run.</p>}
           {r.locs.length === 0 ? <Card><CardContent><p className="text-sm text-muted-foreground">No sales to show yet.</p></CardContent></Card> : <>
@@ -316,15 +314,15 @@ export default function Sales() {
             <Trend key={view} r={r} phone={phone} />
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 pt-2">
               <h2 className="text-xl">What sells and when</h2>
-              <div className="flex gap-2 max-md:w-full">
-                <Pick label="Best or slowest" value={slow ? "slow" : "best"} onChange={(v) => setSlow(v === "slow")} options={[["best", "Best sellers"], ["slow", "Slowest"]]} className="flex-1 md:w-36 md:flex-none" />
-                <Pick label="Rank by" value={by} onChange={setBy} options={[["sales", "By sales"], ["units", "By units"], ["profit", "By profit"]]} className="flex-1 md:w-32 md:flex-none" />
+              <div className="flex gap-2">
+                <FilterMenu label="Show" icon={slow ? TrendingDown : TrendingUp} value={slow ? "slow" : "best"} onPick={(v) => setSlow(v === "slow")} options={[["best", "Best sellers"], ["slow", "Slowest"]]} />
+                <FilterMenu label="Rank by" icon={ArrowDownWideNarrow} value={by} onPick={setBy} options={[["sales", "By sales"], ["units", "By units"], ["profit", "By profit"]]} />
               </div>
             </div>
-            {/* Phones read type by type; wide screens put the two lists side by side, then the two time charts. */}
-            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+            {/* Phones read type by type; wide screens put the two lists side by side, then the two time charts. One type alone gets full-width cards. */}
+            <div className={cn("grid grid-cols-1 gap-4", r.types.length > 1 && "lg:grid-cols-2")}>
               {r.types.map((v, i) => [
-                <Ranking key={`${v}-items`} d={d} r={r} v={v} slow={slow} by={by} className={r.types.length > 1 ? (i ? "lg:order-2" : "lg:order-1") : ""} />,
+                <Ranking key={`${v}-items`} d={d} r={r} v={v} slow={slow} by={by} wide={r.types.length === 1} className={r.types.length > 1 ? (i ? "lg:order-2" : "lg:order-1") : ""} />,
                 <Busy key={`${v}-times-${view}`} r={r} v={v} phone={phone} className={r.types.length > 1 ? (i ? "lg:order-4" : "lg:order-3") : ""} />,
               ])}
             </div>

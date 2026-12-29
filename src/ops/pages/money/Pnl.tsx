@@ -1,5 +1,6 @@
 import { useState } from "react"
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Lock, LockOpen, Settings2 } from "lucide-react"
+import { CalendarDays, ChevronLeft, ChevronRight, Layers, Lock, LockOpen, Settings2 } from "lucide-react"
+import { FilterButton, FilterMenu } from "@/ops/components/Filters"
 import { Popover, PopoverContent, PopoverTrigger } from "@/ops/ui/popover"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
@@ -8,6 +9,7 @@ import { daysBetween, shortDate, today } from "@/ops/lib/format"
 import { useData, type Machine } from "@/ops/lib/api"
 import { addMonths, catKind, closeMonth, closedMonths, expensesBetween, loadHistory, machinePnl, machinePnlRange, monthEnd, monthLabel, monthShort, monthStart, reopenMonth, termsOn, usd, type MoneyData, type Receipt, type Terms, type Txn } from "@/ops/lib/money"
 import { dealText } from "@/ops/lib/venue"
+import { VerticalIcon, verticalOf } from "@/ops/lib/verticals"
 import { TextLink } from "@/ops/components/TextLink"
 import { Badge } from "@/ops/ui/badge"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ops/ui/collapsible"
@@ -79,7 +81,7 @@ export default function Pnl() {
       {/* One row on every screen (Jordan, 12-27): period dropdown, vertical dropdown, then machine terms and close. */}
       <div className="flex min-w-0 items-center gap-2">
         <MonthPicker month={month} first={allMonths[allMonths.length - 1]} cur={cur} closed={closed.data ?? undefined} onPick={setMonth} />
-        <VerticalPicker value={vert} onPick={setVert} />
+        <FilterMenu label="Vertical" icon={vert === "all" ? Layers : VerticalIcon[verticalOf(vert)]} active={vert !== "all"} value={vert} onPick={setVert} options={VERTICALS} text={vert === "all" ? "Both verticals" : undefined} />
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {!isCurrent && !all && <Button variant={isClosed ? "outline" : "default"} disabled={busy} onClick={toggleClose} className="max-md:h-9 max-md:px-3 max-md:text-[0.75rem]">{busy ? <Spinner /> : isClosed ? <LockOpen /> : <Lock />} {isClosed ? "Reopen" : "Close"} {monthShort(month)}</Button>}
           <button type="button" aria-label="Machine terms" onClick={() => setTerms(true)} className="flex size-9 shrink-0 items-center justify-center rounded-full border text-muted-foreground hover:text-primary md:hidden"><Settings2 className="size-4" /></button>
@@ -260,9 +262,7 @@ function MonthPicker({ month, first, cur, closed, onPick, className }: { month: 
   return (
     <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setYear(Number((month === "all" ? cur : month).slice(0, 4))) }}>
       <PopoverTrigger asChild>
-        <button type="button" className={cn("flex h-9 min-w-0 items-center gap-1.5 rounded-md border border-primary/60 bg-card px-3 font-heading text-[0.75rem] font-semibold uppercase tracking-wider", className)}>
-          <CalendarDays className="size-4 shrink-0 text-primary" /><span className="truncate">{month === "all" ? "All time" : `${monthShort(month)} ${month.slice(0, 4)}${month === cur ? " · so far" : ""}`}</span><ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-        </button>
+        <FilterButton icon={CalendarDays} active className={className}>{month === "all" ? "All time" : `${monthShort(month)} ${month.slice(0, 4)}${month === cur ? " · so far" : ""}`}</FilterButton>
       </PopoverTrigger>
       <PopoverContent align="start" collisionPadding={16} className="w-[min(18rem,calc(100vw-2rem))] p-3">
         <button type="button" onClick={() => { onPick("all"); setOpen(false) }} className={cn("mb-2 flex h-9 w-full items-center justify-center rounded-md border font-heading text-[0.8125rem] font-semibold uppercase tracking-wider", month === "all" ? "border-transparent bg-primary text-primary-foreground" : "hover:bg-secondary")}>All time</button>
@@ -289,26 +289,6 @@ function MonthPicker({ month, first, cur, closed, onPick, className }: { month: 
 }
 
 const VERTICALS: [string, string][] = [["all", "Both"], ["mini_market", "Mini market"], ["nicotine_tobacco", "Nicotine & Tobacco"]]
-
-/** Phone vertical picker: Both, Mini market or Nicotine & Tobacco. */
-function VerticalPicker({ value, onPick }: { value: string; onPick: (v: string) => void }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button type="button" className="flex h-9 min-w-0 items-center gap-1.5 rounded-md border bg-card px-3 font-heading text-[0.75rem] font-semibold uppercase tracking-wider">
-          <span className="truncate">{value === "all" ? "Both verticals" : VERTICALS.find(([v]) => v === value)?.[1]}</span><ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent align="start" collisionPadding={16} className="w-56 p-1.5">
-        <p className="px-2 pb-1 pt-0.5 text-3xs font-bold uppercase tracking-widest text-muted-foreground">Vertical</p>
-        {VERTICALS.map(([v, l]) => (
-          <button key={v} type="button" onClick={() => { onPick(v); setOpen(false) }} className={cn("flex h-9 w-full items-center rounded-md px-2 font-heading text-[0.8125rem] font-semibold uppercase tracking-wider", value === v ? "bg-primary text-primary-foreground" : "hover:bg-secondary")}>{l}</button>
-        ))}
-      </PopoverContent>
-    </Popover>
-  )
-}
 
 /** All-time business costs: every categorized line since the first sale, plus this month's not-yet-charged costs. */
 function allTimeCosts(d: MoneyData, from: string, t: string) {
