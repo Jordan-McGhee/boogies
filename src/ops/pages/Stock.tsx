@@ -3,13 +3,13 @@ import { useAiReview } from "@/ops/lib/ai"
 import { LINKS, stockBrief } from "@/ops/lib/aiData"
 import { useMemo, useState } from "react"
 import { Link } from "react-router-dom"
-import { Boxes, ClipboardList, Info, Plus, ShoppingCart, TriangleAlert } from "lucide-react"
+import { Boxes, ClipboardList, Info, PackageMinus, Plus, ShoppingCart, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
 import { LoadError, PageTitle } from "@/ops/Layout"
 import { useData } from "@/ops/lib/api"
 import { daysBetween, fullDate, shortDate, today } from "@/ops/lib/format"
 import { p } from "@/ops/lib/paths"
-import { loadStock, saveMoves, setCaseUnits, type StockData, type StockRow, type StockStatus, type Vert } from "@/ops/lib/stock"
+import { loadStock, removeFromStorage, restartStocking, saveMoves, setCaseUnits, stopStocking, type PullReason, type StockData, type StockRow, type StockStatus, type Vert } from "@/ops/lib/stock"
 import { VerticalSwitch } from "@/ops/components/VerticalSwitch"
 import { DatePicker } from "@/ops/components/DatePicker"
 import type { Vertical } from "@/ops/lib/verticals"
@@ -45,6 +45,7 @@ export default function Stock() {
   const d = useData(loadStock)
   const [vert, setVert] = useState<Vertical | "all">("all")
   const [dialog, setDialog] = useState<"count" | "bought" | null>(null)
+  const [pull, setPull] = useState<StockRow | null>(null)
   const data = d.data
   const v = vertOf(vert)
   const rows = useMemo(() => (data?.rows ?? []).filter((r) => !v || r.vertical === v), [data, v])
@@ -79,15 +80,18 @@ export default function Stock() {
 
       {!data && d.loading && <div className="grid grid-cols-1 gap-4 md:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="shimmer h-44" />)}</div>}
       {data && <>
-        <div className="mb-6 grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="mb-6 grid grid-cols-1 items-start gap-4 md:grid-cols-2">
           <BuyCard rows={rows} counted={!!data.lastCount} />
-          <DatingCard data={data} />
+          <DatingCard data={data} reload={d.reload} />
+          <PulledCard data={data} vert={v} />
           <CostCard data={data} />
         </div>
-        <StorageTable rows={rows} reload={d.reload} />
+        <StorageTable rows={rows} reload={d.reload} onPull={setPull} />
+        <StoppedLine data={data} vert={v} reload={d.reload} />
         <HowCard data={data} />
       </>}
 
+      {pull && <PullDialog r={pull} onClose={() => setPull(null)} onSaved={async () => { setPull(null); await d.reload() }} />}
       {dialog && data && <MovesDialog mode={dialog} data={data} vert={v} onClose={() => setDialog(null)} onSaved={async () => { setDialog(null); await d.reload() }} />}
     </div>
   )
@@ -129,11 +133,28 @@ function BuyCard({ rows, counted }: { rows: StockRow[]; counted: boolean }) {
   )
 }
 
-function DatingCard({ data }: { data: StockData }) {
+function DatingCard({ data, reload }: { data: StockData; reload: () => Promise<void> }) {
+  const [busy, setBusy] = useState<string | null>(null)
+  const pullBatch = async (x: StockData["dating"][number]) => {
+    const r = data.rows.find((y) => y.vertical === "mini_market" && y.item === x.item)
+    if (!r) return
+    setBusy(x.id)
+    try {
+      const how = await removeFromStorage(r, Math.min(x.units, r.have ?? x.units), x.days < 0 ? "expired" : "other", [x.id])
+      toast.success(`Pulled ${x.units} ${x.name}`, { description: how === "pulled" ? "It's on Pulled and expired now." : "Storage updated. Run the pulled SQL to track pulls separately." })
+      await reload()
+    } catch (e) { toast.error("Couldn't pull it", { description: e instanceof Error ? e.message : String(e) }) }
+    finally { setBusy(null) }
+  }
   const line = (x: StockData["dating"][number]) => (
-    <div key={x.id} className="flex justify-between gap-3 py-2">
+    <div key={x.id} className="flex items-center justify-between gap-3 py-2">
       <span className="min-w-0"><span className="block truncate">{x.name}</span><span className="text-xs text-muted-foreground">{x.where}, {x.qty}</span></span>
-      <span className={cn("whitespace-nowrap", x.days < 0 ? "text-[#ff9b9b]" : "text-gold")}>{x.days < 0 ? `expired ${shortDate(x.expires_on)}` : shortDate(x.expires_on)}</span>
+      <span className="flex shrink-0 items-center gap-3">
+        <span className={cn("whitespace-nowrap", x.days < 0 ? "text-[#ff9b9b]" : "text-gold")}>{x.days < 0 ? `expired ${shortDate(x.expires_on)}` : shortDate(x.expires_on)}</span>
+        {x.item && data.rows.some((y) => y.vertical === "mini_market" && y.item === x.item) && (
+          <button type="button" disabled={busy === x.id} onClick={() => void pullBatch(x)} className="text-xs text-primary underline underline-offset-2 normal-case tracking-normal disabled:opacity-50">{busy === x.id ? "Pulling…" : "Pull"}</button>
+        )}
+      </span>
     </div>
   )
   return (
@@ -173,6 +194,147 @@ function CostCard({ data }: { data: StockData }) {
   )
 }
 
+const REASON: Record<PullReason, [string, string]> = {
+  expired: ["Expired", "border-[#7a2a2a] bg-[#4a1717] text-[#ff9b9b]"],
+  damaged: ["Damaged", "border-[#6b4a12] bg-[#3d2a0c] text-[#ffc46b]"],
+  stopped: ["Stopped selling", "border-[#3a3a3a] bg-[#222] text-[#b5ad9b]"],
+  other: ["Other", "border-[#3a3a3a] bg-[#222] text-[#b5ad9b]"],
+}
+
+function PulledCard({ data, vert }: { data: StockData; vert: Vert | null }) {
+  const list = data.pulled.filter((m) => !vert || m.vertical === vert)
+  const month = today().slice(0, 7)
+  const thisMonth = list.filter((m) => m.on_date.slice(0, 7) === month && m.reason !== "stopped").reduce((a, m) => a + m.qty, 0)
+  const line = (m: StockData["pulled"][number]) => {
+    const [l, cls] = REASON[(m.reason ?? "other") as PullReason] ?? REASON.other
+    return (
+      <div key={m.id} className="flex items-center justify-between gap-3 py-2">
+        <span className="min-w-0"><span className="block truncate">{m.name}</span><span className="text-xs text-muted-foreground">{shortDate(m.on_date)}{m.note ? ` · ${m.note}` : ""}</span></span>
+        <span className="flex shrink-0 items-center gap-2"><span className="tabular-nums">{m.qty}</span><span className={cn("whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-semibold", cls)}>{l}</span></span>
+      </div>
+    )
+  }
+  return (
+    <Card className={cn(CARD, "border-border")}>
+      <CardHeader><CardTitle className="text-gold">Pulled and expired</CardTitle>
+        <CardDescription>Stock taken out of storage and not sold, tracked on its own. Pull from Dating out or the Remove button in the table.</CardDescription>
+        {thisMonth > 0 && <CardAction><span className={cn("rounded-md border px-2 py-0.5 text-xs font-semibold", BADGE.short)}>{thisMonth} this month</span></CardAction>}
+      </CardHeader>
+      <CardContent className="flex flex-col divide-y text-sm">
+        {!list.length && <p className="text-muted-foreground">Nothing pulled yet.</p>}
+        {list.slice(0, SHOW).map(line)}
+        <ViewAll n={list.length} title="Pulled and expired">{list.map(line)}</ViewAll>
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Items you stopped selling, with a way to bring each back. */
+function StoppedLine({ data, vert, reload }: { data: StockData; vert: Vert | null; reload: () => Promise<void> }) {
+  const list = data.stopped.filter((x) => !vert || x.vertical === vert)
+  const [busy, setBusy] = useState<string | null>(null)
+  if (!list.length) return null
+  const back = async (x: StockData["stopped"][number]) => {
+    setBusy(x.item)
+    try { await restartStocking(x); toast.success(`${x.name} is back on Stock`); await reload() }
+    catch (e) { toast.error("Couldn't bring it back", { description: e instanceof Error ? e.message : String(e) }) }
+    finally { setBusy(null) }
+  }
+  return (
+    <p className="-mt-3 mb-6 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+      <span>No longer selling, hidden from Stock and the shopping list:</span>
+      {list.map((x) => (
+        <span key={x.vertical + x.item} className="flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-foreground">
+          {x.name}
+          <button type="button" disabled={busy === x.item} onClick={() => void back(x)} className="text-xs text-primary underline underline-offset-2 normal-case tracking-normal">{busy === x.item ? "…" : "Bring back"}</button>
+        </span>
+      ))}
+    </p>
+  )
+}
+
+function PullDialog({ r, onClose, onSaved }: { r: StockRow; onClose: () => void; onSaved: () => Promise<void> }) {
+  const [mode, setMode] = useState<"pull" | "stop">("pull")
+  const [reason, setReason] = useState<PullReason>("expired")
+  const [picked, setPicked] = useState<string[]>([])
+  const [qty, setQty] = useState("")
+  const [note, setNote] = useState("")
+  const [busy, setBusy] = useState(false)
+  const batches = r.batches ?? []
+  const fromBatches = batches.filter((b) => picked.includes(b.id)).reduce((a, b) => a + b.units, 0)
+  const n = qty.trim() ? Math.round(Number(qty)) : fromBatches
+  const toggle = (id: string) => { setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]); setQty("") }
+  const save = async () => {
+    setBusy(true)
+    try {
+      if (mode === "stop") {
+        await stopStocking(r, batches.map((b) => b.id))
+        toast.success(`Stopped selling ${r.name}`, { description: "Hidden from Stock and the shopping list. Bring it back from under the table." })
+      } else {
+        const how = await removeFromStorage(r, n, reason, picked, note)
+        toast.success(`Pulled ${n} ${r.name}`, { description: how === "pulled" ? "It's on Pulled and expired now." : "Storage updated. Run the pulled SQL to track pulls separately." })
+      }
+      await onSaved()
+    } catch (e) { toast.error("Couldn't save", { description: e instanceof Error ? e.message : String(e) }) }
+    finally { setBusy(false) }
+  }
+  const t = today()
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Remove from storage</DialogTitle>
+          <DialogDescription>{r.name}{r.have !== null ? ` · about ${r.have} in storage` : " · not counted yet"}</DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-2 gap-2">
+          {([["pull", "Pull some"], ["stop", "Stop selling it"]] as const).map(([k, l]) => (
+            <Button key={k} variant={mode === k ? "default" : "outline"} onClick={() => setMode(k)}>{l}</Button>
+          ))}
+        </div>
+        {mode === "pull" ? (
+          <div className="space-y-3 text-sm">
+            <div className="flex flex-wrap gap-2">
+              {(["expired", "damaged", "other"] as const).map((k) => (
+                <button key={k} type="button" onClick={() => setReason(k)} className={cn("rounded-md border px-3 py-1.5 text-xs font-semibold normal-case tracking-normal", reason === k ? "border-primary bg-primary/15 text-primary" : "text-muted-foreground")}>{REASON[k][0]}</button>
+              ))}
+            </div>
+            {batches.length > 0 && (
+              <div>
+                <p className="mb-1 text-xs text-muted-foreground">Batches in storage (from receipts and Log stock). Pick the ones you're pulling:</p>
+                <div className="divide-y rounded-md border">
+                  {batches.map((b) => {
+                    const gone = !!b.expires_on && b.expires_on < t
+                    return (
+                      <label key={b.id} className="flex cursor-pointer items-center gap-3 px-3 py-2">
+                        <input type="checkbox" checked={picked.includes(b.id)} onChange={() => toggle(b.id)} className="size-4 accent-[var(--color-primary)]" />
+                        <span className="flex-1">{b.units !== b.qty ? `${b.qty} case${b.qty === 1 ? "" : "s"} (${b.units})` : b.qty}{b.purchased_on ? ` · bought ${shortDate(b.purchased_on)}` : ""}</span>
+                        <span className={cn("text-xs", gone ? "text-[#ff9b9b]" : "text-muted-foreground")}>{b.expires_on ? `${gone ? "expired" : "expires"} ${shortDate(b.expires_on)}` : "no date"}</span>
+                      </label>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+            <label className="flex items-center justify-between gap-3">Single units pulled
+              <Input inputMode="numeric" aria-label="Units pulled" value={qty || (fromBatches ? String(fromBatches) : "")} onChange={(e) => setQty(e.target.value.replace(/[^0-9]/g, ""))} className="h-9 w-24 text-right" />
+            </label>
+            <Input placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value.slice(0, 300))} className="h-9" />
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {r.have ? `The ${r.have} left in storage are pulled as "Stopped selling". ` : ""}It's hidden from Stock, Buy before next run and the shopping list. You can bring it back from under the table any time.
+            {r.vertical === "mini_market" && " If it's still in a machine's layout on Par, set its par to 0 there too."}
+          </p>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button disabled={busy || (mode === "pull" && !(n > 0) && !picked.length)} onClick={save}>{busy && <Spinner />} {mode === "stop" ? "Stop selling" : `Pull ${n || ""}`}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function CaseCell({ r, reload }: { r: StockRow; reload: () => Promise<void> }) {
   const [v, setV] = useState(r.caseUnits ? String(r.caseUnits) : "")
   const [busy, setBusy] = useState(false)
@@ -194,7 +356,7 @@ function CaseCell({ r, reload }: { r: StockRow; reload: () => Promise<void> }) {
 type Sort = "status" | "name" | "expiry" | "bought"
 const SORTS: [Sort, string][] = [["status", "Needs it most"], ["name", "Name"], ["expiry", "Soonest expiry"], ["bought", "Last bought"]]
 
-function StorageTable({ rows: all, reload }: { rows: StockRow[]; reload: () => Promise<void> }) {
+function StorageTable({ rows: all, reload, onPull }: { rows: StockRow[]; reload: () => Promise<void>; onPull: (r: StockRow) => void }) {
   const [q, setQ] = useState("")
   const [sort, setSort] = useState<Sort>("status")
   const rows = useMemo(() => {
@@ -222,10 +384,10 @@ function StorageTable({ rows: all, reload }: { rows: StockRow[]; reload: () => P
           </label>
           <span className="ml-auto text-xs text-muted-foreground">{rows.length} product{rows.length === 1 ? "" : "s"}</span>
         </div>
-        <Table className="min-w-[760px]">
-          <TableHeader><TableRow><TableHead>Product</TableHead><TableHead className="text-right">In storage</TableHead><TableHead className="text-right">Need next trip</TableHead><TableHead>Covers</TableHead><TableHead>Soonest expiry</TableHead><TableHead>Units per case</TableHead><TableHead>Last bought</TableHead></TableRow></TableHeader>
+        <Table className="min-w-[800px]">
+          <TableHeader><TableRow><TableHead>Product</TableHead><TableHead className="text-right">In storage</TableHead><TableHead className="text-right">Need next trip</TableHead><TableHead>Covers</TableHead><TableHead>Soonest expiry</TableHead><TableHead>Units per case</TableHead><TableHead>Last bought</TableHead><TableHead><span className="sr-only">Remove</span></TableHead></TableRow></TableHeader>
           <TableBody>
-            {!rows.length && <TableRow><TableCell colSpan={7} className="text-muted-foreground">Nothing here yet.</TableCell></TableRow>}
+            {!rows.length && <TableRow><TableCell colSpan={8} className="text-muted-foreground">Nothing here yet.</TableCell></TableRow>}
             {paged.rows.map((r) => (
               <TableRow key={r.vertical + r.item}>
                 <TableCell>
@@ -233,12 +395,13 @@ function StorageTable({ rows: all, reload }: { rows: StockRow[]; reload: () => P
                   <p className="text-xs text-muted-foreground">{r.vertical === "mini_market" ? "Mini market" : r.pool ? "Nicotine · counted as one pool, any flavor fills a slot" : "Nicotine"}</p>
                   {r.pool && r.pool.length > 0 && <PoolDetails pool={r.pool} />}
                 </TableCell>
-                <TableCell className="text-right tabular-nums" title={r.count ? `Count ${r.count.qty} on ${shortDate(r.count.on_date)} + bought ${r.bought} − loaded ~${r.loaded}` : undefined}>{r.have ?? "—"}</TableCell>
+                <TableCell className="text-right tabular-nums" title={r.count ? `Count ${r.count.qty} on ${shortDate(r.count.on_date)} + bought ${r.bought} − loaded ~${r.loaded}${r.pulled ? ` − pulled ${r.pulled}` : ""}` : undefined}>{r.have ?? "—"}</TableCell>
                 <TableCell className="text-right tabular-nums">{r.need || "—"}</TableCell>
                 <TableCell><span className={cn("whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-semibold", BADGE[r.status])}>{label(r)}</span></TableCell>
                 <TableCell className="text-muted-foreground">{r.soonest ? fullDate(r.soonest) : "—"}</TableCell>
                 <TableCell><CaseCell r={r} reload={reload} /></TableCell>
                 <TableCell className="text-muted-foreground">{r.lastBought ? shortDate(r.lastBought) : "—"}</TableCell>
+                <TableCell className="text-right"><Button size="icon" variant="outline" aria-label={`Remove ${r.name} from storage`} title="Remove from storage" onClick={() => onPull(r)}><PackageMinus /></Button></TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -277,7 +440,7 @@ function HowCard({ data }: { data: StockData }) {
     <Card>
       <CardHeader><CardTitle>How "in storage" is figured</CardTitle></CardHeader>
       <CardContent className="space-y-2 text-sm text-muted-foreground">
-        <p>In storage = your last shelf count + what you bought since (Log stock, receipts you reviewed, Add bought) − what went into machines since.</p>
+        <p>In storage = your last shelf count + what you bought since (Log stock, receipts you reviewed, Add bought) − what went into machines since − what you pulled (expired, damaged).</p>
         <p>Trips don't record how many went in, so that last part is estimated: mini markets from HaHa sales up to each machine's last restock, nicotine from VTM units sold. Vapes are one pool: any flavor fills an empty vape slot, so storage counts all vapes together and lists top sellers to lean toward. Cigarettes and pouches stay by brand. It drifts, so count again every few weeks. Hover a number to see its parts.</p>
         {!data.vtmUnitsReady && <p className="text-warning">Nicotine sales per product start once the storage SQL is run and money-sync is redeployed. Until then nicotine storage doesn't go down as packs sell.</p>}
       </CardContent>
