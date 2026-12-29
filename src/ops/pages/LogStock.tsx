@@ -126,7 +126,7 @@ export default function LogStock() {
   const nameCell = (it: Item) => it.manual
     ? <Input aria-label="Product" placeholder="Product name" list="ops-products" value={it.name} className="h-10"
         onChange={(e) => update(it.key, { name: e.target.value, product: products.data?.find((x) => x.name.toLowerCase() === e.target.value.toLowerCase()) ?? null })} />
-    : <span className="font-medium">{it.name}{!it.product && <Badge variant="outline" className="ml-2 text-[10px]">New</Badge>}</span>
+    : <span className="font-medium">{it.name}{!it.product && <Badge variant="outline" className="ml-2 text-3xs">New</Badge>}</span>
 
   const expiryCell = (it: Item) => {
     const est = estimate(it)

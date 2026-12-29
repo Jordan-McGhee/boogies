@@ -113,7 +113,7 @@ function History({ account, entries, trips, shared, onEdit, onDelete }: { accoun
                 </span>
                 <div className="min-w-0 flex-1 pb-5">
                   <div className="flex items-start justify-between gap-3">
-                    <p className="min-w-0 whitespace-pre-line break-words pt-1 text-[15px] font-semibold leading-snug">{e ? e.body : i.type === "opened" ? "Opened" : "Restock"}</p>
+                    <p className="min-w-0 whitespace-pre-line break-words pt-1 text-[0.9375rem] font-semibold leading-snug">{e ? e.body : i.type === "opened" ? "Opened" : "Restock"}</p>
                     <span className="shrink-0 pt-1.5 text-xs text-muted-foreground">{i.day.slice(0, 4) === thisYear ? longDate(i.day) : fullDate(i.day)}</span>
                   </div>
                   {i.type === "opened" && <p className="text-sm text-muted-foreground">First day of sales. Added automatically.</p>}

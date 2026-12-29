@@ -111,7 +111,7 @@ function ExpiringCard({ machines, selected, items, onChange }: { machines: Machi
           <PopoverTrigger asChild><Button size="sm" className="w-full" disabled={!usable.length}><Plus /> Add item and date</Button></PopoverTrigger>
           <PopoverContent className="w-[min(92vw,22rem)] p-0" align="start">
             <div className="flex flex-wrap items-center gap-1.5 border-b p-2">
-              <span className="px-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">At</span>
+              <span className="px-1 text-3xs font-bold uppercase tracking-widest text-muted-foreground">At</span>
               {usable.map((m) => (
                 <button key={m.id} type="button" onClick={() => setMachine(m.id)}
                   className={`rounded-md border px-2.5 py-1 text-xs font-semibold ${machine === m.id ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted"}`}>{shortName(m.name)}</button>
@@ -301,7 +301,7 @@ function MachineNotes({ machines, picked, notes, pins, onChange }: {
               <span className="font-heading text-base font-bold uppercase tracking-wide text-primary">{m?.name ?? "Machine"}</span>
               <Toggle size="sm" variant="outline" pressed={pinned} aria-label={`Pin the ${m?.name ?? "machine"} note`}
                 onPressedChange={(v) => onChange({ pins: v ? [...pins, id] : pins.filter((x) => x !== id) })}
-                className="h-8 gap-1.5 text-[11px] font-bold uppercase tracking-wider data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">
+                className="h-8 gap-1.5 text-2xs font-bold uppercase tracking-wider data-[state=on]:border-primary data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">
                 <Pin className="size-3.5" /> {pinned ? "Pinned" : "Pin"}
               </Toggle>
             </div>

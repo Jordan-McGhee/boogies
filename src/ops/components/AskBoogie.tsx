@@ -137,7 +137,7 @@ function AskBoogieInner() {
     <div className="no-print">
       {open && (
         <section role="dialog" aria-label="Ask Boogie"
-          className="fixed inset-x-0 bottom-0 top-[70px] z-50 flex flex-col overflow-hidden rounded-t-2xl border border-primary bg-[#141414] shadow-2xl md:inset-x-auto md:bottom-[116px] md:right-[42px] md:top-auto md:h-[620px] md:max-h-[calc(100svh-140px)] md:w-[420px] md:rounded-2xl">
+          className="fixed inset-x-0 bottom-0 top-[70px] z-50 flex flex-col overflow-hidden rounded-t-2xl border border-primary bg-[#141414] shadow-2xl md:inset-x-auto md:bottom-[60px] md:right-[12px] md:top-auto md:h-[560px] md:max-h-[calc(100svh-84px)] md:w-[360px] md:rounded-2xl">
           <header className="flex items-center gap-3 border-b border-border px-4 py-3">
             {view !== "topics" && (
               <button type="button" onClick={() => setView("topics")} aria-label="Back to topics" className="-ml-1 flex size-8 items-center justify-center rounded-md text-muted-foreground hover:text-primary"><ChevronLeft className="size-5" /></button>
@@ -156,7 +156,7 @@ function AskBoogieInner() {
                 {topics === null && <p className="flex items-center gap-2 text-muted-foreground"><Spinner /> Looking at this page…</p>}
                 {topics && topics.length > 0 && (
                   <div>
-                    <h3 className="mb-2 font-heading text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">Spotted on this page</h3>
+                    <h3 className="mb-2 font-heading text-[0.8125rem] font-semibold uppercase tracking-wider text-muted-foreground">Spotted on this page</h3>
                     <div className="space-y-2">
                       {topics.map((t) => (
                         <button key={t.title} type="button" onClick={() => (t.ask.endsWith(" ") ? (setText(t.ask), setView("chat"), setTimeout(() => input.current?.focus(), 0)) : send(t.ask))}
@@ -168,7 +168,7 @@ function AskBoogieInner() {
                   </div>
                 )}
                 <div>
-                  <h3 className="mb-2 font-heading text-[13px] font-semibold uppercase tracking-wider text-muted-foreground">Common fixes</h3>
+                  <h3 className="mb-2 font-heading text-[0.8125rem] font-semibold uppercase tracking-wider text-muted-foreground">Common fixes</h3>
                   <div className="flex flex-wrap gap-2">
                     {COMMON.map((c) => (
                       <button key={c} type="button" onClick={() => { setText(c + ": "); setView("chat"); setTimeout(() => input.current?.focus(), 0) }}
@@ -236,7 +236,7 @@ function AskBoogieInner() {
 
       {showHint && (
         <button type="button" onClick={() => { setOpen(true); setView("topics") }}
-          className="fixed bottom-[58px] right-[114px] z-40 hidden items-center gap-2 rounded-md border border-primary bg-[#161616] py-2 pl-4 pr-2 text-sm font-semibold shadow-lg md:flex">
+          className="fixed bottom-[14px] right-[56px] z-40 hidden items-center gap-2 rounded-md border border-primary bg-[#161616] py-1 pl-3 pr-1 text-sm font-semibold shadow-lg md:flex">
           {count} thing{count === 1 ? "" : "s"} to fix on this page
           <span role="button" tabIndex={0} aria-label="Hide hint" onClick={(e) => { e.stopPropagation(); setHintOff(true); sessionStorage.setItem("ask-boogie-hint", "off") }} className="flex size-6 items-center justify-center rounded-full text-muted-foreground hover:text-foreground"><X className="size-3.5" /></span>
         </button>
@@ -244,9 +244,9 @@ function AskBoogieInner() {
 
       <button type="button" onClick={() => setOpen((o) => !o)} aria-label={open ? "Close Ask Boogie" : "Ask Boogie"} aria-expanded={open}
         style={{ background: RAYS, boxShadow: "0 12px 30px rgba(0,0,0,.6)" }}
-        className={cn("fixed bottom-[calc(env(safe-area-inset-bottom)+94px)] right-4 z-40 flex size-[66px] items-center justify-center overflow-hidden rounded-full border-2 border-[#fad458] md:bottom-[42px] md:right-[42px] md:size-[60px]", open && "max-md:hidden")}>
-        {open ? <X className="size-5 text-primary" strokeWidth={2.5} /> : <img src={boogie} alt="" className="block h-[37px] w-auto md:h-[38px]" />}
-        {!open && count > 0 && <span className="absolute right-1 top-1 flex size-5 items-center justify-center rounded-full bg-brand-pink text-[11px] font-bold text-[#121212] md:hidden">{count}</span>}
+        className={cn("fixed bottom-[calc(env(safe-area-inset-bottom)+94px)] right-4 z-40 flex size-[48px] items-center justify-center overflow-hidden rounded-full border-2 border-[#fad458] md:border md:bottom-[12px] md:right-[12px] md:size-[36px]", open && "max-md:hidden")}>
+        {open ? <X className="size-5 text-primary" strokeWidth={2.5} /> : <img src={boogie} alt="" className="block h-[27px] w-auto md:h-[22px]" />}
+        {!open && count > 0 && <span className="absolute right-0 top-0 flex size-4 items-center justify-center rounded-full bg-brand-pink text-2xs font-bold text-[#121212] md:hidden">{count}</span>}
       </button>
     </div>
   )
@@ -264,8 +264,8 @@ function ChangeCard({ m, onApply, onCancel, onUndo }: { m: Extract<Msg, { from: 
   const s = m.state
   return (
     <div className={cn("rounded-xl border bg-[#17140c] p-3", s === "cancelled" || s === "undone" ? "border-border opacity-70" : "border-primary")}>
-      <h4 className="mb-1.5 font-heading text-[13px] font-semibold uppercase tracking-wider text-primary">{m.changes!.length === 1 ? "1 change" : `${m.changes!.length} changes`}</h4>
-      <ul className="mb-3 list-disc space-y-1 pl-4 text-[13px]">{m.changes!.map((c, k) => <li key={k} className={cn(s === "undone" && "line-through")}>{c.label}</li>)}</ul>
+      <h4 className="mb-1.5 font-heading text-[0.8125rem] font-semibold uppercase tracking-wider text-primary">{m.changes!.length === 1 ? "1 change" : `${m.changes!.length} changes`}</h4>
+      <ul className="mb-3 list-disc space-y-1 pl-4 text-[0.8125rem]">{m.changes!.map((c, k) => <li key={k} className={cn(s === "undone" && "line-through")}>{c.label}</li>)}</ul>
       {(s === "open" || s === "applying") && (
         <div className="flex gap-2">
           <button type="button" onClick={onApply} disabled={s === "applying"} className="bg-gold flex h-9 items-center gap-1.5 rounded-md px-4 font-heading text-sm font-bold uppercase tracking-wider text-[#121212] disabled:opacity-60">

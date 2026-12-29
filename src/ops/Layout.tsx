@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useLayoutEffect, useState } from "react"
 import { NavLink, Outlet, useLocation } from "react-router-dom"
 import { PanelLeftClose, PanelLeftOpen, Home, PackageSearch, ClipboardPlus, Receipt, Route, Boxes, Bell, LogOut, MessageSquareHeart, Gauge, Landmark, Menu, ChevronRight, ShoppingCart, MapPin } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -41,6 +41,11 @@ export default function Layout() {
   const nav = owner ? OWNER : RESTOCKER
   const [slim, setSlim] = useState(() => localStorage.getItem("ops-sidebar") === "slim")
   const toggleSlim = () => setSlim((v) => { localStorage.setItem("ops-sidebar", v ? "full" : "slim"); return !v })
+  // Smaller type and spacing for the owner only; teammates (and View as) keep the regular size.
+  useLayoutEffect(() => {
+    document.documentElement.classList.toggle("ops-compact", owner)
+    return () => document.documentElement.classList.remove("ops-compact")
+  }, [owner])
   const unread = useNotifs(owner).filter((n) => !n.read_at).length
   const newReqs = newCount(useRequests(owner).list)
 
@@ -50,24 +55,36 @@ export default function Layout() {
     <div className="min-h-svh md:flex">
       {/* Desktop sidebar. Collapses to icons only (hover shows the name); the choice is kept on this device. */}
       <TooltipProvider>
-      <aside className={cn("no-print sticky top-0 hidden h-svh shrink-0 flex-col border-r border-border bg-[#191919] text-foreground transition-[width] duration-200 md:flex", slim ? "w-[76px] px-3 py-5" : "w-80 p-5")}>
-        <div className={cn("mb-8 flex items-center", slim ? "flex-col gap-3" : "gap-3")}>
-          {slim ? <img src={mascot} alt="Boogie's Ops" className="h-11 w-auto" /> : <Logo />}
-          <SideTip label={slim ? "Expand menu" : ""} slim={slim}>
-            <button type="button" onClick={toggleSlim} aria-label={slim ? "Expand menu" : "Collapse menu"} className={cn("flex size-9 items-center justify-center rounded-md text-[#d8d1bf] hover:bg-white/5 hover:text-[#fefdd3]", !slim && "ml-auto")}>
-              {slim ? <PanelLeftOpen className="size-5" /> : <PanelLeftClose className="size-5" />}
-            </button>
-          </SideTip>
-        </div>
+      <aside className={cn("no-print sticky top-0 hidden h-svh shrink-0 flex-col border-r border-border bg-[#191919] text-foreground transition-[width] duration-200 md:flex", owner ? (slim ? "w-14 px-2 py-4" : "w-52 px-3 py-4") : slim ? "w-[76px] px-3 py-5" : "w-80 p-5")}>
+        {owner ? (
+          // Boogie opens and closes the menu.
+          <div className={cn("mb-4 flex items-center gap-1.5", slim && "justify-center")}>
+            <SideTip label={slim ? "Expand menu" : "Collapse menu"} slim>
+              <button type="button" onClick={toggleSlim} aria-label={slim ? "Expand menu" : "Collapse menu"} aria-expanded={!slim} className="flex size-9 items-center justify-center rounded-md hover:bg-white/5">
+                <img src={mascot} alt="" className="h-7 w-auto" />
+              </button>
+            </SideTip>
+            {!slim && <Wordmark className="text-2xl" tag="rounded-sm px-1.5 text-xs leading-5" />}
+          </div>
+        ) : (
+          <div className={cn("mb-8 flex items-center", slim ? "flex-col gap-3" : "gap-3")}>
+            {slim ? <img src={mascot} alt="Boogie's Ops" className="h-11 w-auto" /> : <Logo />}
+            <SideTip label={slim ? "Expand menu" : ""} slim={slim}>
+              <button type="button" onClick={toggleSlim} aria-label={slim ? "Expand menu" : "Collapse menu"} className={cn("flex size-9 items-center justify-center rounded-md text-[#d8d1bf] hover:bg-white/5 hover:text-[#fefdd3]", !slim && "ml-auto")}>
+                {slim ? <PanelLeftOpen className="size-5" /> : <PanelLeftClose className="size-5" />}
+              </button>
+            </SideTip>
+          </div>
+        )}
         <nav className="flex flex-col gap-1">
           {nav.map(({ to, label, icon: Icon }) => (
             <SideTip key={to} label={label} slim={slim}>
               <NavLink to={p(to)} aria-label={slim ? label : undefined} className={({ isActive }) => cn(
-                "relative flex items-center gap-3 rounded-lg py-2.5 font-heading text-[17px] font-semibold uppercase tracking-wider transition-colors",
-                slim ? "justify-center px-0" : "px-3",
+                "relative flex items-center gap-3 rounded-lg font-heading font-semibold uppercase tracking-wider transition-colors",
+                owner ? "py-2 text-base" : "py-2.5 text-[1.0625rem]", slim ? "justify-center px-0" : "px-3",
                 isActive ? "bg-gold text-primary-foreground shadow-sm" : "text-[#d8d1bf] hover:bg-white/5 hover:text-[#fefdd3]")}>
                 <Icon className={slim ? "size-5" : "size-4"} />{!slim && label}
-                {to === "/requests" && newReqs > 0 && <span className={cn("rounded-full bg-brand-pink text-[11px] font-bold text-[#121212]", slim ? "absolute -right-1 -top-1 px-1.5" : "ml-auto px-2")}>{newReqs}</span>}
+                {to === "/requests" && newReqs > 0 && <span className={cn("rounded-full bg-brand-pink text-2xs font-bold text-[#121212]", slim ? "absolute -right-1 -top-1 px-1.5" : "ml-auto px-2")}>{newReqs}</span>}
               </NavLink>
             </SideTip>
           ))}
@@ -77,11 +94,11 @@ export default function Layout() {
         {owner && (
           <SideTip label="Notifications" slim={slim}>
             <NavLink to={p("/alerts")} aria-label={slim ? "Notifications" : undefined} className={({ isActive }) => cn(
-              "relative flex items-center gap-3 rounded-lg py-2.5 font-heading text-[17px] font-semibold uppercase tracking-wider transition-colors",
-              slim ? "justify-center px-0" : "px-3",
+              "relative flex items-center gap-3 rounded-lg font-heading font-semibold uppercase tracking-wider transition-colors",
+              owner ? "py-2 text-base" : "py-2.5 text-[1.0625rem]", slim ? "justify-center px-0" : "px-3",
               isActive ? "bg-gold text-primary-foreground shadow-sm" : "text-[#d8d1bf] hover:bg-white/5 hover:text-[#fefdd3]")}>
               <Bell className={slim ? "size-5" : "size-4"} />{!slim && "Notifications"}
-              {unread > 0 && <span className={cn("rounded-full bg-brand-pink text-[11px] font-bold text-[#121212]", slim ? "absolute -right-1 -top-1 px-1.5" : "ml-auto px-2")}>{unread}</span>}
+              {unread > 0 && <span className={cn("rounded-full bg-brand-pink text-2xs font-bold text-[#121212]", slim ? "absolute -right-1 -top-1 px-1.5" : "ml-auto px-2")}>{unread}</span>}
             </NavLink>
           </SideTip>
         )}
@@ -96,8 +113,8 @@ export default function Layout() {
 
       {/* Mobile header */}
       <header className="no-print sticky top-0 z-40 border-b border-border bg-[#191919] text-foreground shadow-md md:hidden">
-        <div className="flex h-16 items-center gap-2 px-4">
-          <Logo />
+        <div className={cn("flex items-center gap-2 px-4", owner ? "h-12" : "h-16")}>
+          {owner ? <span className="flex items-center gap-1.5"><img src={mascot} alt="" className="h-8 w-auto" /><Wordmark className="text-2xl" tag="rounded-sm px-1.5 text-xs leading-5" /></span> : <Logo />}
           <div className="ml-auto flex items-center gap-1">
             {owner && <NotifBell dark />}
             <button type="button" onClick={signOut} aria-label="Sign out" className="flex size-9 items-center justify-center rounded-md text-[#d8d1bf] hover:bg-white/5"><LogOut className="size-5" /></button>
@@ -105,7 +122,7 @@ export default function Layout() {
         </div>
       </header>
 
-      <main className="mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 pb-28 pt-5 md:px-10 md:pb-12 md:pt-10">
+      <main className={cn("mx-auto w-full min-w-0 max-w-6xl flex-1 px-4 pb-28 pt-5 md:px-10 md:pb-12 md:pt-10", owner && "max-w-[1320px] md:px-[56px] md:pt-8")}>
         <Outlet />
       </main>
 
@@ -126,9 +143,9 @@ function MobileNav({ nav, owner, newReqs }: { nav: NavItem[]; owner: boolean; ne
   const rest = owner ? nav.filter((n) => !OWNER_BAR.includes(n.to)) : []
   const inMore = rest.some((n) => pathname.startsWith(p(n.to)))
   const cols = bar.length + (rest.length ? 1 : 0)
-  const item = "flex h-16 flex-col items-center justify-center gap-1 text-[10px] font-semibold uppercase tracking-wide"
+  const item = "flex h-16 flex-col items-center justify-center gap-1 text-3xs font-semibold uppercase tracking-wide"
   const pill = (on: boolean) => cn("relative flex h-7 w-10 items-center justify-center rounded-full transition-colors", on && "bg-secondary")
-  const badge = (n: number) => n > 0 && <span className="absolute -right-0.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-pink px-1 text-[9px] font-bold text-[#121212]" aria-label={`${n} new`}>{n}</span>
+  const badge = (n: number) => n > 0 && <span className="absolute -right-0.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-pink px-1 text-[0.5625rem] font-bold text-[#121212]" aria-label={`${n} new`}>{n}</span>
   return (
     <>
       <nav className="no-print fixed inset-x-0 bottom-0 z-40 grid border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
@@ -150,9 +167,9 @@ function MobileNav({ nav, owner, newReqs }: { nav: NavItem[]; owner: boolean; ne
             <ViewAsPicker className="px-4 pb-3" onPicked={() => setMore(false)} />
             <div className="divide-y px-4">
               {rest.map(({ to, label, icon: Icon }) => (
-                <NavLink key={to} to={p(to)} onClick={() => setMore(false)} className={({ isActive }) => cn("flex items-center gap-3 py-3.5 font-heading text-[17px] font-semibold uppercase tracking-wider", isActive ? "text-primary" : "text-foreground")}>
+                <NavLink key={to} to={p(to)} onClick={() => setMore(false)} className={({ isActive }) => cn("flex items-center gap-3 py-3.5 font-heading text-[1.0625rem] font-semibold uppercase tracking-wider", isActive ? "text-primary" : "text-foreground")}>
                   <Icon className="size-5 text-primary" />{label}
-                  {to === "/requests" && newReqs > 0 && <span className="rounded-full bg-brand-pink px-2 text-[11px] font-bold text-[#121212]">{newReqs} new</span>}
+                  {to === "/requests" && newReqs > 0 && <span className="rounded-full bg-brand-pink px-2 text-2xs font-bold text-[#121212]">{newReqs} new</span>}
                   <ChevronRight className="ml-auto size-4 text-muted-foreground" />
                 </NavLink>
               ))}
@@ -176,11 +193,20 @@ function SideTip({ label, slim, children }: { label: string; slim: boolean; chil
   )
 }
 
+function Wordmark({ className, tag }: { className: string; tag: string }) {
+  return (
+    <>
+      <span className={cn("text-gold font-heading font-extrabold uppercase leading-none", className)}>Boogie’s</span>
+      <span className={cn("bg-gold rounded-md font-heading font-extrabold uppercase tracking-[0.12em] text-[#121212]", tag)}>Ops</span>
+    </>
+  )
+}
+
 export function Logo({ big }: { big?: boolean }) {
   return (
     <span className="flex items-center gap-2">
       <img src={mascot} alt="" className={big ? "h-16 w-auto shrink-0 sm:h-20" : "h-11 w-auto shrink-0"} />
-      <span className={cn("text-gold font-heading font-extrabold uppercase leading-none", big ? "text-5xl sm:text-6xl" : "text-[30px]")}>Boogie’s</span>
+      <span className={cn("text-gold font-heading font-extrabold uppercase leading-none", big ? "text-5xl sm:text-6xl" : "text-[1.875rem]")}>Boogie’s</span>
       <span className={big ? "bg-gold rounded-md px-2 font-heading text-lg font-extrabold uppercase leading-9 tracking-[0.12em] text-[#121212] sm:px-2.5 sm:text-2xl sm:leading-[3rem]" : "bg-gold rounded-md px-2 font-heading text-base font-extrabold uppercase leading-7 tracking-[0.12em] text-[#121212]"}>Ops</span>
     </span>
   )

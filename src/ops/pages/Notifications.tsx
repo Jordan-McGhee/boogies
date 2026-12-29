@@ -53,7 +53,7 @@ export function NotifBell({ dark }: { dark?: boolean }) {
       <SheetTrigger asChild>
         <Button variant="ghost" size="icon" aria-label={`Notifications, ${unread} unread`} className={cn("relative", dark && "text-[#d8d1bf] hover:bg-white/5 hover:text-primary")}>
           <Bell className="size-5" />
-          {unread > 0 && <span className="absolute -right-0.5 -top-0.5 flex size-5 items-center justify-center rounded-full bg-brand-pink text-[10px] font-bold text-[#121212]">{unread}</span>}
+          {unread > 0 && <span className="absolute -right-0.5 -top-0.5 flex size-5 items-center justify-center rounded-full bg-brand-pink text-3xs font-bold text-[#121212]">{unread}</span>}
         </Button>
       </SheetTrigger>
       <SheetContent className="w-full gap-0 sm:max-w-md">
@@ -88,8 +88,8 @@ export default function Notifications() {
       </PageTitle>
       <Tabs value={tab} onValueChange={setTab} className="mb-4">
         <TabsList>
-          <TabsTrigger value="all" className="text-[11px] font-bold">All <Badge variant="secondary" className="ml-1">{list.length}</Badge></TabsTrigger>
-          <TabsTrigger value="unread" className="text-[11px] font-bold">Unread <Badge variant="secondary" className="ml-1">{list.filter((n) => !n.read_at).length}</Badge></TabsTrigger>
+          <TabsTrigger value="all" className="text-2xs font-bold">All <Badge variant="secondary" className="ml-1">{list.length}</Badge></TabsTrigger>
+          <TabsTrigger value="unread" className="text-2xs font-bold">Unread <Badge variant="secondary" className="ml-1">{list.filter((n) => !n.read_at).length}</Badge></TabsTrigger>
         </TabsList>
       </Tabs>
       <StockAlerts />

@@ -59,12 +59,12 @@ function AisleRow({ a }: { a: VtmAisle }) {
   const st = aisleStatus(a)
   const [label, cls] = STATUS[st]
   const pct = a.max_stock ? a.current_stock / a.max_stock : 0
-  const badge = (extra: string) => <span className={cn("w-fit rounded-full border px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider", cls, extra)}>{label}</span>
+  const badge = (extra: string) => <span className={cn("w-fit rounded-full border px-2 py-0.5 text-2xs font-bold uppercase tracking-wider", cls, extra)}>{label}</span>
   return (
     <li className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2 border-t border-border px-4 py-3 md:grid-cols-[auto_minmax(0,1fr)_minmax(0,34%)_80px]">
       {a.image_url ? <img src={a.image_url} alt="" loading="lazy" className="size-10 rounded object-contain" /> : <span className="size-10 rounded bg-secondary" />}
       <div className="min-w-0">
-        <span className="block text-[15px]">{a.product_name ?? "Empty aisle"}</span>
+        <span className="block text-[0.9375rem]">{a.product_name ?? "Empty aisle"}</span>
         <span className="block text-xs text-muted-foreground">Aisle {a.aisle_no}{a.price != null && ` · $${Number(a.price).toFixed(2)}`} · alert at {a.alert_threshold}</span>
       </div>
       <div className="col-start-3 row-start-1 flex justify-end md:col-start-4">{badge("")}</div>
@@ -113,7 +113,7 @@ export default function ParVtm({ bare }: { bare?: boolean }) {
             <div role="radiogroup" aria-label="Filter aisles" className="ml-auto inline-flex rounded-lg border border-border bg-card p-0.5">
               {([[false, "All"], [true, `Low · ${totals(m).short}`]] as [boolean, string][]).map(([v, l]) => (
                 <button key={l} type="button" role="radio" aria-checked={shortOnly === v} onClick={() => setShortOnly(v)}
-                  className={cn("h-9 rounded-md px-3 font-heading text-[13px] font-bold tracking-wider transition-colors",
+                  className={cn("h-9 rounded-md px-3 font-heading text-[0.8125rem] font-bold tracking-wider transition-colors",
                     shortOnly === v ? "bg-gold text-primary-foreground" : "text-muted-foreground hover:text-accent-foreground")}>{l}</button>
               ))}
             </div>

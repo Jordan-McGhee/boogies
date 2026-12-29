@@ -33,7 +33,7 @@ export function PhotoPicker({ files, onChange, disabled, saved = [], onRemoveSav
       ))}
       <Button type="button" variant="outline" disabled={disabled} onClick={() => input.current?.click()}
         className="aspect-square h-auto flex-col gap-1 border-dashed border-primary/40 text-primary">
-        <Camera className="size-5" /><span className="text-[10px]">Add</span>
+        <Camera className="size-5" /><span className="text-3xs">Add</span>
       </Button>
       <input ref={input} type="file" accept="image/*" multiple hidden
         onChange={(e) => { onChange([...files, ...Array.from(e.target.files ?? [])]); e.target.value = "" }} />

@@ -40,7 +40,7 @@ function Groups({ items, owner, onCategory, flags }: { items: Item[]; owner: boo
   ]
   return <>{groups.map(([label, list]) => list.length > 0 && (
     <div key={label}>
-      <div className="bg-muted px-5 py-1.5 text-[11px] font-bold uppercase tracking-widest text-primary">{label}</div>
+      <div className="bg-muted px-5 py-1.5 text-2xs font-bold uppercase tracking-widest text-primary">{label}</div>
       {list.map((it) => (
         <label key={it.name} className="flex min-h-11 cursor-pointer items-center gap-3 px-5 text-sm hover:bg-muted/50 has-[[data-state=checked]]:text-muted-foreground has-[[data-state=checked]]:line-through">
           <span className="w-7 font-heading text-base font-bold text-foreground">{it.qty}</span>
@@ -49,7 +49,7 @@ function Groups({ items, owner, onCategory, flags }: { items: Item[]; owner: boo
             <span className="no-print flex gap-1">
               {(["drink", "snack"] as const).map((c) => (
                 <button key={c} type="button" onClick={(e) => { e.preventDefault(); onCategory(it, c) }}
-                  className="rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary hover:bg-secondary">{c}</button>
+                  className="rounded-md border px-2 py-0.5 text-3xs font-bold uppercase tracking-wider text-primary hover:bg-secondary">{c}</button>
               ))}
             </span>
           )}

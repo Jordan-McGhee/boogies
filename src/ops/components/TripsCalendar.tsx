@@ -20,7 +20,7 @@ type Names = (t: Trip) => string
 function Chip({ t, names, dot, onOpen }: { t: Trip; names: Names; dot: string | null; onOpen: () => void }) {
   return (
     <button type="button" onClick={onOpen} title={`${longDate(t.trip_date)} · ${names(t)}`}
-      className={cn("flex w-full items-center gap-1.5 truncate rounded-md px-1.5 py-1 text-left text-[11px] font-semibold normal-case leading-tight tracking-normal transition-colors",
+      className={cn("flex w-full items-center gap-1.5 truncate rounded-md px-1.5 py-1 text-left text-2xs font-semibold normal-case leading-tight tracking-normal transition-colors",
         t.kind === "nicotine_tobacco" ? "bg-pink-500/15 text-pink-200 hover:bg-pink-500/25" : t.kind === "shopping" ? "bg-sky-500/15 text-sky-200 hover:bg-sky-500/25" : "bg-secondary text-primary hover:bg-[#2f2a20]")}>
       {dot && <span className={cn("size-2 shrink-0 rounded-full", dot)} />}
       <span className="truncate">{names(t)}</span>
@@ -51,11 +51,11 @@ function TripSheet({ t, names, owner, onClose }: { t: Trip | null; names: Names;
             </div>
             <div className="grid grid-cols-3 divide-x rounded-xl border text-center">
               {[["Hours", String(t.hours)], ["Miles", String(t.miles)], [t.owner_trip ? "Tracked" : "Owed", money(t.owed)]].map(([k, v]) => (
-                <div key={k} className="py-3"><p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{k}</p><p className="font-heading text-xl font-bold">{v}</p></div>
+                <div key={k} className="py-3"><p className="text-3xs font-bold uppercase tracking-wider text-muted-foreground">{k}</p><p className="font-heading text-xl font-bold">{v}</p></div>
               ))}
             </div>
             {t.machine_ids.filter((m) => notes.data?.[m]).map((m) => (
-              <div key={m}><p className="text-[11px] font-bold uppercase tracking-wider text-primary">{machineName(m)} note</p><p className="whitespace-pre-line text-sm">{notes.data![m]}</p></div>
+              <div key={m}><p className="text-2xs font-bold uppercase tracking-wider text-primary">{machineName(m)} note</p><p className="whitespace-pre-line text-sm">{notes.data![m]}</p></div>
             ))}
             {t.notes && <div className="flex gap-2 text-sm"><StickyNote className="mt-0.5 size-4 shrink-0 text-primary" /><p className="whitespace-pre-line">{t.notes}</p></div>}
             <p className="flex items-center gap-2 text-sm text-muted-foreground"><Camera className="size-4" /> {plural(t.photo_count, "photo")}</p>
@@ -114,7 +114,7 @@ export function TripsCalendar({ trips, names, owner }: { trips: Trip[]; names: N
           </div>
         </div>
 
-        <div className="grid grid-cols-7 border-b bg-muted text-center text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+        <div className="grid grid-cols-7 border-b bg-muted text-center text-3xs font-bold uppercase tracking-widest text-muted-foreground">
           {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => <div key={d} className="py-2">{d}</div>)}
         </div>
         <CardContent className="grid grid-cols-7 p-0">

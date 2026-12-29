@@ -131,7 +131,7 @@ function Stat({ label, value, sub }: { label: string; value: string; sub: React.
 }
 
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
-  return <button type="button" aria-pressed={on} onClick={onClick} className={cn("h-10 rounded-md border px-4 font-heading text-[13px] font-bold uppercase tracking-wider",
+  return <button type="button" aria-pressed={on} onClick={onClick} className={cn("h-10 rounded-md border px-4 font-heading text-[0.8125rem] font-bold uppercase tracking-wider",
     on ? "border-primary bg-gold text-primary-foreground" : "border-[#3d2f12] bg-card text-muted-foreground hover:text-foreground")}>{children}</button>
 }
 
@@ -157,7 +157,7 @@ function StoreBlock({ store, lines, onTick, onEdit, canSave }: { store: string; 
             <span className="w-14 shrink-0 text-right font-heading text-2xl font-bold tabular-nums text-primary md:w-10 md:text-xl">{l.packs}</span>
             <div className="min-w-0 flex-1">
               <p className={cn("flex flex-wrap items-center gap-x-2 gap-y-0.5 font-medium", l.ticked && "line-through")}>
-                <span className={cn("rounded border px-1.5 py-px text-[10px] font-bold uppercase tracking-wider", TAG[l.vertical])}>{TAG_LABEL[l.vertical]}</span>
+                <span className={cn("rounded border px-1.5 py-px text-3xs font-bold uppercase tracking-wider", TAG[l.vertical])}>{TAG_LABEL[l.vertical]}</span>
                 {l.name}
               </p>
               <p className="text-xs text-muted-foreground">

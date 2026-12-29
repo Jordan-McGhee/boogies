@@ -81,7 +81,7 @@ export default function Pnl() {
         <MonthPicker month={month} first={allMonths[allMonths.length - 1]} cur={cur} closed={closed.data ?? undefined} onPick={setMonth} />
         <VerticalPicker value={vert} onPick={setVert} />
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          {!isCurrent && !all && <Button variant={isClosed ? "outline" : "default"} disabled={busy} onClick={toggleClose} className="max-md:h-9 max-md:px-3 max-md:text-[12px]">{busy ? <Spinner /> : isClosed ? <LockOpen /> : <Lock />} {isClosed ? "Reopen" : "Close"} {monthShort(month)}</Button>}
+          {!isCurrent && !all && <Button variant={isClosed ? "outline" : "default"} disabled={busy} onClick={toggleClose} className="max-md:h-9 max-md:px-3 max-md:text-[0.75rem]">{busy ? <Spinner /> : isClosed ? <LockOpen /> : <Lock />} {isClosed ? "Reopen" : "Close"} {monthShort(month)}</Button>}
           <button type="button" aria-label="Machine terms" onClick={() => setTerms(true)} className="flex size-9 shrink-0 items-center justify-center rounded-full border text-muted-foreground hover:text-primary md:hidden"><Settings2 className="size-4" /></button>
           <Button variant="outline" className="max-md:hidden" onClick={() => setTerms(true)}><Settings2 /> Machine terms</Button>
         </div>
@@ -107,7 +107,7 @@ export default function Pnl() {
             <TableBody>
               {rows.map((r) => (
                 <TableRow key={r.machine.id} className={cn(!r.live && "opacity-40")} title={r.live ? undefined : "Not live yet in this period. Left out of the totals, fees and commission included."}>
-                  <TableCell><p className="font-semibold">{r.machine.name}</p><p className="text-[11px] text-muted-foreground">{r.machine.kind === "nicotine_tobacco" ? "Nicotine & Tobacco" : "Mini market"}
+                  <TableCell><p className="font-semibold">{r.machine.name}</p><p className="text-2xs text-muted-foreground">{r.machine.kind === "nicotine_tobacco" ? "Nicotine & Tobacco" : "Mini market"}
                     {!r.live ? " · not live yet" : r.liveFrom && r.liveFrom > from ? ` · live from ${shortDate(r.liveFrom)}` : ""}</p></TableCell>
                   <TableCell className="text-right tabular-nums">{usd(r.gross)}</TableCell>
                   <TableCell className="text-right tabular-nums text-muted-foreground">{less(r.tax)}</TableCell>
@@ -138,11 +138,11 @@ export default function Pnl() {
             <Step label="Less venue commissions" amount={sum("commission")} />
             <Step label="Less card and platform fees" amount={sum("fees")} />
             <div className="flex justify-between border-t pt-2 font-semibold"><span>Machine profit</span><span>{usd(sum("contrib"))}</span></div>
-            <div className="flex justify-between pt-2 font-heading text-[12px] font-semibold uppercase tracking-wider text-muted-foreground"><span>Less business costs</span><span className="tabular-nums">{less(fixed)}</span></div>
+            <div className="flex justify-between pt-2 font-heading text-[0.75rem] font-semibold uppercase tracking-wider text-muted-foreground"><span>Less business costs</span><span className="tabular-nums">{less(fixed)}</span></div>
             <ExpenseDetail d={d} c={costs} from={all ? cur : month} />
             <div className="flex justify-between border-t pt-2 font-semibold"><span>Operating profit</span><span>{usd(sum("contrib") - fixed)}</span></div>
             {obligations.length > 0 && <>
-              <p className="pt-3 font-heading text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">Below the line: monthly schedule</p>
+              <p className="pt-3 font-heading text-[0.75rem] font-semibold uppercase tracking-wider text-muted-foreground">Below the line: monthly schedule</p>
               {obligations.map((b) => <div key={b.id} className="flex justify-between text-muted-foreground"><span>{b.name}{b.amount_is_estimate ? " (estimate)" : ""}{b.n > 1 ? ` × ${b.n} months` : ""}</span><span>−{usd((b.amount ?? 0) * b.n)}</span></div>)}
               <div className="flex justify-between border-t pt-2 font-semibold"><span>Left for you after payments</span><span className={cn(sum("contrib") - fixed - owedOut < 0 && "text-destructive")}>{usd(sum("contrib") - fixed - owedOut)}</span></div>
             </>}
@@ -260,12 +260,12 @@ function MonthPicker({ month, first, cur, closed, onPick, className }: { month: 
   return (
     <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setYear(Number((month === "all" ? cur : month).slice(0, 4))) }}>
       <PopoverTrigger asChild>
-        <button type="button" className={cn("flex h-9 min-w-0 items-center gap-1.5 rounded-md border border-primary/60 bg-card px-3 font-heading text-[12px] font-semibold uppercase tracking-wider", className)}>
+        <button type="button" className={cn("flex h-9 min-w-0 items-center gap-1.5 rounded-md border border-primary/60 bg-card px-3 font-heading text-[0.75rem] font-semibold uppercase tracking-wider", className)}>
           <CalendarDays className="size-4 shrink-0 text-primary" /><span className="truncate">{month === "all" ? "All time" : `${monthShort(month)} ${month.slice(0, 4)}${month === cur ? " · so far" : ""}`}</span><ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" collisionPadding={16} className="w-[min(18rem,calc(100vw-2rem))] p-3">
-        <button type="button" onClick={() => { onPick("all"); setOpen(false) }} className={cn("mb-2 flex h-9 w-full items-center justify-center rounded-md border font-heading text-[13px] font-semibold uppercase tracking-wider", month === "all" ? "border-transparent bg-primary text-primary-foreground" : "hover:bg-secondary")}>All time</button>
+        <button type="button" onClick={() => { onPick("all"); setOpen(false) }} className={cn("mb-2 flex h-9 w-full items-center justify-center rounded-md border font-heading text-[0.8125rem] font-semibold uppercase tracking-wider", month === "all" ? "border-transparent bg-primary text-primary-foreground" : "hover:bg-secondary")}>All time</button>
         <div className="mb-2 flex items-center justify-between">
           <button type="button" aria-label="Previous year" disabled={year <= y0} onClick={() => setYear(year - 1)} className="flex size-8 items-center justify-center rounded-md hover:bg-secondary disabled:opacity-30"><ChevronLeft className="size-4" /></button>
           <span className="font-heading text-base font-bold tracking-wider">{year}</span>
@@ -276,7 +276,7 @@ function MonthPicker({ month, first, cur, closed, onPick, className }: { month: 
             const off = m < first || m > cur
             return (
               <button key={m} type="button" disabled={off} onClick={() => { onPick(m); setOpen(false) }}
-                className={cn("flex h-10 items-center justify-center gap-1 rounded-md font-heading text-[13px] font-semibold uppercase tracking-wider",
+                className={cn("flex h-10 items-center justify-center gap-1 rounded-md font-heading text-[0.8125rem] font-semibold uppercase tracking-wider",
                   m === month ? "bg-primary text-primary-foreground" : off ? "text-muted-foreground/40" : "hover:bg-secondary", m === cur && m !== month && "ring-1 ring-primary/50")}>
                 {closed?.has(m) && <Lock className="size-3" />}{monthShort(m)}
               </button>
@@ -296,14 +296,14 @@ function VerticalPicker({ value, onPick }: { value: string; onPick: (v: string) 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button type="button" className="flex h-9 min-w-0 items-center gap-1.5 rounded-md border bg-card px-3 font-heading text-[12px] font-semibold uppercase tracking-wider">
+        <button type="button" className="flex h-9 min-w-0 items-center gap-1.5 rounded-md border bg-card px-3 font-heading text-[0.75rem] font-semibold uppercase tracking-wider">
           <span className="truncate">{value === "all" ? "Both verticals" : VERTICALS.find(([v]) => v === value)?.[1]}</span><ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" collisionPadding={16} className="w-56 p-1.5">
-        <p className="px-2 pb-1 pt-0.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Vertical</p>
+        <p className="px-2 pb-1 pt-0.5 text-3xs font-bold uppercase tracking-widest text-muted-foreground">Vertical</p>
         {VERTICALS.map(([v, l]) => (
-          <button key={v} type="button" onClick={() => { onPick(v); setOpen(false) }} className={cn("flex h-9 w-full items-center rounded-md px-2 font-heading text-[13px] font-semibold uppercase tracking-wider", value === v ? "bg-primary text-primary-foreground" : "hover:bg-secondary")}>{l}</button>
+          <button key={v} type="button" onClick={() => { onPick(v); setOpen(false) }} className={cn("flex h-9 w-full items-center rounded-md px-2 font-heading text-[0.8125rem] font-semibold uppercase tracking-wider", value === v ? "bg-primary text-primary-foreground" : "hover:bg-secondary")}>{l}</button>
         ))}
       </PopoverContent>
     </Popover>
@@ -346,7 +346,7 @@ function ExpenseDetail({ d, c, from }: { d: MoneyData; c: ReturnType<typeof pnlC
       {!c.groups.length && !c.expected.length && <p className="text-xs text-muted-foreground">No business costs for this month yet.</p>}
       {(c.loose.length > 0 || c.noStatement.length > 0) && (
         <div className="mt-2 space-y-1.5 rounded-lg border border-dashed border-warning/40 bg-warning/5 p-2.5">
-          <p className="text-[11px] font-bold uppercase tracking-widest text-warning">Not in the total yet</p>
+          <p className="text-2xs font-bold uppercase tracking-widest text-warning">Not in the total yet</p>
           {c.loose.length > 0 && group("loose", <>No category yet · <TextLink to="/money/ledger">sort them</TextLink></>, -c.loose.reduce((s, x) => s + x.amount, 0), c.loose, true)}
           {c.noStatement.length > 0 && <p className="pl-5.5 text-xs text-warning">No {monthShort(from)} statement yet for {c.noStatement.map((a) => a.name).join(", ")}, so purchases on those cards (Amazon and the like) aren't here. <TextLink to="/money/statements">Upload statements</TextLink></p>}
         </div>
@@ -384,7 +384,7 @@ function Purchases({ d, from, to, goodsSold }: { d: MoneyData; from: string; to:
         <p className={cn("text-xs", total - goodsSold > 0 ? "text-muted-foreground" : "text-warning")}>
           {total >= goodsSold ? `You bought ${usd(total - goodsSold)} more than you sold: that's stock on the shelf or in storage.` : `You sold ${usd(goodsSold - total)} more than you bought: stock is running down, or some purchases (card statements, receipts) aren't in yet.`}
         </p>
-        <p className="text-[11px] text-muted-foreground">Card purchases show here once their statement is uploaded or a receipt is added.</p>
+        <p className="text-2xs text-muted-foreground">Card purchases show here once their statement is uploaded or a receipt is added.</p>
       </CardContent>
     </Card>
   )

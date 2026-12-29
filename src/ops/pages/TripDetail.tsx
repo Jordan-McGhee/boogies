@@ -131,7 +131,7 @@ export default function TripDetail() {
           <Card className="gap-0 overflow-hidden py-0">
             {shopping ? (
               <div className="border-b bg-secondary/60 px-6 py-5">
-                <p className="mb-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Receipts on this run</p>
+                <p className="mb-3 text-2xs font-bold uppercase tracking-wider text-muted-foreground">Receipts on this run</p>
                 {(receipts.data ?? []).length === 0 && <p className="text-sm text-muted-foreground">No receipts linked yet. Upload one in <TextLink to="/money/receipts">Receipts</TextLink> and tick "Log as a shopping run".</p>}
                 <div className="divide-y">
                   {(receipts.data ?? []).map((r) => (
@@ -148,7 +148,7 @@ export default function TripDetail() {
               </div>
             ) : (
             <div className="border-b bg-secondary/60 px-6 py-5">
-              <p className="mb-3 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Machines restocked</p>
+              <p className="mb-3 text-2xs font-bold uppercase tracking-wider text-muted-foreground">Machines restocked</p>
               <div className="flex flex-wrap gap-2.5">
                 {t.machine_ids.length === 0 && <span className="text-sm text-muted-foreground">None listed</span>}
                 {t.machine_ids.map((m) => (
@@ -162,7 +162,7 @@ export default function TripDetail() {
             <div className="grid grid-cols-3 divide-x">
               {([["Hours", String(t.hours), "× $20"], ["Miles", String(t.miles), "× $0.70"], [t.owner_trip ? "Tracked" : "Owed", money(t.owed), t.paid_at ? `Paid ${shortDate(tsDay(t.paid_at))}` : t.owner_trip ? "Owner trip · not paid out" : "Unpaid"]] as const).map(([k, v, sub]) => (
                 <div key={k} className="px-4 py-5 text-center sm:px-6">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{k}</p>
+                  <p className="text-2xs font-bold uppercase tracking-wider text-muted-foreground">{k}</p>
                   <p className={`mt-1 font-heading text-2xl font-bold sm:text-3xl ${k === "Owed" || k === "Tracked" ? "text-primary" : ""}`}>{v}</p>
                   <p className={`mt-0.5 text-xs ${k === "Owed" && t.paid_at ? "text-success" : "text-muted-foreground"}`}>{sub}</p>
                 </div>
@@ -176,7 +176,7 @@ export default function TripDetail() {
               <CardContent className="divide-y">
                 {t.machine_ids.filter((m) => mnotes.data?.[m]).map((m) => (
                   <div key={m} className="py-2.5">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-primary">{mName(m) || "Machine"}</p>
+                    <p className="text-2xs font-bold uppercase tracking-wider text-primary">{mName(m) || "Machine"}</p>
                     <p className="mt-0.5 whitespace-pre-line text-sm">{mnotes.data![m]}</p>
                   </div>
                 ))}
@@ -219,7 +219,7 @@ export default function TripDetail() {
               ))}
               {!locked && (
                 <label className="flex aspect-square cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border border-dashed border-primary/40 text-primary hover:bg-secondary/40">
-                  {adding ? <Spinner /> : <Camera className="size-5" />}<span className="text-[10px] font-semibold uppercase tracking-wider">Add</span>
+                  {adding ? <Spinner /> : <Camera className="size-5" />}<span className="text-3xs font-semibold uppercase tracking-wider">Add</span>
                   <input type="file" accept="image/*" multiple hidden disabled={adding} onChange={(e) => { addPhotos(Array.from(e.target.files ?? [])); e.target.value = "" }} />
                 </label>
               )}
@@ -286,7 +286,7 @@ function PhotoEditor({ photos, removed, onRemoved, files, onFiles, disabled }: {
               {ph.url && <img src={ph.url} alt={`Photo ${i + 1}`} className="size-full object-cover" />}
               {gone ? (
                 <button type="button" disabled={disabled} onClick={() => onRemoved(removed.filter((x) => x !== ph.id))}
-                  className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-black/70 text-[10px] font-bold uppercase tracking-wider text-primary">
+                  className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 bg-black/70 text-3xs font-bold uppercase tracking-wider text-primary">
                   <Undo2 className="size-4" /> Undo
                 </button>
               ) : (
@@ -299,14 +299,14 @@ function PhotoEditor({ photos, removed, onRemoved, files, onFiles, disabled }: {
         {urls.map((u, i) => (
           <div key={u} className="relative aspect-square overflow-hidden rounded-lg bg-muted">
             <img src={u} alt={`New photo ${i + 1}`} className="size-full object-cover" />
-            <Badge className="absolute left-1 top-1 bg-brand-pink text-[10px] text-[#121212]">New</Badge>
+            <Badge className="absolute left-1 top-1 bg-brand-pink text-3xs text-[#121212]">New</Badge>
             <button type="button" aria-label={`Remove new photo ${i + 1}`} disabled={disabled} onClick={() => onFiles(files.filter((_, j) => j !== i))}
               className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-full bg-black/60 text-white"><X className="size-3.5" /></button>
           </div>
         ))}
         <Button type="button" variant="outline" disabled={disabled} onClick={() => input.current?.click()}
           className="aspect-square h-auto flex-col gap-1 border-dashed border-primary/40 text-primary">
-          <Camera className="size-5" /><span className="text-[10px]">Add</span>
+          <Camera className="size-5" /><span className="text-3xs">Add</span>
         </Button>
         <input ref={input} type="file" accept="image/*" multiple hidden onChange={(e) => { onFiles([...files, ...Array.from(e.target.files ?? [])]); e.target.value = "" }} />
       </div>

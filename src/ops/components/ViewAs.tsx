@@ -17,8 +17,8 @@ export function ViewAsPicker({ className, onPicked }: { className?: string; onPi
   }
   return (
     <label className={cn("flex flex-col gap-1", className)}>
-      <span className="flex items-center gap-1.5 font-heading text-[12px] font-semibold uppercase tracking-wider text-muted-foreground"><Eye className="size-3.5" />View as</span>
-      <select aria-label="View the app as" className={cn(selectCls, "h-10 w-full bg-card font-heading text-[14px] font-bold uppercase tracking-wider text-primary")} value={viewAs?.id ?? "me"} onChange={(e) => pick(e.target.value)}>
+      <span className="flex items-center gap-1.5 font-heading text-[0.75rem] font-semibold uppercase tracking-wider text-muted-foreground"><Eye className="size-3.5" />View as</span>
+      <select aria-label="View the app as" className={cn(selectCls, "h-10 w-full bg-card font-heading text-[0.875rem] font-bold uppercase tracking-wider text-primary")} value={viewAs?.id ?? "me"} onChange={(e) => pick(e.target.value)}>
         <option value="me">Me (owner)</option>
         {others.map((m) => <option key={m.id} value={m.id}>{m.display_name} ({m.role})</option>)}
         <option value="investor" disabled>Investor (not built yet)</option>
