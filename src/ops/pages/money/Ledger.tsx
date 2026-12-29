@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react"
 import { Pager } from "@/ops/components/Paged"
 import { PAGE_SIZE, usePaged } from "@/ops/lib/paged"
-import { Download, Lock, Paperclip, Plus } from "lucide-react"
+import { Landmark, Download, Lock, Paperclip, Plus } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { shortDate, today } from "@/ops/lib/format"
@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/ops/ui/input"
 import { Spinner } from "@/ops/ui/spinner"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/ops/ui/table"
+import { FilterMenu } from "@/ops/components/Filters"
 import { ToggleGroup, ToggleGroupItem } from "@/ops/ui/toggle-group"
 import { CatSelect } from "./parts"
 import { TextLink } from "@/ops/components/TextLink"
@@ -50,12 +51,9 @@ export default function Ledger() {
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <ToggleGroup type="single" size="sm" value={f} onValueChange={(v) => v && setF(v)} className="rounded-lg border p-0.5">
-              {[["all", "All"], ["needs", `Needs you · ${att.size}`], ["in", "Money in"], ["out", "Money out"]].map(([v, l]) => <ToggleGroupItem key={v} value={v} className="h-7 px-2.5 text-2xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">{l}</ToggleGroupItem>)}
+              {[["all", "All"], ["needs", `Needs you · ${att.size}`], ["in", "Money in"], ["out", "Money out"]].map(([v, l]) => <ToggleGroupItem key={v} value={v} className="h-8 px-2.5">{l}</ToggleGroupItem>)}
             </ToggleGroup>
-            <select aria-label="Account" className={selectCls} value={acct} onChange={(e) => setAcct(e.target.value)}>
-              <option value="">All accounts</option>
-              {d.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </select>
+            <FilterMenu label="Account" icon={Landmark} active={!!acct} value={acct} onPick={setAcct} options={[["", "All accounts"], ...d.accounts.map((a) => [a.id, a.name] as const)]} />
             <Input aria-label="Search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} className="h-9 w-40" />
             {!!closed.data?.size && <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground"><Lock className="size-3.5" /> Closed months are locked</span>}
           </div>
@@ -123,8 +121,8 @@ function AddLine() {
             <Input placeholder="Description" value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} />
             <div className="flex gap-2">
               <ToggleGroup type="single" value={v.out ? "out" : "in"} onValueChange={(x) => x && setV({ ...v, out: x === "out" })} className="rounded-lg border p-0.5">
-                <ToggleGroupItem value="out" className="h-8 px-3 text-xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">Money out</ToggleGroupItem>
-                <ToggleGroupItem value="in" className="h-8 px-3 text-xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">Money in</ToggleGroupItem>
+                <ToggleGroupItem value="out" className="h-8 px-2.5">Money out</ToggleGroupItem>
+                <ToggleGroupItem value="in" className="h-8 px-2.5">Money in</ToggleGroupItem>
               </ToggleGroup>
               <Input inputMode="decimal" placeholder="Amount" value={v.amount} onChange={(e) => setV({ ...v, amount: e.target.value })} />
             </div>

@@ -1,7 +1,8 @@
 import { InfoTip } from "@/ops/ui/tooltip"
 import { NavLink, Outlet } from "react-router-dom"
 import { useRef, useState } from "react"
-import { Camera, FileUp, RefreshCw } from "lucide-react"
+import { BookOpen, CalendarRange, Camera, ChartNoAxesCombined, CreditCard, FileText, FileUp, LayoutDashboard, Percent, Receipt, RefreshCw, type LucideIcon } from "lucide-react"
+import { PageActions, PageMenu } from "@/ops/components/PageMenu"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { LoadError, PageTitle } from "@/ops/Layout"
@@ -73,15 +74,15 @@ export function ReceiptButton({ onDone, variant = "default" }: { onDone?: () => 
   )
 }
 
-const TABS: { to: string; label: string; end?: boolean }[] = [
-  { to: "/money", label: "Overview", end: true },
-  { to: "/money/plan", label: "Plan" },
-  { to: "/money/receipts", label: "Receipts" },
-  { to: "/money/ledger", label: "Ledger" },
-  { to: "/money/statements", label: "Statements" },
-  { to: "/money/bills", label: "Bills & debt" },
-  { to: "/money/pnl", label: "P&L" },
-  { to: "/money/tax", label: "Tax" },
+const TABS: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
+  { to: "/money", label: "Overview", icon: LayoutDashboard, end: true },
+  { to: "/money/plan", label: "Plan", icon: CalendarRange },
+  { to: "/money/receipts", label: "Receipts", icon: Receipt },
+  { to: "/money/ledger", label: "Ledger", icon: BookOpen },
+  { to: "/money/statements", label: "Statements", icon: FileText },
+  { to: "/money/bills", label: "Bills & debt", icon: CreditCard },
+  { to: "/money/pnl", label: "P&L", icon: ChartNoAxesCombined },
+  { to: "/money/tax", label: "Tax", icon: Percent },
 ]
 
 export default function MoneyShell() {
@@ -109,34 +110,13 @@ export default function MoneyShell() {
   return (
     <>
       <PageTitle title="Money" sub={<>{todayLong()}{d?.accounts.some((a) => a.balance_source === "mercury") && <> · Mercury synced {when(d.accounts.filter((a) => a.balance_source === "mercury").map((a) => a.balance_updated_at!).sort().pop()!)}</>}</>}>
-        {/* Phone: a 2 x 2 grid of smaller buttons. Desktop: one row as before. */}
-        <div className="grid w-full grid-cols-2 gap-2 *:max-md:h-9 *:max-md:px-2 *:max-md:text-[0.8125rem] md:flex md:w-auto md:flex-wrap">
+        <PageActions main={<ReceiptButton onDone={data.reload} />}>
           {d && ai.button}
           <Button variant="outline" onClick={sync} disabled={syncing}>{syncing ? <Spinner /> : <RefreshCw />} Sync</Button>
           <Button variant="outline" asChild><NavLink to={p("/money/statements")}><FileUp /> Statement</NavLink></Button>
-          <ReceiptButton onDone={data.reload} />
-        </div>
+        </PageActions>
       </PageTitle>
-      {/* Phone: one row of pills you swipe sideways (Jordan picked this, 2026-12-27), counts beside the names,
-          the open page scrolled into view. Desktop: the tab row as before. */}
-      <div className="no-print -mx-4 mb-6 overflow-x-auto px-4 [scrollbar-width:none] max-md:[mask-image:linear-gradient(90deg,#000_85%,transparent)] md:mx-0 md:overflow-visible md:px-0 [&::-webkit-scrollbar]:hidden">
-        <nav className="flex w-max gap-1.5 md:gap-1 md:rounded-xl md:border md:bg-card md:p-1">
-          {TABS.map((t) => {
-            const count = t.to.endsWith("receipts") ? toCheck : t.to.endsWith("ledger") ? needs : t.to.endsWith("statements") ? stmts : 0
-            return (
-              <NavLink key={t.to} to={p(t.to)} end={t.end} ref={(el) => {
-                // Bring the open page's pill into view on phones without scrolling the page itself.
-                const box = el?.parentElement?.parentElement
-                if (el && box && el.getAttribute("aria-current") === "page" && el.offsetLeft + el.offsetWidth > box.clientWidth) box.scrollLeft = el.offsetLeft - 16
-              }}
-                className={({ isActive }) => cn("flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3.5 font-heading text-[0.875rem] font-semibold uppercase tracking-wider md:h-auto md:gap-2 md:border-0 md:py-2 md:text-[0.9375rem]",
-                  isActive ? "bg-gold border-transparent text-primary-foreground" : "border-border text-muted-foreground hover:text-foreground")}>
-                {({ isActive }) => <>{t.label}{count > 0 && <span className={cn("rounded-full px-1.5 text-2xs font-bold", isActive ? "bg-black/20" : "bg-secondary text-primary")}>{count}</span>}</>}
-              </NavLink>
-            )
-          })}
-        </nav>
-      </div>
+      <PageMenu tabs={TABS.map((t) => ({ ...t, count: t.to.endsWith("receipts") ? toCheck : t.to.endsWith("ledger") ? needs : t.to.endsWith("statements") ? stmts : 0 }))} />
       {ai.panel}
       {data.error && <LoadError message={data.error} retry={data.reload} />}
       {!d && !data.error && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="shimmer h-28 rounded-xl" />)}</div>}

@@ -37,10 +37,10 @@ export function ProductList({ products, onChanged }: { products: Product[] | nul
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products" className="h-10 pl-9" /></div>
           <Tabs value={tab} onValueChange={setTab}>
             <TabsList>
-              <TabsTrigger value="all" className="text-2xs font-bold">All</TabsTrigger>
-              <TabsTrigger value="drink" className="text-2xs font-bold">Drinks {count("drink")}</TabsTrigger>
-              <TabsTrigger value="snack" className="text-2xs font-bold">Snacks {count("snack")}</TabsTrigger>
-              {count("none") > 0 && <TabsTrigger value="none" className="text-2xs font-bold">Unsorted {count("none")}</TabsTrigger>}
+              <TabsTrigger value="all" className="px-2.5">All</TabsTrigger>
+              <TabsTrigger value="drink" className="px-2.5">Drinks {count("drink")}</TabsTrigger>
+              <TabsTrigger value="snack" className="px-2.5">Snacks {count("snack")}</TabsTrigger>
+              {count("none") > 0 && <TabsTrigger value="none" className="px-2.5">Unsorted {count("none")}</TabsTrigger>}
             </TabsList>
           </Tabs>
         </div>

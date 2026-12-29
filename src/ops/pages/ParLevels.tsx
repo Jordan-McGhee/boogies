@@ -33,8 +33,8 @@ function Seg<T extends string>({ value, onChange, options, label }: { value: T; 
     <div role="radiogroup" aria-label={label} className="inline-flex flex-wrap rounded-lg border border-border bg-card p-0.5">
       {options.map(([v, l]) => (
         <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}
-          className={cn("h-9 rounded-md px-3 font-heading text-[0.8125rem] font-bold tracking-wider transition-colors",
-            value === v ? "bg-gold text-primary-foreground" : "text-muted-foreground hover:text-accent-foreground")}>{l}</button>
+          className={cn("h-9 rounded-md px-2.5 font-heading text-[length:var(--type-ctl)] font-semibold uppercase tracking-wider transition-colors",
+            value === v ? "border border-primary/60 bg-secondary text-foreground" : "border border-transparent text-muted-foreground hover:text-foreground")}>{l}</button>
       ))}
     </div>
   )
@@ -183,7 +183,7 @@ export default function ParLevels() {
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="text-4xl leading-none md:text-5xl">Par levels</h1>
+        <h1 className="text-2xl leading-none md:text-3xl">Par levels</h1>
         <div className="flex flex-wrap items-center gap-2">
           {owner && sales.data && ai.button}
           <VerticalSwitch value={vert} onChange={(v) => setVert(v as Vertical)} />

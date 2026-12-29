@@ -182,7 +182,7 @@ function DraftReply({ r }: { r: Req }) {
   return (
     <div className="mt-4 border-t pt-4">
       {text === null ? (
-        <Button variant="outline" size="sm" className="border-primary text-primary" disabled={busy} onClick={draft}>{busy ? <Spinner /> : <Sparkles />} Draft a reply</Button>
+        <Button variant="outline" size="sm"  disabled={busy} onClick={draft}>{busy ? <Spinner /> : <Sparkles />} Draft a reply</Button>
       ) : (
         <div className="space-y-2">
           <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground"><AiTag /> Draft reply · edit before sending</p>
@@ -279,9 +279,9 @@ export default function Requests() {
       </PageTitle>
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="mb-4">
-        <TabsList className="grid h-auto w-full grid-cols-3 sm:inline-flex sm:w-auto">
+        <TabsList className="h-auto w-full justify-start gap-5 rounded-none border-0 border-b bg-transparent p-0 md:gap-6">
           {TABS.map(({ v, label, short, icon: Icon }) => (
-            <TabsTrigger key={v} value={v} className="gap-1.5 px-2 py-1.5 text-2xs font-bold uppercase tracking-wider sm:px-3">
+            <TabsTrigger key={v} value={v} className="h-10 flex-none rounded-none border-0 border-b-2 border-transparent px-0 text-[0.8125rem] data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary">
               <Icon className="hidden size-4 sm:block" /><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span>
               {counts[v] > 0 && <span className="rounded-full bg-brand-pink px-1.5 text-3xs font-bold text-[#121212]">{counts[v]}</span>}
             </TabsTrigger>
@@ -292,7 +292,7 @@ export default function Requests() {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <ToggleGroup type="single" value={show} onValueChange={(v) => v && setShow(v)} className="rounded-lg border bg-card p-0.5">
           {[["open", "Open"], ["done", "Done"], ["all", "All"], ["spam", "Spam"]].map(([v, l]) => (
-            <ToggleGroupItem key={v} value={v} className="h-8 px-3 text-2xs font-bold uppercase tracking-wider data-[state=on]:bg-primary data-[state=on]:text-primary-foreground sm:px-4">{l}</ToggleGroupItem>
+            <ToggleGroupItem key={v} value={v} className="h-8 px-2.5">{l}</ToggleGroupItem>
           ))}
         </ToggleGroup>
         {tab === "products" && (

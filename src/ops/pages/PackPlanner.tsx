@@ -183,7 +183,7 @@ export default function PackPlanner() {
         <CardContent className="flex flex-col gap-5">
           <MachinePicker machines={ms.data} value={sel} onChange={setSel} className="md:grid-cols-4" />
           <Button onClick={() => pull(shown.map((m) => m.id), since)} disabled={anyLoading || !shown.length}
-            className="h-14 rounded-md border-0 bg-gold px-7 font-heading text-lg font-extrabold text-[#121212] shadow-[0_6px_20px_rgba(250,212,88,0.25)] transition-all hover:-translate-y-0.5 hover:bg-brand-pink hover:shadow-[0_8px_24px_rgba(250,212,88,0.35)] active:translate-y-0 active:shadow-none md:self-end">
+            className="h-14 px-7 text-base [&_svg]:size-5">
             {anyLoading ? <><Spinner className="size-5" /> Pulling from HaHa…</> : <><RefreshCw className="size-5" /> Pull sales from HaHa</>}
           </Button>
         </CardContent>

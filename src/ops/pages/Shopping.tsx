@@ -2,7 +2,7 @@
 // Ticks are shared between phone and desktop; uploading the store's receipt adds the stock.
 import { useMemo, useState } from "react"
 import { Link } from "react-router-dom"
-import { Info, Pencil, Receipt, TriangleAlert } from "lucide-react"
+import { CalendarDays, Info, Pencil, Receipt, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { LoadError, PageTitle } from "@/ops/Layout"
@@ -13,6 +13,7 @@ import { p } from "@/ops/lib/paths"
 import { DAYS, loadShopping, nextShopDay, saveShopDay, saveShopItem, setTicks, type ShopData, type ShopLine } from "@/ops/lib/shopping"
 import type { Vert } from "@/ops/lib/stock"
 import type { Vertical } from "@/ops/lib/verticals"
+import { FilterMenu } from "@/ops/components/Filters"
 import { VerticalSwitch } from "@/ops/components/VerticalSwitch"
 import { useAiReview } from "@/ops/lib/ai"
 import { Button } from "@/ops/ui/button"
@@ -131,8 +132,8 @@ function Stat({ label, value, sub }: { label: string; value: string; sub: React.
 }
 
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
-  return <button type="button" aria-pressed={on} onClick={onClick} className={cn("h-10 rounded-md border px-4 font-heading text-[0.8125rem] font-bold uppercase tracking-wider",
-    on ? "border-primary bg-gold text-primary-foreground" : "border-[#3d2f12] bg-card text-muted-foreground hover:text-foreground")}>{children}</button>
+  return <button type="button" aria-pressed={on} onClick={onClick} className={cn("h-9 rounded-md border px-3 font-heading text-[0.75rem] font-semibold uppercase tracking-wider",
+    on ? "border-primary/60 bg-secondary text-foreground" : "bg-card text-muted-foreground hover:text-foreground")}>{children}</button>
 }
 
 const TAG = { mini_market: "border-[#3a4248] bg-[#1f2326] text-[#c9d3da]", nicotine_tobacco: "border-[#6b4f12] bg-[#2a1f08] text-primary" }
@@ -184,14 +185,8 @@ function ShopDay({ value, onSaved }: { value: number | null; onSaved: () => void
     finally { setBusy(false) }
   }
   return (
-    <label className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-      Shop day
-      <select value={value ?? ""} disabled={busy} onChange={(e) => change(e.target.value)}
-        className="h-10 rounded-md border border-input bg-card px-3 text-sm font-normal normal-case tracking-normal text-foreground">
-        <option value="">When needed</option>
-        {DAYS.map((d, i) => <option key={d} value={i}>{d}</option>)}
-      </select>
-    </label>
+    <FilterMenu label="Shop day" icon={CalendarDays} className={cn(busy && "pointer-events-none opacity-50")} value={value === null ? "" : String(value)} onPick={change}
+      text={value === null ? "Shop when needed" : `Shop ${DAYS[value]}`} options={[["", "When needed"], ...DAYS.map((d, i) => [String(i), d] as const)]} />
   )
 }
 

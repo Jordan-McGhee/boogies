@@ -3,9 +3,9 @@ import { Link, useSearchParams } from "react-router-dom"
 import { Users, Plus, ShoppingCart, ChevronRight, Camera, PencilLine, StickyNote, Archive, CalendarDays, List } from "lucide-react"
 import { TripsCalendar } from "@/ops/components/TripsCalendar"
 import { ToggleGroup, ToggleGroupItem } from "@/ops/ui/toggle-group"
+import { FilterMenu } from "@/ops/components/Filters"
 import { VerticalSwitch } from "@/ops/components/VerticalSwitch"
 import { VerticalIcon, verticalOf } from "@/ops/lib/verticals"
-import { selectCls } from "@/ops/lib/moneyUi"
 import { cn } from "@/lib/utils"
 import { LoadError, PageTitle } from "@/ops/Layout"
 import { KIND_CLS, KIND_LABEL, listMachines, listMembers, listTrips, shortName, useData, type Trip, type TripKind } from "@/ops/lib/api"
@@ -85,21 +85,14 @@ export default function MyTrips() {
       <PageTitle title={owner ? (personName ? `${personName}'s trips` : "All trips") : "My trips"}>
         <ToggleGroup type="single" variant="outline" value={view} onValueChange={(v) => v && setView(v)} aria-label="View">
           {([["list", List, "List"], ["calendar", CalendarDays, "Calendar"]] as const).map(([v, Icon, label]) => (
-            <ToggleGroupItem key={v} value={v} className="px-3 text-xs font-bold data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"><Icon /> {label}</ToggleGroupItem>
+            <ToggleGroupItem key={v} value={v} className="px-3"><Icon /> {label}</ToggleGroupItem>
           ))}
         </ToggleGroup>
       </PageTitle>
-      {/* One filter row: who (dropdown) and which line (segmented, same icons as everywhere else). */}
+      {/* One filter row: who and which vertical, as the same dropdowns used everywhere. */}
       <div className="-mt-2 mb-5 flex flex-wrap items-center gap-3">
         {owner && people.length > 1 && (
-          <label className="flex items-center gap-2">
-            <span className="sr-only">Show trips for</span>
-            <Users className="size-4 text-primary" aria-hidden="true" />
-            <select className={cn(selectCls, "h-10 min-w-40 bg-card font-heading text-[0.875rem] font-bold uppercase tracking-wider text-primary")} value={person} onChange={(e) => setPerson(e.target.value)}>
-              <option value="everyone">Everyone</option>
-              {people.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-            </select>
-          </label>
+          <FilterMenu label="Show trips for" icon={Users} active={person !== "everyone"} value={person} onPick={setPerson} options={[["everyone", "Everyone"], ...people.map(([id, name]) => [id, name ?? "Restocker"] as const)]} />
         )}
         <VerticalSwitch all value={kind === "all" ? "all" : verticalOf(kind)} onChange={(v) => setKind(v === "all" ? "all" : v === "nicotine" ? "nicotine_tobacco" : "mini_market")} />
       </div>
@@ -136,10 +129,10 @@ export default function MyTrips() {
         <h2 className="text-lg font-bold">Trips</h2>
         <Tabs value={filter} onValueChange={setFilter}>
           <TabsList>
-            <TabsTrigger value="all" className="text-2xs font-bold">All</TabsTrigger>
-            <TabsTrigger value="unpaid" className="text-2xs font-bold">Unpaid</TabsTrigger>
-            <TabsTrigger value="paid" className="text-2xs font-bold">{owner ? "Paid" : "Paid to you"}</TabsTrigger>
-            {owner && <TabsTrigger value="archived" className="text-2xs font-bold">Archived{archived.length ? ` (${archived.length})` : ""}</TabsTrigger>}
+            <TabsTrigger value="all" className="px-2.5">All</TabsTrigger>
+            <TabsTrigger value="unpaid" className="px-2.5">Unpaid</TabsTrigger>
+            <TabsTrigger value="paid" className="px-2.5">{owner ? "Paid" : "Paid to you"}</TabsTrigger>
+            {owner && <TabsTrigger value="archived" className="px-2.5">Archived{archived.length ? ` (${archived.length})` : ""}</TabsTrigger>}
           </TabsList>
         </Tabs>
       </div>

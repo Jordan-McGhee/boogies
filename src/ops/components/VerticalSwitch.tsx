@@ -1,23 +1,10 @@
-import { cn } from "@/lib/utils"
-import { VERTICALS, type Vertical } from "@/ops/lib/verticals"
+import { Layers } from "lucide-react"
+import { FilterMenu } from "@/ops/components/Filters"
+import { VERTICALS, VerticalIcon, type Vertical } from "@/ops/lib/verticals"
 
-/** Mini market or nicotine, one at a time. Same icons as the rest of the app. */
+/** Mini market or nicotine, one at a time. Same dropdown as the P&L. */
 export function VerticalSwitch({ value, onChange, all }: { value: Vertical | "all"; onChange: (v: Vertical | "all") => void; all?: boolean }) {
-  return (
-    <div role="radiogroup" aria-label="Machine type" className="inline-flex rounded-lg border border-border bg-card p-0.5">
-      {all && (
-        <button type="button" role="radio" aria-checked={value === "all"} onClick={() => onChange("all")}
-          className={cn("flex h-10 items-center rounded-md px-3.5 font-heading text-[0.875rem] font-bold uppercase tracking-wider transition-colors",
-            value === "all" ? "bg-gold text-primary-foreground" : "text-muted-foreground hover:text-accent-foreground")}>All</button>
-      )}
-      {VERTICALS.map(([v, label, Icon, short]) => (
-        <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}
-          className={cn("flex h-10 items-center gap-2 rounded-md px-3.5 font-heading text-[0.875rem] font-bold uppercase tracking-wider transition-colors",
-            value === v ? "bg-gold text-primary-foreground" : "text-muted-foreground hover:text-accent-foreground")}>
-          <Icon className="size-4" /><span className="hidden sm:inline">{label}</span><span className="sm:hidden">{short}</span>
-        </button>
-      ))}
-    </div>
-  )
+  const options: [Vertical | "all", string][] = [...(all ? [["all", "Both"] as ["all", string]] : []), ...VERTICALS.map(([v, l]) => [v, l] as [Vertical, string])]
+  return <FilterMenu label="Vertical" value={value} options={options} onPick={onChange} text={value === "all" ? "Both verticals" : undefined}
+    icon={value === "all" ? Layers : VerticalIcon[value]} active={all && value !== "all"} className="h-[var(--ctl-h)] text-[length:var(--type-ctl)]" />
 }
-

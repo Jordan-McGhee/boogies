@@ -42,6 +42,9 @@
   color-scheme: dark;
   --type-3xs: 0.625rem;
   --type-2xs: 0.6875rem;
+  /* Buttons, tabs and toggles: larger for the team, small in the owner's compact view. */
+  --type-ctl: 0.875rem;
+  --ctl-h: 2.75rem;
   --radius: 0.75rem;
   --background: #121212;
   --foreground: #e9e4d6;
@@ -70,7 +73,7 @@
 /* Compact view, owner only (Layout puts .ops-compact on <html>, so dialogs and menus follow too).
    Everything is in rem, so the root size shrinks it. Prints keep their full size. */
 @media screen {
-  html.ops-compact { font-size: 14px; }
+  html.ops-compact { font-size: 14px; --type-ctl: 0.75rem; --ctl-h: 2.25rem; }
   @media (width >= 48rem) {
     /* The smallest labels stop at 9 and 10px instead of shrinking with the rest. */
     html.ops-compact { font-size: 13px; --text-xs: 10px; --type-2xs: 10px; --type-3xs: 9px; }
