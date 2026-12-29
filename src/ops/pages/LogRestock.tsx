@@ -463,7 +463,7 @@ function FormTab({ machines, products, initial, initialPhotos, onDone }: {
           <LowCard low={d.low} lowText={d.lowText} onChange={set} />
           <AccountExtras machineIds={d.machines} value={d.extras} onChange={(extras) => set({ extras })} />
           <div className="grid grid-cols-5 gap-2">
-            <Button size="lg" variant="outline" className="col-span-2 h-14 border-2 border-primary text-sm font-bold text-primary" disabled={busy || savingNow || isBlank(d) && !saved.length} onClick={saveNow}>
+            <Button size="lg" variant="outline" className="col-span-2 h-14" disabled={busy || savingNow || isBlank(d) && !saved.length} onClick={saveNow}>
               {savingNow ? <><Spinner /> Saving…</> : <><Save /> Save draft</>}
             </Button>
             <Button size="lg" className="col-span-3 h-14 text-base" disabled={busy || !ready} onClick={send}>
@@ -739,10 +739,10 @@ export default function LogRestock() {
     <>
       <PageTitle title="Log a restock" sub={todayLong()} />
       {(ms.error || bars.error) && <div className="mb-4"><LoadError message={ms.error ?? bars.error ?? ""} retry={() => { ms.reload(); bars.reload() }} /></div>}
-      <div role="radiogroup" aria-label="Trip type" className={cn("mb-6 grid w-full gap-1 rounded-xl bg-muted p-1", me.role === "owner" ? "max-w-xl grid-cols-3" : "max-w-md grid-cols-2")}>
+      <div role="radiogroup" aria-label="Trip type" className={cn("mb-6 grid w-full gap-1 rounded-xl border bg-card p-1", me.role === "owner" ? "max-w-xl grid-cols-3" : "max-w-md grid-cols-2")}>
         {(me.role === "owner" ? ["mini_market", "nicotine_tobacco", "shopping"] as const : ["mini_market", "nicotine_tobacco"] as const).map((k) => (
           <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
-            className={`rounded-lg px-3 py-2.5 text-xs font-bold uppercase tracking-wider transition-colors ${kind === k ? "bg-card text-primary shadow-sm" : "text-muted-foreground hover:text-primary"}`}>
+            className={`rounded-lg border px-3 py-2.5 text-xs font-bold uppercase tracking-wider transition-colors ${kind === k ? "border-primary/60 bg-secondary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}>
             {KIND_LABEL[k]}
           </button>
         ))}

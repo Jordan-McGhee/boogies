@@ -3,7 +3,7 @@ import { useAiReview } from "@/ops/lib/ai"
 import { LINKS, stockBrief } from "@/ops/lib/aiData"
 import { useMemo, useState } from "react"
 import { Link } from "react-router-dom"
-import { Boxes, ClipboardList, Info, PackageMinus, Plus, ShoppingCart, TriangleAlert } from "lucide-react"
+import { ArrowUpDown, Boxes, ClipboardList, Info, PackageMinus, Plus, ShoppingCart, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
 import { LoadError, PageTitle } from "@/ops/Layout"
 import { useData } from "@/ops/lib/api"
@@ -11,6 +11,7 @@ import { daysBetween, fullDate, shortDate, today } from "@/ops/lib/format"
 import { p } from "@/ops/lib/paths"
 import { loadStock, removeFromStorage, restartStocking, saveMoves, setCaseUnits, stopStocking, type PullReason, type StockData, type StockRow, type StockStatus, type Vert } from "@/ops/lib/stock"
 import { PageActions } from "@/ops/components/PageMenu"
+import { FilterMenu } from "@/ops/components/Filters"
 import { VerticalSwitch } from "@/ops/components/VerticalSwitch"
 import { DatePicker } from "@/ops/components/DatePicker"
 import type { Vertical } from "@/ops/lib/verticals"
@@ -377,11 +378,7 @@ function StorageTable({ rows: all, reload, onPull }: { rows: StockRow[]; reload:
       <CardContent className="overflow-x-auto">
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <Input placeholder="Search products" value={q} onChange={(e) => setQ(e.target.value)} className="h-10 w-64 max-w-full" aria-label="Search products" />
-          <label className="flex items-center gap-2 text-sm text-muted-foreground">Sort
-            <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="h-10 rounded-md border border-input bg-card px-2 text-sm text-foreground">
-              {SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
-          </label>
+          <FilterMenu label="Sort by" icon={ArrowUpDown} value={sort} onPick={setSort} options={SORTS} />
           <span className="ml-auto text-xs text-muted-foreground">{rows.length} product{rows.length === 1 ? "" : "s"}</span>
         </div>
         <Table className="min-w-[800px]">

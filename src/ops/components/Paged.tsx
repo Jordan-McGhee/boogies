@@ -30,7 +30,7 @@ export function HoverNote({ icon: Icon, label, children, className, tone = "mute
       <PopoverTrigger asChild>
         <button type="button" aria-label={label} onPointerEnter={hover(true)} onPointerLeave={hover(false)}
           className={cn("inline-flex size-8 items-center justify-center rounded-full transition-colors",
-            tone === "gold" ? "bg-gold text-primary-foreground hover:brightness-110" : "text-primary hover:bg-muted", className)}>
+            tone === "gold" ? "border border-primary/60 bg-card text-foreground hover:border-primary hover:bg-secondary" : "text-primary hover:bg-muted", className)}>
           <Icon className="size-4" />
         </button>
       </PopoverTrigger>

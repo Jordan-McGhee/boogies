@@ -9,6 +9,7 @@ import { callFunction, supabase } from "@/ops/lib/supabase"
 import { addDays, fullDate, shortDate, today, when } from "@/ops/lib/format"
 import { useMember } from "@/ops/lib/auth"
 import { p } from "@/ops/lib/paths"
+import { Button } from "@/ops/ui/button"
 import { Spinner } from "@/ops/ui/spinner"
 import boogie from "@/ops/assets/boogie-full.webp"
 
@@ -268,10 +269,8 @@ function ChangeCard({ m, onApply, onCancel, onUndo }: { m: Extract<Msg, { from: 
       <ul className="mb-3 list-disc space-y-1 pl-4 text-[0.8125rem]">{m.changes!.map((c, k) => <li key={k} className={cn(s === "undone" && "line-through")}>{c.label}</li>)}</ul>
       {(s === "open" || s === "applying") && (
         <div className="flex gap-2">
-          <button type="button" onClick={onApply} disabled={s === "applying"} className="bg-gold flex h-9 items-center gap-1.5 rounded-md px-4 font-heading text-sm font-bold uppercase tracking-wider text-[#121212] disabled:opacity-60">
-            {s === "applying" ? <Spinner /> : <Check className="size-4" />}Apply
-          </button>
-          <button type="button" onClick={onCancel} disabled={s === "applying"} className="h-9 rounded-md border border-border px-4 font-heading text-sm font-bold uppercase tracking-wider">Cancel</button>
+          <Button onClick={onApply} disabled={s === "applying"}>{s === "applying" ? <Spinner /> : <Check />} Apply</Button>
+          <Button variant="outline" onClick={onCancel} disabled={s === "applying"}>Cancel</Button>
         </div>
       )}
       {s === "cancelled" && <p className="text-xs text-muted-foreground">Cancelled. Nothing changed.</p>}

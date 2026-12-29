@@ -33,7 +33,7 @@ function Seg<T extends string>({ value, onChange, options, label }: { value: T; 
     <div role="radiogroup" aria-label={label} className="inline-flex flex-wrap rounded-lg border border-border bg-card p-0.5">
       {options.map(([v, l]) => (
         <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}
-          className={cn("h-8 rounded-md px-2.5 font-heading text-[0.75rem] font-semibold uppercase tracking-wider transition-colors",
+          className={cn("h-9 rounded-md px-2.5 font-heading text-[length:var(--type-ctl)] font-semibold uppercase tracking-wider transition-colors",
             value === v ? "border border-primary/60 bg-secondary text-foreground" : "border border-transparent text-muted-foreground hover:text-foreground")}>{l}</button>
       ))}
     </div>

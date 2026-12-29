@@ -113,7 +113,7 @@ export default function ParVtm({ bare }: { bare?: boolean }) {
             <div role="radiogroup" aria-label="Filter aisles" className="ml-auto inline-flex rounded-lg border border-border bg-card p-0.5">
               {([[false, "All"], [true, `Low · ${totals(m).short}`]] as [boolean, string][]).map(([v, l]) => (
                 <button key={l} type="button" role="radio" aria-checked={shortOnly === v} onClick={() => setShortOnly(v)}
-                  className={cn("h-8 rounded-md px-2.5 font-heading text-[0.75rem] font-semibold uppercase tracking-wider transition-colors",
+                  className={cn("h-9 rounded-md px-2.5 font-heading text-[length:var(--type-ctl)] font-semibold uppercase tracking-wider transition-colors",
                     shortOnly === v ? "border border-primary/60 bg-secondary text-foreground" : "border border-transparent text-muted-foreground hover:text-foreground")}>{l}</button>
               ))}
             </div>
