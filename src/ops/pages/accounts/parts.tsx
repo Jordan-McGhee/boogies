@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { addDays, daysBetween, longDate, shortDate, today } from "@/ops/lib/format"
+import { addDays, daysBetween, longDate, niceMax, shortDate, today } from "@/ops/lib/format"
 import { dollars, usd } from "@/ops/lib/money"
 import { sumDays, weekBlocks } from "@/ops/lib/accounts"
 import { NavLink } from "react-router-dom"
@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 export function AccountTabs() {
   return (
     <nav className="mb-6 flex w-max gap-1 rounded-xl border bg-card p-1">
-      {([["/accounts", "All accounts"], ["/accounts/statements", "Statements"]] as const).map(([to, label]) => (
+      {([["/accounts", "All accounts"], ["/accounts/sales", "Sales"], ["/accounts/statements", "Statements"]] as const).map(([to, label]) => (
         <NavLink key={to} to={p(to)} end className={({ isActive }) => cn("rounded-lg px-3.5 py-2 font-heading text-[0.9375rem] font-semibold uppercase tracking-wider", isActive ? "bg-gold text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>{label}</NavLink>
       ))}
     </nav>
@@ -39,12 +39,6 @@ export function Choice<T extends string>({ value, options, onChange, label, clas
 }
 
 export type Mark = { id: string; day: string; label: string }
-
-/** Round axis top: 1, 2, 2.5 or 5 times a power of ten. */
-const niceMax = (v: number) => {
-  const p = 10 ** Math.floor(Math.log10(Math.max(1, v)))
-  return [1, 2, 2.5, 3, 4, 5, 10].map((k) => k * p).find((x) => x >= v) ?? v
-}
 
 /** Sales by day (9 weeks) or by week (26 weeks), with key dates and restocks marked. */
 export function SalesChart({ sales, opened, mode, marks, restocks }: { sales: Map<string, number>; opened: string | null; mode: "day" | "week"; marks: Mark[]; restocks: string[] }) {
