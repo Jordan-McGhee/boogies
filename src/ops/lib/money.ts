@@ -348,8 +348,28 @@ export async function deleteReceipt(r: Receipt) {
   if (error) throw error
 }
 
-export async function addStatement(accountId: string, file: File) {
+export type StatementGuess = {
+  is_statement: boolean; account_id: string | null; issuer: string | null; card_last4: string | null
+  period_end: string | null; payment_due_date: string | null; minimum_payment: number | null; closing_balance: number | null; reason: string
+}
+
+/** Uploads a file and asks the AI what it is (statement or not, which card, when it's due). Files nothing yet. */
+export async function detectStatement(file: File): Promise<{ path: string; guess: StatementGuess }> {
   const path = await upload("statements", file)
+  try {
+    const guess = await callFunction<StatementGuess>("money-ai", { mode: "detect", path })
+    return { path, guess }
+  } catch (e) {
+    await supabase.storage.from(MONEY_BUCKET).remove([path]).catch(() => null)
+    throw e
+  }
+}
+
+/** Removes an uploaded file that was never filed under a card. */
+export const discardUpload = async (path: string) => { await supabase.storage.from(MONEY_BUCKET).remove([path]) }
+
+export async function addStatement(accountId: string, file: File | string) {
+  const path = typeof file === "string" ? file : await upload("statements", file)
   const { data, error } = await supabase.from("ops_money_statements").insert({ account_id: accountId, storage_path: path, status: "reading" }).select("id").single()
   if (error) throw error
   void callFunction("money-ai", { mode: "statement", id: data.id }).catch(() => null)
