@@ -2,20 +2,21 @@
 // sales pulse and machine status. Each widget hides itself if its data isn't set up yet.
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link } from "react-router-dom"
-import { AlertTriangle, BellRing, CalendarClock, CircleCheck, ClipboardList, Inbox, PackageX, ShoppingCart, TrendingDown, TrendingUp, WifiOff } from "lucide-react"
+import { AlertTriangle, BellRing, CalendarClock, CircleCheck, ClipboardList, FileText, Inbox, PackageX, ShoppingCart, TrendingDown, TrendingUp, WifiOff } from "lucide-react"
 import { listParOverrides, useData, type Machine } from "@/ops/lib/api"
 import { loadStock, parFor, stockSummary } from "@/ops/lib/stock"
 import { parTotals } from "@/ops/lib/parCalc"
 import { VerticalIcon } from "@/ops/lib/verticals"
 import type { LucideIcon } from "lucide-react"
 import { addDays, daysBetween, shortDate, today } from "@/ops/lib/format"
-import { getSettings, loadMoney, moneyNeeds, saveChecks, usd, type MoneyData, type SalesDay } from "@/ops/lib/money"
+import { getSettings, loadMoney, monthLabel, moneyNeeds, saveChecks, usd, type MoneyData, type SalesDay } from "@/ops/lib/money"
 import { AiFindings } from "@/ops/components/Ai"
 import { aiReview, useAiReview, type Finding } from "@/ops/lib/ai"
 import { LINKS, machinesBrief, moneyBrief, stockBrief } from "@/ops/lib/aiData"
 import { preview } from "@/ops/lib/supabase"
 import { aisleStatus, listVtm, vtmName, type VtmMachine } from "@/ops/lib/vtm"
 import { dueReminders, reminderTitle } from "@/ops/lib/accounts"
+import { statementsToDo } from "@/ops/lib/venue"
 import { useRequests, type ReqKind } from "@/ops/lib/requests"
 import { p } from "@/ops/lib/paths"
 import { TextLink } from "@/ops/components/TextLink"
@@ -177,6 +178,7 @@ export default function HomeDashboard({ machines, left, right }: { machines: Mac
   const stock = useData(async () => { try { return await loadStock() } catch { return null } })
   const reqs = useRequests(true)
   const reminders = useData(async () => { try { return await dueReminders() } catch { return [] } })
+  const statements = useData(async () => { try { return await statementsToDo() } catch { return [] } })
   const d: MoneyData | null = money.data ?? null
 
   const items: Item[] = []
@@ -189,6 +191,7 @@ export default function HomeDashboard({ machines, left, right }: { machines: Mac
     to: "/requests", action: "Open",
   })
   for (const r of reminders.data ?? []) items.push({ key: `rem-${r.id}`, icon: <BellRing className="text-primary" />, title: `${r.account}: ${reminderTitle(r)}`, sub: `Reminder for ${shortDate(r.remind_on!)}`, to: `/accounts/${r.account_id}`, action: "Open" })
+  for (const s of statements.data ?? []) items.push({ key: `stmt-${s.contract_id}-${s.month}`, icon: <FileText className="text-primary" />, title: `${s.name}: ${monthLabel(s.month)} statement is ready`, sub: "Check it, lock it, then write the check", to: `/accounts/statements/${s.contract_id}/${s.month.slice(0, 7)}`, action: "Check" })
   for (const m of vtm.data ?? []) {
     if (m.status && m.status !== "online") items.push({ key: `off-${m.machine_no}`, icon: <WifiOff className="text-destructive" />, urgent: true, title: `${vtmName(m.name)} is offline`, sub: m.last_seen ? `Last seen ${shortDate(m.last_seen.slice(0, 10))}` : "Check the machine", to: "/par", action: "Check" })
     const bad = m.aisles.filter((a) => aisleStatus(a) === "out" || aisleStatus(a) === "fault")

@@ -2,7 +2,19 @@ import { useEffect, useRef, useState } from "react"
 import { addDays, daysBetween, longDate, shortDate, today } from "@/ops/lib/format"
 import { dollars, usd } from "@/ops/lib/money"
 import { sumDays, weekBlocks } from "@/ops/lib/accounts"
+import { NavLink } from "react-router-dom"
+import { p } from "@/ops/lib/paths"
 import { cn } from "@/lib/utils"
+
+export function AccountTabs() {
+  return (
+    <nav className="mb-6 flex w-max gap-1 rounded-xl border bg-card p-1">
+      {([["/accounts", "All accounts"], ["/accounts/statements", "Statements"]] as const).map(([to, label]) => (
+        <NavLink key={to} to={p(to)} end className={({ isActive }) => cn("rounded-lg px-3.5 py-2 font-heading text-[15px] font-semibold uppercase tracking-wider", isActive ? "bg-gold text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>{label}</NavLink>
+      ))}
+    </nav>
+  )
+}
 
 export function DateTile({ day }: { day: string }) {
   const [m, d] = shortDate(day).split(" ")

@@ -6,7 +6,8 @@ import { cn } from "@/lib/utils"
 import { supabase } from "@/ops/lib/supabase"
 import { daysBetween, shortDate, today } from "@/ops/lib/format"
 import { useData, type Machine } from "@/ops/lib/api"
-import { addMonths, catKind, closeMonth, closedMonths, expensesBetween, loadHistory, machinePnl, machinePnlRange, monthEnd, monthLabel, monthShort, monthStart, reopenMonth, usd, type MoneyData, type Receipt, type Terms, type Txn } from "@/ops/lib/money"
+import { addMonths, catKind, closeMonth, closedMonths, expensesBetween, loadHistory, machinePnl, machinePnlRange, monthEnd, monthLabel, monthShort, monthStart, reopenMonth, termsOn, usd, type MoneyData, type Receipt, type Terms, type Txn } from "@/ops/lib/money"
+import { dealText } from "@/ops/lib/venue"
 import { TextLink } from "@/ops/components/TextLink"
 import { Badge } from "@/ops/ui/badge"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ops/ui/collapsible"
@@ -17,7 +18,7 @@ import { Input } from "@/ops/ui/input"
 import { Label } from "@/ops/ui/label"
 import { Spinner } from "@/ops/ui/spinner"
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/ops/ui/table"
-import { selectCls, useMoney } from "@/ops/lib/moneyUi"
+import { useMoney } from "@/ops/lib/moneyUi"
 
 export default function Pnl() {
   const { d: base, reload } = useMoney()
@@ -170,12 +171,10 @@ export default function Pnl() {
   )
 }
 
-const COMMISSION: [Terms["commission"], string][] = [["none", "No commission"], ["pct_net_sales", "% of sales less tax"], ["pct_profit", "% of profit"], ["pct_profit_min", "Greater of % of profit or a monthly minimum"]]
-
 function TermsDialog({ machines, terms, onClose, onSaved }: { machines: Machine[]; terms: Map<string, Terms>; onClose: () => void; onSaved: () => Promise<void> }) {
   const [rows, setRows] = useState(() => machines.map((m) => {
     const t = terms.get(m.id)
-    return { machine_id: m.id, name: m.name, commission: t?.commission ?? "none", pct: t ? String(Math.round(t.pct * 1000) / 10) : "", monthly_min: t?.monthly_min ? String(t.monthly_min) : "", processing_pct: t ? String(Math.round(t.processing_pct * 10000) / 100) : "", per_order_fee: t?.per_order_fee ? String(t.per_order_fee) : "", monthly_fee: t?.monthly_fee ? String(t.monthly_fee) : "", equipment_cost: t?.equipment_cost ? String(t.equipment_cost) : "" }
+    return { machine_id: m.id, name: m.name, commission: dealText(t ? termsOn(t, today()) : null), processing_pct: t ? String(Math.round(t.processing_pct * 10000) / 100) : "", per_order_fee: t?.per_order_fee ? String(t.per_order_fee) : "", monthly_fee: t?.monthly_fee ? String(t.monthly_fee) : "", equipment_cost: t?.equipment_cost ? String(t.equipment_cost) : "" }
   }))
   const [busy, setBusy] = useState(false)
   const up = (i: number, k: string, v: string) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)))
@@ -183,7 +182,7 @@ function TermsDialog({ machines, terms, onClose, onSaved }: { machines: Machine[
     setBusy(true)
     try {
       const { error } = await supabase.from("ops_money_machine_terms").upsert(rows.map((r) => ({
-        machine_id: r.machine_id, commission: r.commission, pct: (Number(r.pct) || 0) / 100, monthly_min: Number(r.monthly_min) || 0,
+        machine_id: r.machine_id,
         processing_pct: (Number(r.processing_pct) || 0) / 100, per_order_fee: Number(r.per_order_fee) || 0, monthly_fee: Number(r.monthly_fee) || 0, equipment_cost: r.equipment_cost ? Number(r.equipment_cost) : null, updated_at: new Date().toISOString(),
       })))
       if (error) throw error
@@ -194,16 +193,13 @@ function TermsDialog({ machines, terms, onClose, onSaved }: { machines: Machine[
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader><DialogTitle>Machine terms</DialogTitle><DialogDescription>Venue commission, card processing and platform fees, and what each machine cost. The P&L, set-asides and health score use these.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Machine terms</DialogTitle><DialogDescription>Card processing and platform fees, and what each machine cost. The P&L, set-asides and health score use these.</DialogDescription></DialogHeader>
         <div className="space-y-4">
           {rows.map((r, i) => (
             <div key={r.machine_id} className="space-y-2 rounded-lg border p-3">
               <p className="font-semibold">{r.name}</p>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                <div className="col-span-2 grid gap-1 sm:col-span-3"><Label htmlFor={`c-${i}`} className="text-xs">Commission</Label>
-                  <select id={`c-${i}`} className={selectCls} value={r.commission} onChange={(e) => up(i, "commission", e.target.value)}>{COMMISSION.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
-                {r.commission !== "none" && <div className="grid gap-1"><Label htmlFor={`p-${i}`} className="text-xs">Percent</Label><Input id={`p-${i}`} inputMode="decimal" value={r.pct} onChange={(e) => up(i, "pct", e.target.value)} placeholder="17.5" /></div>}
-                {r.commission === "pct_profit_min" && <div className="grid gap-1"><Label htmlFor={`m-${i}`} className="text-xs">Monthly minimum $</Label><Input id={`m-${i}`} inputMode="decimal" value={r.monthly_min} onChange={(e) => up(i, "monthly_min", e.target.value)} /></div>}
+                <p className="col-span-2 text-sm text-muted-foreground sm:col-span-3">Commission: {r.commission} <TextLink to="/accounts">Change it on the account</TextLink></p>
                 <div className="grid gap-1"><Label htmlFor={`f-${i}`} className="text-xs">Card fees %</Label><Input id={`f-${i}`} inputMode="decimal" value={r.processing_pct} onChange={(e) => up(i, "processing_pct", e.target.value)} placeholder="0" /></div>
                 <div className="grid gap-1"><Label htmlFor={`po-${i}`} className="text-xs">Per order $</Label><Input id={`po-${i}`} inputMode="decimal" value={r.per_order_fee} onChange={(e) => up(i, "per_order_fee", e.target.value)} placeholder="0" /></div>
                 <div className="grid gap-1"><Label htmlFor={`mf-${i}`} className="text-xs">Monthly fee $</Label><Input id={`mf-${i}`} inputMode="decimal" value={r.monthly_fee} onChange={(e) => up(i, "monthly_fee", e.target.value)} placeholder="0" /></div>
