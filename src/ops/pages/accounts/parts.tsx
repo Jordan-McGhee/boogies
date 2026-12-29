@@ -1,19 +1,13 @@
+import { ChartColumn, FileText, MapPin } from "lucide-react"
+import { PageMenu } from "@/ops/components/PageMenu"
 import { useEffect, useRef, useState } from "react"
 import { addDays, daysBetween, longDate, niceMax, shortDate, today } from "@/ops/lib/format"
 import { dollars, usd } from "@/ops/lib/money"
 import { sumDays, weekBlocks } from "@/ops/lib/accounts"
-import { NavLink } from "react-router-dom"
-import { p } from "@/ops/lib/paths"
 import { cn } from "@/lib/utils"
 
 export function AccountTabs() {
-  return (
-    <nav className="mb-6 flex w-max gap-1 rounded-xl border bg-card p-1">
-      {([["/accounts", "All accounts"], ["/accounts/sales", "Sales"], ["/accounts/statements", "Statements"]] as const).map(([to, label]) => (
-        <NavLink key={to} to={p(to)} end className={({ isActive }) => cn("rounded-lg px-3.5 py-2 font-heading text-[0.9375rem] font-semibold uppercase tracking-wider", isActive ? "bg-gold text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>{label}</NavLink>
-      ))}
-    </nav>
-  )
+  return <PageMenu tabs={[{ to: "/accounts", label: "All accounts", icon: MapPin, end: true }, { to: "/accounts/sales", label: "Sales", icon: ChartColumn, end: true }, { to: "/accounts/statements", label: "Statements", icon: FileText, end: true }]} />
 }
 
 export function DateTile({ day }: { day: string }) {
@@ -32,7 +26,7 @@ export function Choice<T extends string>({ value, options, onChange, label, clas
     <div role="radiogroup" aria-label={label} className={cn("flex flex-wrap gap-1.5", className)}>
       {options.map(([v, text]) => (
         <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}
-          className={cn("h-10 rounded-md border px-2.5 text-xs font-semibold transition-colors sm:px-3", value === v ? "border-transparent bg-gold text-primary-foreground" : "text-[#d8d1bf] hover:border-primary/50")}>{text}</button>
+          className={cn("h-9 rounded-md border bg-card px-2.5 font-heading text-[0.75rem] font-semibold uppercase tracking-wider transition-colors sm:px-3", value === v ? "border-primary/60 text-foreground" : "text-muted-foreground hover:text-foreground")}>{text}</button>
       ))}
     </div>
   )

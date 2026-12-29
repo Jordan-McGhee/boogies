@@ -50,7 +50,7 @@ export default function Ledger() {
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <ToggleGroup type="single" size="sm" value={f} onValueChange={(v) => v && setF(v)} className="rounded-lg border p-0.5">
-              {[["all", "All"], ["needs", `Needs you · ${att.size}`], ["in", "Money in"], ["out", "Money out"]].map(([v, l]) => <ToggleGroupItem key={v} value={v} className="h-7 px-2.5 text-2xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">{l}</ToggleGroupItem>)}
+              {[["all", "All"], ["needs", `Needs you · ${att.size}`], ["in", "Money in"], ["out", "Money out"]].map(([v, l]) => <ToggleGroupItem key={v} value={v} className="h-8 px-2.5">{l}</ToggleGroupItem>)}
             </ToggleGroup>
             <select aria-label="Account" className={selectCls} value={acct} onChange={(e) => setAcct(e.target.value)}>
               <option value="">All accounts</option>
@@ -123,8 +123,8 @@ function AddLine() {
             <Input placeholder="Description" value={v.description} onChange={(e) => setV({ ...v, description: e.target.value })} />
             <div className="flex gap-2">
               <ToggleGroup type="single" value={v.out ? "out" : "in"} onValueChange={(x) => x && setV({ ...v, out: x === "out" })} className="rounded-lg border p-0.5">
-                <ToggleGroupItem value="out" className="h-8 px-3 text-xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">Money out</ToggleGroupItem>
-                <ToggleGroupItem value="in" className="h-8 px-3 text-xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">Money in</ToggleGroupItem>
+                <ToggleGroupItem value="out" className="h-8 px-2.5">Money out</ToggleGroupItem>
+                <ToggleGroupItem value="in" className="h-8 px-2.5">Money in</ToggleGroupItem>
               </ToggleGroup>
               <Input inputMode="decimal" placeholder="Amount" value={v.amount} onChange={(e) => setV({ ...v, amount: e.target.value })} />
             </div>

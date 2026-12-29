@@ -132,8 +132,8 @@ export default function Plan() {
           </CardDescription>
           <CardAction>
             <ToggleGroup type="single" size="sm" value={low ? "low" : "base"} onValueChange={(v) => v && setLow(v === "low")} className="rounded-lg border p-0.5">
-              <ToggleGroupItem value="base" className="h-7 px-2.5 text-2xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">Usual sales</ToggleGroupItem>
-              <ToggleGroupItem value="low" className="h-7 px-2.5 text-2xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">Sales 20% low</ToggleGroupItem>
+              <ToggleGroupItem value="base" className="h-8 px-2.5">Usual sales</ToggleGroupItem>
+              <ToggleGroupItem value="low" className="h-8 px-2.5">Sales 20% low</ToggleGroupItem>
             </ToggleGroup>
           </CardAction>
         </CardHeader>

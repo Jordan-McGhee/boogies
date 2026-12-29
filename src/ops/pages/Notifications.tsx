@@ -88,8 +88,8 @@ export default function Notifications() {
       </PageTitle>
       <Tabs value={tab} onValueChange={setTab} className="mb-4">
         <TabsList>
-          <TabsTrigger value="all" className="text-2xs font-bold">All <Badge variant="secondary" className="ml-1">{list.length}</Badge></TabsTrigger>
-          <TabsTrigger value="unread" className="text-2xs font-bold">Unread <Badge variant="secondary" className="ml-1">{list.filter((n) => !n.read_at).length}</Badge></TabsTrigger>
+          <TabsTrigger value="all" className="px-2.5">All <Badge variant="secondary" className="ml-1">{list.length}</Badge></TabsTrigger>
+          <TabsTrigger value="unread" className="px-2.5">Unread <Badge variant="secondary" className="ml-1">{list.filter((n) => !n.read_at).length}</Badge></TabsTrigger>
         </TabsList>
       </Tabs>
       <StockAlerts />

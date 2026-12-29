@@ -85,7 +85,7 @@ export default function MyTrips() {
       <PageTitle title={owner ? (personName ? `${personName}'s trips` : "All trips") : "My trips"}>
         <ToggleGroup type="single" variant="outline" value={view} onValueChange={(v) => v && setView(v)} aria-label="View">
           {([["list", List, "List"], ["calendar", CalendarDays, "Calendar"]] as const).map(([v, Icon, label]) => (
-            <ToggleGroupItem key={v} value={v} className="px-3 text-xs font-bold data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"><Icon /> {label}</ToggleGroupItem>
+            <ToggleGroupItem key={v} value={v} className="h-8 px-2.5"><Icon /> {label}</ToggleGroupItem>
           ))}
         </ToggleGroup>
       </PageTitle>
@@ -95,7 +95,7 @@ export default function MyTrips() {
           <label className="flex items-center gap-2">
             <span className="sr-only">Show trips for</span>
             <Users className="size-4 text-primary" aria-hidden="true" />
-            <select className={cn(selectCls, "h-10 min-w-40 bg-card font-heading text-[0.875rem] font-bold uppercase tracking-wider text-primary")} value={person} onChange={(e) => setPerson(e.target.value)}>
+            <select className={cn(selectCls, "min-w-32")} value={person} onChange={(e) => setPerson(e.target.value)}>
               <option value="everyone">Everyone</option>
               {people.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>
@@ -136,10 +136,10 @@ export default function MyTrips() {
         <h2 className="text-lg font-bold">Trips</h2>
         <Tabs value={filter} onValueChange={setFilter}>
           <TabsList>
-            <TabsTrigger value="all" className="text-2xs font-bold">All</TabsTrigger>
-            <TabsTrigger value="unpaid" className="text-2xs font-bold">Unpaid</TabsTrigger>
-            <TabsTrigger value="paid" className="text-2xs font-bold">{owner ? "Paid" : "Paid to you"}</TabsTrigger>
-            {owner && <TabsTrigger value="archived" className="text-2xs font-bold">Archived{archived.length ? ` (${archived.length})` : ""}</TabsTrigger>}
+            <TabsTrigger value="all" className="px-2.5">All</TabsTrigger>
+            <TabsTrigger value="unpaid" className="px-2.5">Unpaid</TabsTrigger>
+            <TabsTrigger value="paid" className="px-2.5">{owner ? "Paid" : "Paid to you"}</TabsTrigger>
+            {owner && <TabsTrigger value="archived" className="px-2.5">Archived{archived.length ? ` (${archived.length})` : ""}</TabsTrigger>}
           </TabsList>
         </Tabs>
       </div>

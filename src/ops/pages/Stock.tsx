@@ -10,6 +10,7 @@ import { useData } from "@/ops/lib/api"
 import { daysBetween, fullDate, shortDate, today } from "@/ops/lib/format"
 import { p } from "@/ops/lib/paths"
 import { loadStock, removeFromStorage, restartStocking, saveMoves, setCaseUnits, stopStocking, type PullReason, type StockData, type StockRow, type StockStatus, type Vert } from "@/ops/lib/stock"
+import { PageActions } from "@/ops/components/PageMenu"
 import { VerticalSwitch } from "@/ops/components/VerticalSwitch"
 import { DatePicker } from "@/ops/components/DatePicker"
 import type { Vertical } from "@/ops/lib/verticals"
@@ -54,13 +55,12 @@ export default function Stock() {
   return (
     <div>
       <PageTitle title="Stock" sub={<>What's in storage, what the next trips need, and what's dating out.{data && <> {data.lastCount ? `Last shelf count: ${shortDate(data.lastCount)} (${daysBetween(data.lastCount, today())} days ago).` : "No shelf count yet."}</>}</>}>
-        <div className="flex flex-wrap gap-2">
+        <PageActions main={<Button disabled={!data || data.missingSql} onClick={() => setDialog("count")}><ClipboardList /> Count storage</Button>}>
           {data && ai.button}
           <Button variant="outline" asChild><Link to={p("/shopping")}><ShoppingCart /> Shopping list</Link></Button>
           <Button variant="outline" asChild><Link to={p("/stock/log")}><Plus /> Log stock</Link></Button>
           <Button variant="outline" disabled={!data || data.missingSql} onClick={() => setDialog("bought")}><Boxes /> Add bought</Button>
-          <Button disabled={!data || data.missingSql} onClick={() => setDialog("count")}><ClipboardList /> Count storage</Button>
-        </div>
+        </PageActions>
       </PageTitle>
 
       {ai.panel}

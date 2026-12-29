@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Lock, LockOpen, Settings2 } from "lucide-react"
+import { Layers, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Lock, LockOpen, Settings2 } from "lucide-react"
 import { Popover, PopoverContent, PopoverTrigger } from "@/ops/ui/popover"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
@@ -297,7 +297,7 @@ function VerticalPicker({ value, onPick }: { value: string; onPick: (v: string) 
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button type="button" className="flex h-9 min-w-0 items-center gap-1.5 rounded-md border bg-card px-3 font-heading text-[0.75rem] font-semibold uppercase tracking-wider">
-          <span className="truncate">{value === "all" ? "Both verticals" : VERTICALS.find(([v]) => v === value)?.[1]}</span><ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+          <Layers className="size-4 shrink-0 text-primary" /><span className="truncate">{value === "all" ? "Both verticals" : VERTICALS.find(([v]) => v === value)?.[1]}</span><ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" collisionPadding={16} className="w-56 p-1.5">

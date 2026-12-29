@@ -131,8 +131,8 @@ function Stat({ label, value, sub }: { label: string; value: string; sub: React.
 }
 
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
-  return <button type="button" aria-pressed={on} onClick={onClick} className={cn("h-10 rounded-md border px-4 font-heading text-[0.8125rem] font-bold uppercase tracking-wider",
-    on ? "border-primary bg-gold text-primary-foreground" : "border-[#3d2f12] bg-card text-muted-foreground hover:text-foreground")}>{children}</button>
+  return <button type="button" aria-pressed={on} onClick={onClick} className={cn("h-9 rounded-md border px-3 font-heading text-[0.75rem] font-semibold uppercase tracking-wider",
+    on ? "border-primary/60 bg-secondary text-foreground" : "bg-card text-muted-foreground hover:text-foreground")}>{children}</button>
 }
 
 const TAG = { mini_market: "border-[#3a4248] bg-[#1f2326] text-[#c9d3da]", nicotine_tobacco: "border-[#6b4f12] bg-[#2a1f08] text-primary" }

@@ -292,7 +292,7 @@ export default function Requests() {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <ToggleGroup type="single" value={show} onValueChange={(v) => v && setShow(v)} className="rounded-lg border bg-card p-0.5">
           {[["open", "Open"], ["done", "Done"], ["all", "All"], ["spam", "Spam"]].map(([v, l]) => (
-            <ToggleGroupItem key={v} value={v} className="h-8 px-3 text-2xs font-bold uppercase tracking-wider data-[state=on]:bg-primary data-[state=on]:text-primary-foreground sm:px-4">{l}</ToggleGroupItem>
+            <ToggleGroupItem key={v} value={v} className="h-8 px-2.5">{l}</ToggleGroupItem>
           ))}
         </ToggleGroup>
         {tab === "products" && (

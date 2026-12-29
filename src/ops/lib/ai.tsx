@@ -29,7 +29,7 @@ export function useAiReview(page: ReviewPage, getData: () => unknown, links: AiL
   return {
     ...state,
     button: (
-      <Button variant="outline" onClick={run} disabled={state.busy} className="border-primary text-primary hover:bg-primary/10">
+      <Button variant="outline" onClick={run} disabled={state.busy}>
         {state.busy ? <Spinner /> : <Sparkles />} Review with AI
       </Button>
     ),

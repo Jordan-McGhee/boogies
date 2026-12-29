@@ -95,7 +95,7 @@ export default function Receipts() {
           <CardDescription>This month · {month.length} receipts · {usd(month.reduce((s, r) => s + (r.total ?? 0), 0), true)}</CardDescription>
           <CardAction>
             <ToggleGroup type="single" size="sm" value={filter} onValueChange={(v) => v && setFilter(v)} className="rounded-lg border p-0.5">
-              {[["open", "To check"], ["done", "Done"], ["all", "All"]].map(([v, l]) => <ToggleGroupItem key={v} value={v} className="h-7 px-2.5 text-2xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">{l}</ToggleGroupItem>)}
+              {[["open", "To check"], ["done", "Done"], ["all", "All"]].map(([v, l]) => <ToggleGroupItem key={v} value={v} className="h-8 px-2.5">{l}</ToggleGroupItem>)}
             </ToggleGroup>
           </CardAction>
         </CardHeader>
