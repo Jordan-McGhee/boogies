@@ -11,8 +11,10 @@ export type Loc = { id: string; name: string; account: string; v: Vertical; open
 /** profit is after tax and the product's cost, before card fees and the venue's share. Null when the cost isn't known. */
 export type Item = { key: string; qty: number; paid: number; profit: number | null }
 export type SaleRow = { loc: string; day: number; hour: number; items: Item[] }
+/** One customer at a nicotine machine: every try within 10 minutes of the last one. */
+export type Visit = { loc: string; day: number; end: "first" | "retry" | "none"; worth: number }
 export type SalesData = {
-  locs: Loc[]; rows: SaleRow[]; names: Map<string, string>
+  locs: Loc[]; rows: SaleRow[]; visits: Visit[]; names: Map<string, string>
   /** machine id -> product key -> units in the machine now (VTM machines only) */
   stock: Map<string, Map<string, number>>
   /** The last day counted: yesterday, the last full one. */
@@ -32,10 +34,10 @@ const hourFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York",
 const cents = (v: unknown) => Math.round(Number(v ?? 0) * 100)
 
 /** All rows of a table, 1,000 at a time (the most Supabase returns). Null if the table isn't there yet. */
-async function every<T>(table: string, cols: string, status: string, id: string): Promise<T[] | null> {
+async function every<T>(table: string, cols: string, statuses: string[], id: string): Promise<T[] | null> {
   const out: T[] = []
   for (let page = 0; page < 200; page++) {
-    const { data, error } = await supabase.from(table).select(cols).eq("status", status).order(id).range(page * 1000, page * 1000 + 999)
+    const { data, error } = await supabase.from(table).select(cols).in("status", statuses).order(id).range(page * 1000, page * 1000 + 999)
     if (error && noTable(error)) return null
     if (error) throw error
     out.push(...((data ?? []) as T[]))
@@ -44,15 +46,17 @@ async function every<T>(table: string, cols: string, status: string, id: string)
   return out
 }
 
-type VtmRow = { machine_id: string; bought_at: string; day: string; product_name: string | null; quantity: number; price: number; paid: number; cogs: number }
+// Orders where money changed hands (some were refunded later), and ones the customer never finished.
+const BOUGHT = ["shipped", "paid", "refunded", "pending_refund"], UNFINISHED = ["cancelled", "expired"]
+type VtmRow = { machine_id: string; status: string; bought_at: string; day: string; product_name: string | null; quantity: number; price: number; paid: number; cogs: number }
 type HahaRow = { machine_id: string; sold_at: string; day: string; total: number; tax: number; items: { id: string; name: string; qty: number; paid: number; cost: number | null }[] }
 
 export async function loadSalesData(): Promise<SalesData> {
   const [machines, settings, accounts, vtm, haha, live] = await Promise.all([
     listMachines("all"), getSettings(),
     supabase.from("ops_accounts").select("name, ops_account_machines(machine_id)"),
-    every<VtmRow>("ops_vtm_orders", "machine_id, bought_at, day, product_name, quantity, price, paid, cogs", "shipped", "order_number"),
-    every<HahaRow>("ops_haha_sales", "machine_id, sold_at, day, total, tax, items", "paid", "sale_id"),
+    every<VtmRow>("ops_vtm_orders", "machine_id, status, bought_at, day, product_name, quantity, price, paid, cogs", [...BOUGHT, ...UNFINISHED], "order_number"),
+    every<HahaRow>("ops_haha_sales", "machine_id, sold_at, day, total, tax, items", ["paid"], "sale_id"),
     listVtm(),
   ])
   if (accounts.error) throw accounts.error
@@ -81,7 +85,7 @@ export async function loadSalesData(): Promise<SalesData> {
   }
   for (const o of vtm ?? []) {
     // Installation test vends are a cent; nothing real costs a dollar or less.
-    if (Number(o.paid) <= 1) continue
+    if (o.status !== "shipped" || Number(o.paid) <= 1) continue
     const qty = Number(o.quantity) || 1, cost = Number(o.cogs)
     add(o.machine_id, o.day, o.bought_at, [{ key: vtmKey(o.product_name), qty, paid: cents(o.paid), profit: cost > 0 ? cents(Number(o.price) * qty - cost) : null }])
   }
@@ -97,6 +101,19 @@ export async function loadSalesData(): Promise<SalesData> {
   }).sort((a, b) => a.v.localeCompare(b.v) || a.name.localeCompare(b.name))
   const openOf = new Map(locs.map((l) => [l.id, l.open]))
 
+  const visits: Visit[] = [], lastTry = new Map<string, { at: number; v: Visit }>()
+  const tries = (vtm ?? []).filter((o) => Number(o.paid) > 1).map((o) => ({ o, at: Date.parse(o.bought_at) })).sort((a, b) => a.at - b.at)
+  for (const { o, at } of tries) {
+    const bought = BOUGHT.includes(o.status), last = lastTry.get(o.machine_id), worth = cents(o.paid)
+    if (last && at - last.at <= 6e5) {
+      last.at = at; last.v.worth = Math.max(last.v.worth, worth)
+      if (bought ? last.v.end === "none" : last.v.end === "first") last.v.end = "retry"
+      continue
+    }
+    const v: Visit = { loc: o.machine_id, day: dayNo(o.day), end: bought ? "first" : "none", worth }
+    lastTry.set(o.machine_id, { at, v }); visits.push(v)
+  }
+
   const stock: SalesData["stock"] = new Map()
   for (const m of live) {
     if (!m.machine_id) continue
@@ -104,22 +121,48 @@ export async function loadSalesData(): Promise<SalesData> {
     for (const a of m.aisles) if (a.product_name && a.current_stock > 0) { const k = vtmKey(a.product_name); on.set(k, (on.get(k) ?? 0) + a.current_stock) }
     stock.set(m.machine_id, on)
   }
-  return { locs, rows: rows.filter((r) => r.day >= (openOf.get(r.loc) ?? Infinity) && r.day <= end), names, stock, end, noMini: !haha?.length }
+  const counts = (r: { loc: string; day: number }) => r.day >= (openOf.get(r.loc) ?? Infinity) && r.day <= end
+  return { locs, rows: rows.filter(counts), visits: visits.filter(counts), names, stock, end, noMini: !haha?.length }
 }
 
 // ───────────── Sums ─────────────
 
-export type Period = "4w" | "13w" | "month" | "all"
-export type Filters = { period: Period; type: Vertical | "both"; loc: string }
+export type Period = "7d" | "4w" | "13w" | "month" | "last" | "all" | "custom"
+/** from and to only count when the period is "custom". No locs means every location. */
+export type Filters = { period: Period; from: number; to: number; type: Vertical | "both"; locs: string[] }
 /** A percent change, or null when there's too little before it to compare with (under 10 orders). */
 export type Change = number | null
 
 export const paidOf = (r: SaleRow) => r.items.reduce((s, i) => s + i.paid, 0)
 export const total = (rows: SaleRow[]) => rows.reduce((s, r) => s + paidOf(r), 0)
 const change = (now: SaleRow[], was: SaleRow[]): Change => { const b = total(was); return was.length >= 10 && b > 0 ? total(now) / b - 1 : null }
-/** Location filter values: "all", "a:<account>" for a venue with several machines, or a machine id. */
-export const matches = (l: Loc, f: Pick<Filters, "type" | "loc">) =>
-  (f.type === "both" || l.v === f.type) && (f.loc === "all" || (f.loc.startsWith("a:") ? l.account === f.loc.slice(2) : l.id === f.loc))
+export const matches = (l: Loc, f: Pick<Filters, "type" | "locs">) => (f.type === "both" || l.v === f.type) && (!f.locs.length || f.locs.includes(l.id))
+
+/** "Nov 1 to 28", "Nov 20 to Dec 3", with years once a range leaves the current one. */
+export function rangeText(a: number, b: number) {
+  const now = dayOf(dayNo(today())).getUTCFullYear(), year = [a, b].some((n) => dayOf(n).getUTCFullYear() !== now) ? { year: "numeric" as const } : {}
+  const full: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", ...year }
+  return a === b ? dayText(a, full) : monthNo(a) === monthNo(b) && !year.year ? `${dayText(a)} to ${dayText(b, { day: "numeric" })}` : `${dayText(a, full)} to ${dayText(b, full)}`
+}
+
+type Span = { from: number; to: number; prev: [number, number] | null; vs: string }
+/** The days a period covers, and the ones it's compared with. "This month" is today's month, so on the 1st it is still empty. */
+export function spanOf(f: Pick<Filters, "period" | "from" | "to">, END: number, open: number): Span {
+  const m0 = monthNo(END + 1), ms = startOf(m0), pm = startOf(m0 - 1)
+  const before = (from: number, to: number, vs?: string): Span => {
+    const prev: [number, number] = [from - (to - from + 1), from - 1]
+    return { from, to, prev, vs: vs ?? rangeText(...prev) }
+  }
+  switch (f.period) {
+    case "7d": return before(END - 6, END, "the 7 days before")
+    case "4w": return before(END - 27, END, "the 4 weeks before")
+    case "13w": return before(END - 90, END, "the 13 weeks before")
+    case "month": { const prev: [number, number] = [pm, Math.max(pm, Math.min(pm + END - ms, ms - 1))]; return { from: ms, to: END, prev, vs: rangeText(...prev) } }
+    case "last": return { from: pm, to: ms - 1, prev: [startOf(m0 - 2), pm - 1], vs: dayText(pm - 1, { month: "long" }) }
+    case "all": return { from: open, to: END, prev: null, vs: "" }
+    case "custom": return before(f.from, f.to)
+  }
+}
 
 export type Bar = { from: number; to: number; tick: string; title: string; partial: boolean; mini: number; nicotine: number; opened: string[] }
 export type Report = ReturnType<typeof buildReport>
@@ -130,37 +173,34 @@ export function buildReport(d: SalesData, f: Filters) {
   const open = locs.length ? Math.min(...locs.map((l) => l.open)) : END
   const between = (a: number, b: number) => rows.filter((r) => r.day >= a && r.day <= b)
 
-  // The period, and the one it's compared with. "This month" is today's month, so on the 1st it is still empty.
-  const m0 = monthNo(END + 1), ms = startOf(m0), lastSame = Math.min(startOf(m0 - 1) + END - ms, ms - 1)
-  const range = {
-    "4w": { from: END - 27, prev: [END - 55, END - 28], vs: "the 4 weeks before" },
-    "13w": { from: END - 90, prev: [END - 181, END - 91], vs: "the 13 weeks before" },
-    month: { from: ms, prev: [startOf(m0 - 1), lastSame], vs: lastSame <= startOf(m0 - 1) ? dayText(startOf(m0 - 1)) : `${dayText(startOf(m0 - 1))} to ${dayText(lastSame, { day: "numeric" })}` },
-    all: { from: open, prev: null, vs: "" },
-  }[f.period]
-  const { from, vs } = range, prev = range.prev as [number, number] | null
-  const cur = between(from, END), was = prev ? between(...prev) : []
+  const { from, to, prev, vs } = spanOf(f, END, open)
+  const cur = between(from, to), was = prev ? between(...prev) : []
   const wasOpen = (rs: SaleRow[], day: number) => rs.filter((r) => by.get(r.loc)!.open <= day)
   const sameCount = prev ? locs.filter((l) => l.open <= prev[0]).length : 0
 
   // Bars: days, weeks or months, whichever suits the period.
-  const unit = f.period === "13w" ? "week" as const : f.period === "all" ? "month" as const : "day" as const
+  const days = to - from + 1, unit = f.period === "all" || days > 190 ? "month" as const : days > 35 ? "week" as const : "day" as const
   const bars: Bar[] = []
   const bar = (a: number, b: number, tick: string, title: string, partial = false) => bars.push({ from: a, to: b, tick, title, partial, mini: 0, nicotine: 0, opened: [] })
-  if (unit === "day") for (let i = from; i <= END; i++) bar(i, i, dayText(i), dayText(i, { weekday: "long", month: "short", day: "numeric" }))
-  if (unit === "week") for (let i = from; i <= END; i += 7) bar(i, i + 6, dayText(i), `Week of ${dayText(i)}`)
-  if (unit === "month") for (let m = monthNo(from); m <= monthNo(END); m++) {
-    const a = startOf(m), z = startOf(m + 1) - 1
-    bar(a, Math.min(z, END), dayText(a, { month: "short" }), dayText(a, { month: "long", year: "numeric" }) + (z > END ? ` so far, through ${dayText(END)}` : ""), z > END)
+  if (unit === "day") for (let i = from; i <= to; i++) bar(i, i, dayText(i), dayText(i, { weekday: "long", month: "short", day: "numeric" }))
+  if (unit === "week") for (let i = from; i <= to; i += 7) bar(i, Math.min(i + 6, to), dayText(i), i + 6 > to ? `${rangeText(i, to)}, a short week` : `Week of ${dayText(i)}`, i + 6 > to)
+  if (unit === "month") for (let m = monthNo(from); m <= monthNo(to); m++) {
+    const a = Math.max(from, startOf(m)), z = Math.min(to, startOf(m + 1) - 1), cut = z < startOf(m + 1) - 1 || (f.period === "custom" && a > startOf(m))
+    bar(a, z, dayText(a, { month: "short" }), dayText(a, { month: "long", year: "numeric" }) + (cut ? `, ${rangeText(a, z)} only` : ""), cut)
   }
   const barOf = (day: number) => unit === "day" ? day - from : unit === "week" ? Math.floor((day - from) / 7) : monthNo(day) - monthNo(from)
   for (const r of cur) bars[barOf(r.day)][by.get(r.loc)!.v] += paidOf(r)
   for (const l of locs) if (l.open >= from) { const k = barOf(l.open); if (k > 0) bars[k]?.opened.push(l.name) }
 
-  const places = locs.map((l) => {
-    const now = cur.filter((r) => r.loc === l.id), before = was.filter((r) => r.loc === l.id)
-    return { l, sales: total(now), orders: now.length, isNew: !!prev && l.open > prev[0], openedNow: !!prev && l.open >= from, change: change(now, before), week: (total(now) / Math.max(1, END - Math.max(from, l.open) + 1)) * 7 }
-  }).sort((a, b) => b.sales - a.sales)
+  // The last 13 weeks of the period, ending on its last day, and the last 4 of them against the 4 before.
+  const wk0 = to - 90, now4 = between(to - 27, to), was4 = between(to - 55, to - 28)
+  const recent = rows.filter((x) => x.day >= wk0 && x.day <= to)
+  const places = locs.filter((l) => l.open <= to).map((l) => {
+    const weeks = Array<number>(13).fill(0)
+    for (const x of recent) if (x.loc === l.id) weeks[Math.floor((x.day - wk0) / 7)] += paidOf(x)
+    const at = (rs: SaleRow[]) => rs.filter((x) => x.loc === l.id), old = l.open <= to - 55
+    return { l, sales: total(at(cur)), orders: at(cur).length, weeks, first: Math.max(0, Math.floor((l.open - wk0) / 7)), old, change: old ? change(at(now4), at(was4)) : null }
+  }).sort((a, b) => b.sales - a.sales || b.weeks.reduce((x, y) => x + y, 0) - a.weeks.reduce((x, y) => x + y, 0))
 
   // Every month, newest first. The month still going is compared with the same days of the month before.
   const months = []
@@ -172,9 +212,9 @@ export function buildReport(d: SalesData, f: Filters) {
 
   const sales = total(cur)
   return {
-    locs, rows, cur, was, from, end: END, open, prev, vs, during: `${f.period === "month" ? "from" : "in"} ${vs}`, unit, bars, places, months, sales, before: total(was), change: change(cur, was),
+    locs, rows, cur, was, from, to, end: END, wk0, open, prev, vs, during: `${f.period === "month" || f.period === "custom" ? "from" : "in"} ${vs}`, unit, bars, places, months, sales, before: total(was), change: change(cur, was),
     same: prev && sameCount && sameCount < locs.length ? change(wasOpen(cur, prev[0]), wasOpen(was, prev[0])) : null,
-    weeks: (END - Math.max(from, open) + 1) / 7,
+    weeks: (to - Math.max(from, open) + 1) / 7,
     types: (["mini", "nicotine"] as const).filter((v) => locs.some((l) => l.v === v)),
   }
 }
@@ -221,4 +261,29 @@ export function busyTimes(r: Report, v: Vertical) {
   let at = 0, most = -1
   for (let h = 0; h < 22; h++) { const s = grid.reduce((a, g) => a + g[h] + g[h + 1] + g[h + 2], 0); if (s > most) { most = s; at = h } }
   return { grid, n, max: Math.max(1, ...grid.flat()), day: WEEKDAYS[top], dayShare: n ? days[top] / n : 0, from: at + 4, to: at + 7, hoursShare: n ? most / n : 0 }
+}
+
+/** What gained and lost the most sales over the last 4 weeks of the period, against the 4 before. */
+export function movers(d: SalesData, r: Report, v: Vertical, count = 4) {
+  // Only places open for all 8 weeks, so a new machine can't make an item look like it's rising.
+  const ids = new Set(r.locs.filter((l) => l.v === v && l.open <= r.to - 55).map((l) => l.id)), m = new Map<string, { was: number; now: number }>()
+  for (const x of r.rows) if (ids.has(x.loc) && x.day > r.to - 56 && x.day <= r.to) for (const i of x.items) {
+    const t = m.get(i.key) ?? { was: 0, now: 0 }
+    t[x.day > r.to - 28 ? "now" : "was"] += i.paid
+    m.set(i.key, t)
+  }
+  const list = [...m].map(([key, t]) => ({ key, name: d.names.get(key) ?? key, ...t, diff: t.now - t.was })).sort((a, b) => b.diff - a.diff || a.name.localeCompare(b.name))
+  return [...list.filter((x) => x.diff > 0).slice(0, count), ...list.filter((x) => x.diff < 0).slice(-count)]
+}
+
+/** Visits to the nicotine machines in the period, and week by week for the place that loses the biggest share. */
+export function unfinished(d: SalesData, r: Report) {
+  const rows = r.locs.filter((l) => l.v === "nicotine").map((l) => {
+    const vs = d.visits.filter((x) => x.loc === l.id && x.day >= r.from && x.day <= r.to), none = vs.filter((x) => x.end === "none")
+    return { l, visits: vs.length, none: none.length, retry: vs.filter((x) => x.end === "retry").length, worth: none.reduce((s, x) => s + x.worth, 0) }
+  }).filter((x) => x.visits).sort((a, b) => b.none / b.visits - a.none / a.visits || b.visits - a.visits)
+  const worst = rows.find((x) => x.none >= 3) ?? null
+  const weeks = worst ? Array.from({ length: 13 }, (_, k) => ({ from: r.wk0 + k * 7, visits: 0, none: 0 })) : []
+  if (worst) for (const x of d.visits) if (x.loc === worst.l.id && x.day >= r.wk0 && x.day <= r.to) { const w = weeks[Math.floor((x.day - r.wk0) / 7)]; w.visits++; if (x.end === "none") w.none++ }
+  return { rows, worst, weeks: worst ? weeks.filter((w) => w.from + 6 >= worst.l.open) : [] }
 }
