@@ -40,3 +40,9 @@ export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" :
 
 /** Expiring stock shows this far ahead; matches the first expiry email (supabase/functions/ops-alerts). */
 export const EXPIRY_WINDOW_DAYS = 30
+
+/** Round axis top: 1, 2, 2.5 or 5 times a power of ten. */
+export const niceMax = (v: number) => {
+  const p = 10 ** Math.floor(Math.log10(Math.max(1, v)))
+  return [1, 2, 2.5, 3, 4, 5, 10].map((k) => k * p).find((x) => x >= v) ?? v
+}

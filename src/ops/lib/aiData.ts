@@ -22,7 +22,7 @@ export function weeklySales(d: MoneyData, weeks = 8) {
     const i = starts.findIndex((w, k) => s.day >= w && (k === starts.length - 1 || s.day < starts[k + 1]))
     if (i < 0) continue
     const k = name.get(s.machine_id) ?? "Other"
-    ;(out[k] ??= Array(weeks).fill(0))[i] += s.gross - s.refunds
+    ;(out[k] ??= Array(weeks).fill(0))[i] += s.gross // refunds are already out of gross
   }
   for (const k of Object.keys(out)) out[k] = out[k].map(r2)
   return { week_starts: starts, note: "the last week is this week so far", gross_by_machine: out }

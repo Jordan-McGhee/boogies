@@ -66,15 +66,17 @@ export async function loadAccounts(): Promise<Account[]> {
     return {
       ...a, machines: ms, vertical: verticalOf(ms[0]?.kind),
       opened: ids.map((id) => liveFrom[id] ?? first.get(id)).filter((x): x is string => !!x).sort()[0] ?? null,
-      sales: byDay(sales.filter((s) => ids.includes(s.machine_id))),
+      // Test sales before a machine's opening day don't count.
+      sales: byDay(sales.filter((s) => ids.includes(s.machine_id) && s.day >= (liveFrom[s.machine_id] ?? ""))),
       terms: ids.map((id) => terms.get(id)).filter((x): x is Terms => !!x).map((x) => termsOn(x, today())),
     }
   }).filter((a) => a.machines.length > 0)
 }
 
+// Refunds are already out of gross (money-sync leaves them out), so they aren't taken off again here.
 const byDay = (rows: SalesDay[]) => {
   const m = new Map<string, number>()
-  for (const s of rows) m.set(s.day, (m.get(s.day) ?? 0) + s.gross - s.refunds)
+  for (const s of rows) m.set(s.day, (m.get(s.day) ?? 0) + s.gross)
   return m
 }
 
