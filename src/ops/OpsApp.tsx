@@ -19,6 +19,7 @@ const Stock = lazy(() => import("@/ops/pages/Stock"))
 const Shopping = lazy(() => import("@/ops/pages/Shopping"))
 const Accounts = lazy(() => import("@/ops/pages/accounts/AccountsList"))
 const AccountPage = lazy(() => import("@/ops/pages/accounts/AccountPage"))
+const Sales = lazy(() => import("@/ops/pages/accounts/Sales"))
 const VenueStatements = lazy(() => import("@/ops/pages/accounts/VenueStatements"))
 const StatementBuilder = lazy(() => import("@/ops/pages/accounts/StatementBuilder"))
 const Requests = lazy(() => import("@/ops/pages/Requests"))
@@ -63,6 +64,7 @@ function Gate() {
           <Route path="shopping" element={ownerOnly(<Shopping />)} />
           <Route path="alerts" element={ownerOnly(<Notifications />)} />
           <Route path="accounts" element={ownerOnly(<Accounts />)} />
+          <Route path="accounts/sales" element={ownerOnly(<Sales />)} />
           <Route path="accounts/statements" element={ownerOnly(<VenueStatements />)} />
           <Route path="accounts/statements/:contractId/:month" element={ownerOnly(<StatementBuilder />)} />
           <Route path="accounts/:id" element={ownerOnly(<AccountPage />)} />

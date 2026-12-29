@@ -53,9 +53,9 @@ const esc = (s: unknown) => String(s ?? "").replaceAll("&", "&amp;").replaceAll(
 const LIFETIME = "2023-01-01";
 type Span = number | "all";
 const startOf = (span: Span) => span === "all" ? LIFETIME : addDays(todayEastern(), -span);
-/** True while the order list has nothing older than 30 days. False if its table isn't there yet. */
-async function ordersNeedHistory() {
-  const { count, error } = await db.from("ops_vtm_orders").select("*", { count: "exact", head: true }).lt("day", addDays(todayEastern(), -30));
+/** True while a sale-by-sale list has nothing older than 30 days. False if its table isn't there yet. */
+async function ordersNeedHistory(table: "ops_vtm_orders" | "ops_haha_sales" = "ops_vtm_orders") {
+  const { count, error } = await db.from(table).select("*", { count: "exact", head: true }).lt("day", addDays(todayEastern(), -30));
   return !error && count === 0;
 }
 /** True while a source has no rows older than 30 days, so the first cron run fills in history. */
@@ -199,9 +199,9 @@ async function syncMercury(span: Span) {
 
 // ───────────────────────── HaHa (mini markets) ─────────────────────────
 type HahaSale = {
-  marketId: string; saleDtm: string; total?: string; isRefund?: boolean; status?: string;
+  saleId?: string; marketId: string; saleDtm: string; total?: string; isRefund?: boolean; status?: string;
   saleTaxes?: { taxesTotal?: string };
-  saleItems?: { productId?: string; quantity?: number; isRefund?: boolean }[];
+  saleItems?: { productId?: string; productName?: string; quantity?: number; itemFinalPrice?: string; isRefund?: boolean }[];
 };
 async function hahaToken() {
   const r = await fetch(`${HAHA}/open/auth/token`, {
@@ -276,7 +276,30 @@ async function syncHaha(span: Span) {
     const { error } = await db.from("ops_money_sales_daily").upsert(out.slice(i, i + 500));
     if (error) throw error;
   }
-  return { sales: sales.length, rows: out.length, products_with_cost: cost.size };
+  // Every sale with its items, for the Sales page. Skipped quietly until its SQL is run.
+  // Items handed back keep what was paid (it's still in the sale's total) but count no units, like the daily rows above.
+  // No customer ids are kept.
+  const keep = new Map<string, Record<string, unknown>>();
+  for (const s of sales) {
+    const id = byMarket.get(s.marketId);
+    if (!id || !s.saleId) continue;
+    keep.set(String(s.saleId), {
+      sale_id: String(s.saleId), machine_id: id, sold_at: new Date(s.saleDtm).toISOString(), day: easternDay(s.saleDtm),
+      total: num(s.total), tax: num(s.saleTaxes?.taxesTotal), status: s.isRefund ? "refunded" : (s.status ?? "paid").toLowerCase(),
+      items: (s.saleItems ?? []).map((it) => ({
+        id: String(it.productId ?? it.productName ?? "?"), name: (it.productName ?? "Unnamed item").trim(), qty: it.isRefund ? 0 : num(it.quantity),
+        paid: num(it.itemFinalPrice), cost: cost.get(String(it.productId ?? "")) ?? null,
+      })),
+      updated_at: new Date().toISOString(),
+    });
+  }
+  const srows = [...keep.values()];
+  let saved: string | number = srows.length;
+  for (let i = 0; i < srows.length; i += 500) {
+    const { error } = await db.from("ops_haha_sales").upsert(srows.slice(i, i + 500));
+    if (error) { saved = error.message; break }
+  }
+  return { sales: sales.length, sales_saved: saved, rows: out.length, products_with_cost: cost.size };
 }
 
 // ───────────────────────── VTM (nicotine machines) ─────────────────────────
@@ -477,13 +500,14 @@ Deno.serve(async (req) => {
     }
     if (mode !== "sync") return json({ error: "Unknown mode" }, 400);
     // A source with no history yet gets its full history on this run, owner or cron.
-    const [hm, hh, hd, ho] = await Promise.all([
+    const [hm, hhd, hs, hd, ho] = await Promise.all([
       needsHistory("ops_money_txns", "posted_on", ["source", "mercury"]),
       needsHistory("ops_money_sales_daily", "day", ["source", "haha"]),
+      ordersNeedHistory("ops_haha_sales"),
       needsHistory("ops_money_sales_daily", "day", ["source", "vtm"]),
       ordersNeedHistory(),
     ]);
-    const hv = hd || ho;
+    const hh = hhd || hs, hv = hd || ho;
     const [m, h, v] = await Promise.allSettled([
       syncMercury(hm ? "all" : asked), syncHaha(hh ? "all" : asked), syncVtm(hv ? "all" : asked),
     ]);
