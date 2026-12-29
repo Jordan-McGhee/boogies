@@ -69,14 +69,14 @@ function ProductGroup({ g }: { g: Group }) {
       <div className="flex items-start gap-3 px-3 py-3 sm:items-center sm:gap-4 sm:px-4">
         <div className={cn("flex size-14 shrink-0 flex-col items-center justify-center rounded-xl", n > 1 ? "bg-primary text-primary-foreground" : "bg-secondary text-primary")}>
           <span className="font-heading text-xl font-bold leading-none">{n}×</span>
-          <span className="mt-0.5 text-[9px] font-bold uppercase tracking-wider opacity-80">asked</span>
+          <span className="mt-0.5 text-[0.5625rem] font-bold uppercase tracking-wider opacity-80">asked</span>
         </div>
         <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-4">
           <CollapsibleTrigger className="block w-full min-w-0 rounded-md text-left normal-case tracking-normal outline-none focus-visible:ring-2 focus-visible:ring-ring sm:flex-1">
             <span className="block break-words font-semibold leading-snug">{g.product}</span>
             <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
               <span className="font-medium text-foreground/80">{machineName(g)}</span>
-              {g.category && <Badge variant="outline" className="text-[10px]">{g.category}</Badge>}
+              {g.category && <Badge variant="outline" className="text-3xs">{g.category}</Badge>}
               <span>Last asked {ago(g.items[0].created_at)}</span>
             </span>
           </CollapsibleTrigger>
@@ -111,7 +111,7 @@ function ProductGroup({ g }: { g: Group }) {
 
 /* ------------------------------------------------------------------ refunds */
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div className="min-w-0"><dt className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{label}</dt><dd className="mt-0.5 text-sm font-medium">{children}</dd></div>
+  return <div className="min-w-0"><dt className="text-2xs font-bold uppercase tracking-wider text-muted-foreground">{label}</dt><dd className="mt-0.5 text-sm font-medium">{children}</dd></div>
 }
 
 function MoneyCard({ r }: { r: Req }) {
@@ -281,9 +281,9 @@ export default function Requests() {
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="mb-4">
         <TabsList className="grid h-auto w-full grid-cols-3 sm:inline-flex sm:w-auto">
           {TABS.map(({ v, label, short, icon: Icon }) => (
-            <TabsTrigger key={v} value={v} className="gap-1.5 px-2 py-1.5 text-[11px] font-bold uppercase tracking-wider sm:px-3">
+            <TabsTrigger key={v} value={v} className="gap-1.5 px-2 py-1.5 text-2xs font-bold uppercase tracking-wider sm:px-3">
               <Icon className="hidden size-4 sm:block" /><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span>
-              {counts[v] > 0 && <span className="rounded-full bg-brand-pink px-1.5 text-[10px] font-bold text-[#121212]">{counts[v]}</span>}
+              {counts[v] > 0 && <span className="rounded-full bg-brand-pink px-1.5 text-3xs font-bold text-[#121212]">{counts[v]}</span>}
             </TabsTrigger>
           ))}
         </TabsList>
@@ -292,7 +292,7 @@ export default function Requests() {
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <ToggleGroup type="single" value={show} onValueChange={(v) => v && setShow(v)} className="rounded-lg border bg-card p-0.5">
           {[["open", "Open"], ["done", "Done"], ["all", "All"], ["spam", "Spam"]].map(([v, l]) => (
-            <ToggleGroupItem key={v} value={v} className="h-8 px-3 text-[11px] font-bold uppercase tracking-wider data-[state=on]:bg-primary data-[state=on]:text-primary-foreground sm:px-4">{l}</ToggleGroupItem>
+            <ToggleGroupItem key={v} value={v} className="h-8 px-3 text-2xs font-bold uppercase tracking-wider data-[state=on]:bg-primary data-[state=on]:text-primary-foreground sm:px-4">{l}</ToggleGroupItem>
           ))}
         </ToggleGroup>
         {tab === "products" && (

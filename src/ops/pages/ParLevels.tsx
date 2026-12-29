@@ -33,7 +33,7 @@ function Seg<T extends string>({ value, onChange, options, label }: { value: T; 
     <div role="radiogroup" aria-label={label} className="inline-flex flex-wrap rounded-lg border border-border bg-card p-0.5">
       {options.map(([v, l]) => (
         <button key={v} type="button" role="radio" aria-checked={value === v} onClick={() => onChange(v)}
-          className={cn("h-9 rounded-md px-3 font-heading text-[13px] font-bold tracking-wider transition-colors",
+          className={cn("h-9 rounded-md px-3 font-heading text-[0.8125rem] font-bold tracking-wider transition-colors",
             value === v ? "bg-gold text-primary-foreground" : "text-muted-foreground hover:text-accent-foreground")}>{l}</button>
       ))}
     </div>
@@ -86,7 +86,7 @@ function ParCell({ row, onSave }: { row: Row; onSave: (n: number | null) => Prom
       <button type="button" onClick={() => { setV(String(row.par)); setEditing(true) }} aria-label={`Edit par for ${row.name}, now ${row.par}`}
         className="group flex h-9 min-w-11 items-center justify-center gap-1 rounded-md border border-dashed border-input px-2 normal-case hover:border-primary">
         <span className="font-bold">{row.par}</span>
-        {row.guess && <span className="text-[10px] font-bold text-warning" title="Didn't match one of your slot counts">?</span>}
+        {row.guess && <span className="text-3xs font-bold text-warning" title="Didn't match one of your slot counts">?</span>}
         <Pencil className="size-3 text-muted-foreground group-hover:text-primary" />
       </button>
       {row.edited && (
@@ -106,11 +106,11 @@ function Group({ title, rows, owner, onSave }: { title: string; rows: Row[]; own
       <ul>
         {rows.map((r) => {
           const [label, cls] = STATUS[r.status]
-          const badge = (extra: string) => <span className={cn("w-fit rounded-full border px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider", cls, extra)}>{label}</span>
+          const badge = (extra: string) => <span className={cn("w-fit rounded-full border px-2 py-0.5 text-2xs font-bold uppercase tracking-wider", cls, extra)}>{label}</span>
           return (
             <li key={r.key + r.haha_product_id} className={cn("grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 border-t border-border px-4 py-3 ", owner ? "md:grid-cols-[minmax(0,1fr)_minmax(0,38%)_5rem_8.5rem]" : "md:grid-cols-[minmax(0,1fr)_minmax(0,38%)_5rem_0]")}>
               <div className="min-w-0">
-                <span className="block text-[15px]">{r.name}</span>
+                <span className="block text-[0.9375rem]">{r.name}</span>
                 <span className="block text-xs text-muted-foreground">
                   {r.sold} sold since restock · ~{r.rate < 0.1 ? "<0.1" : r.rate.toFixed(1)}/day{r.lanes > 1 && ` · ${r.lanes} lanes`}{!r.in_layout && " · not in HaHa layout"}
                 </span>

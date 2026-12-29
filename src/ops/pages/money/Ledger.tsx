@@ -50,7 +50,7 @@ export default function Ledger() {
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <ToggleGroup type="single" size="sm" value={f} onValueChange={(v) => v && setF(v)} className="rounded-lg border p-0.5">
-              {[["all", "All"], ["needs", `Needs you · ${att.size}`], ["in", "Money in"], ["out", "Money out"]].map(([v, l]) => <ToggleGroupItem key={v} value={v} className="h-7 px-2.5 text-[11px] data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">{l}</ToggleGroupItem>)}
+              {[["all", "All"], ["needs", `Needs you · ${att.size}`], ["in", "Money in"], ["out", "Money out"]].map(([v, l]) => <ToggleGroupItem key={v} value={v} className="h-7 px-2.5 text-2xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">{l}</ToggleGroupItem>)}
             </ToggleGroup>
             <select aria-label="Account" className={selectCls} value={acct} onChange={(e) => setAcct(e.target.value)}>
               <option value="">All accounts</option>
@@ -72,7 +72,7 @@ export default function Ledger() {
                         <TableCell className="whitespace-nowrap text-muted-foreground">{shortDate(t.posted_on)}</TableCell>
                         <TableCell className="max-w-72">
                           <p className="truncate font-medium" title={t.description}>{t.counterparty || t.description}{t.receipt_id && <Paperclip className="ml-1.5 inline size-3.5 text-muted-foreground" aria-label="Has receipt" />}</p>
-                          <p className="truncate text-[11px] text-muted-foreground">
+                          <p className="truncate text-2xs text-muted-foreground">
                             {t.source === "mercury" ? "Mercury" : t.source === "statement" ? "Statement" : "Typed in"}{t.pending && " · pending"}{t.notes && ` · ${t.notes}`}
                             {att.has(t.id) && <span className="ml-2 font-semibold text-warning">{t.category_id ? "No receipt" : "Pick a category"}</span>}
                           </p>

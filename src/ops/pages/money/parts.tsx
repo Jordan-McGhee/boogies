@@ -31,7 +31,7 @@ export function Tile({ label, value, sub, tone, info, children }: { label: strin
   return (
     <Card className="gap-2 py-4">
       <CardContent className="space-y-1.5 px-3.5 md:px-4">
-        <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">{label}{info && <InfoTip label={`About ${label}`}>{info}</InfoTip>}</p>
+        <p className="flex items-center gap-1.5 text-2xs font-bold uppercase tracking-widest text-muted-foreground">{label}{info && <InfoTip label={`About ${label}`}>{info}</InfoTip>}</p>
         <p className={cn("font-heading text-2xl font-bold md:text-3xl", tone === "bad" ? "text-destructive" : tone === "warn" ? "text-warning" : "text-foreground")}>{value}</p>
         <div className="text-xs text-muted-foreground">{sub}</div>
         {children}
@@ -109,7 +109,7 @@ export default function MoneyShell() {
     <>
       <PageTitle title="Money" sub={<>{todayLong()}{d?.accounts.some((a) => a.balance_source === "mercury") && <> · Mercury synced {when(d.accounts.filter((a) => a.balance_source === "mercury").map((a) => a.balance_updated_at!).sort().pop()!)}</>}</>}>
         {/* Phone: a 2 x 2 grid of smaller buttons. Desktop: one row as before. */}
-        <div className="grid w-full grid-cols-2 gap-2 *:max-md:h-9 *:max-md:px-2 *:max-md:text-[13px] md:flex md:w-auto md:flex-wrap">
+        <div className="grid w-full grid-cols-2 gap-2 *:max-md:h-9 *:max-md:px-2 *:max-md:text-[0.8125rem] md:flex md:w-auto md:flex-wrap">
           {d && ai.button}
           <Button variant="outline" onClick={sync} disabled={syncing}>{syncing ? <Spinner /> : <RefreshCw />} Sync</Button>
           <Button variant="outline" asChild><NavLink to={p("/money/statements")}><FileUp /> Statement</NavLink></Button>
@@ -128,9 +128,9 @@ export default function MoneyShell() {
                 const box = el?.parentElement?.parentElement
                 if (el && box && el.getAttribute("aria-current") === "page" && el.offsetLeft + el.offsetWidth > box.clientWidth) box.scrollLeft = el.offsetLeft - 16
               }}
-                className={({ isActive }) => cn("flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3.5 font-heading text-[14px] font-semibold uppercase tracking-wider md:h-auto md:gap-2 md:border-0 md:py-2 md:text-[15px]",
+                className={({ isActive }) => cn("flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3.5 font-heading text-[0.875rem] font-semibold uppercase tracking-wider md:h-auto md:gap-2 md:border-0 md:py-2 md:text-[0.9375rem]",
                   isActive ? "bg-gold border-transparent text-primary-foreground" : "border-border text-muted-foreground hover:text-foreground")}>
-                {({ isActive }) => <>{t.label}{count > 0 && <span className={cn("rounded-full px-1.5 text-[11px] font-bold", isActive ? "bg-black/20" : "bg-secondary text-primary")}>{count}</span>}</>}
+                {({ isActive }) => <>{t.label}{count > 0 && <span className={cn("rounded-full px-1.5 text-2xs font-bold", isActive ? "bg-black/20" : "bg-secondary text-primary")}>{count}</span>}</>}
               </NavLink>
             )
           })}

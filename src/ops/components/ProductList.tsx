@@ -37,10 +37,10 @@ export function ProductList({ products, onChanged }: { products: Product[] | nul
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products" className="h-10 pl-9" /></div>
           <Tabs value={tab} onValueChange={setTab}>
             <TabsList>
-              <TabsTrigger value="all" className="text-[11px] font-bold">All</TabsTrigger>
-              <TabsTrigger value="drink" className="text-[11px] font-bold">Drinks {count("drink")}</TabsTrigger>
-              <TabsTrigger value="snack" className="text-[11px] font-bold">Snacks {count("snack")}</TabsTrigger>
-              {count("none") > 0 && <TabsTrigger value="none" className="text-[11px] font-bold">Unsorted {count("none")}</TabsTrigger>}
+              <TabsTrigger value="all" className="text-2xs font-bold">All</TabsTrigger>
+              <TabsTrigger value="drink" className="text-2xs font-bold">Drinks {count("drink")}</TabsTrigger>
+              <TabsTrigger value="snack" className="text-2xs font-bold">Snacks {count("snack")}</TabsTrigger>
+              {count("none") > 0 && <TabsTrigger value="none" className="text-2xs font-bold">Unsorted {count("none")}</TabsTrigger>}
             </TabsList>
           </Tabs>
         </div>
@@ -52,7 +52,7 @@ export function ProductList({ products, onChanged }: { products: Product[] | nul
               <div className="flex shrink-0 overflow-hidden rounded-md border" role="group" aria-label={`Category for ${p.name}`}>
                 {(["drink", "snack"] as const).map((c) => (
                   <button key={c} type="button" aria-pressed={p.category === c} onClick={() => setCategory(p, c)}
-                    className={cn("px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider", p.category === c ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}>{c}</button>
+                    className={cn("px-2.5 py-1 text-3xs font-bold uppercase tracking-wider", p.category === c ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}>{c}</button>
                 ))}
               </div>
             </div>

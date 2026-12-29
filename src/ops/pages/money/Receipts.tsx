@@ -95,7 +95,7 @@ export default function Receipts() {
           <CardDescription>This month · {month.length} receipts · {usd(month.reduce((s, r) => s + (r.total ?? 0), 0), true)}</CardDescription>
           <CardAction>
             <ToggleGroup type="single" size="sm" value={filter} onValueChange={(v) => v && setFilter(v)} className="rounded-lg border p-0.5">
-              {[["open", "To check"], ["done", "Done"], ["all", "All"]].map(([v, l]) => <ToggleGroupItem key={v} value={v} className="h-7 px-2.5 text-[11px] data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">{l}</ToggleGroupItem>)}
+              {[["open", "To check"], ["done", "Done"], ["all", "All"]].map(([v, l]) => <ToggleGroupItem key={v} value={v} className="h-7 px-2.5 text-2xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">{l}</ToggleGroupItem>)}
             </ToggleGroup>
           </CardAction>
         </CardHeader>
@@ -104,7 +104,7 @@ export default function Receipts() {
           {!list.length && <p className="py-6 text-center text-sm text-muted-foreground">{q ? "Nothing matches." : filter === "open" ? "Nothing to check." : "No receipts yet."}</p>}
           {paged.rows.map((r) => (
             <button key={r.id} type="button" disabled={r.status === "reading"} onClick={() => setOpen(r)} className="flex w-full items-center gap-3 py-3 text-left normal-case tracking-normal hover:bg-muted/40 disabled:opacity-70">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-secondary/50 text-[10px] font-bold uppercase text-primary">{r.status === "reading" ? <Spinner className="size-4" /> : r.via}</div>
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border bg-secondary/50 text-3xs font-bold uppercase text-primary">{r.status === "reading" ? <Spinner className="size-4" /> : r.via}</div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold">{r.vendor ?? (r.status === "reading" ? "Reading…" : "Receipt")}</p>
                 <p className="truncate text-xs text-muted-foreground">
@@ -212,11 +212,11 @@ function ReceiptSheet({ r, onClose, onSaved, products }: { r: Receipt | null; on
               <Field label="Tax" value={usd(r.tax, true)} />
             </div>
             <div className="space-y-1.5">
-              <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Category (business part)</p>
+              <p className="text-2xs font-bold uppercase tracking-widest text-muted-foreground">Category (business part)</p>
               <CatSelect cats={d.cats} value={cat} onChange={setCat} className="w-full" />
             </div>
             <div className="space-y-1.5">
-              <p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Matching charge</p>
+              <p className="text-2xs font-bold uppercase tracking-widest text-muted-foreground">Matching charge</p>
               <select aria-label="Matching charge" className={cn(selectCls, "w-full")} value={txn ?? ""} onChange={(e) => setTxn(e.target.value || null)}>
                 <option value="">Not in the ledger yet</option>
                 {near.map((t) => <option key={t.id} value={t.id}>{shortDate(t.posted_on)} · {usd(t.amount, true)} · {t.description.slice(0, 34)} · {acct(t.account_id)}</option>)}
@@ -225,7 +225,7 @@ function ReceiptSheet({ r, onClose, onSaved, products }: { r: Receipt | null; on
             </div>
             {lines.length > 0 && (
               <div>
-                <p className="mb-2 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Lines</p>
+                <p className="mb-2 text-2xs font-bold uppercase tracking-widest text-muted-foreground">Lines</p>
                 <div className="divide-y rounded-lg border">
                   {lines.map((l, i) => (
                     <div key={i} className="flex items-center gap-2 px-3 py-2 text-sm">
@@ -234,7 +234,7 @@ function ReceiptSheet({ r, onClose, onSaved, products }: { r: Receipt | null; on
                         <span className="block truncate" title={l.name}>{l.name}</span>
                         {l.type === "stock" && (() => {
                           const shelf = products.find((p) => p.name.toLowerCase() === (l.matched_product ?? l.name).toLowerCase())?.shelf_life_days ?? l.shelf_life_days
-                          return <span className="block text-[11px] text-muted-foreground">{shelf ? `Expires ≈ ${shortDate(addDays(r.receipt_date ?? today(), shelf))} (estimated)` : "No expiry estimate"}</span>
+                          return <span className="block text-2xs text-muted-foreground">{shelf ? `Expires ≈ ${shortDate(addDays(r.receipt_date ?? today(), shelf))} (estimated)` : "No expiry estimate"}</span>
                         })()}
                       </span>
                       <span className="tabular-nums">{usd(l.amount, true)}</span>
@@ -260,10 +260,10 @@ function ReceiptSheet({ r, onClose, onSaved, products }: { r: Receipt | null; on
                   ? <p className="text-xs text-muted-foreground">Joins your {shortDate(r.receipt_date!)} shopping run ({joins.miles} mi). Change miles on the trip if this stop added any.</p>
                   : <>
                     <div className="grid grid-cols-2 gap-3">
-                      <label className="space-y-1 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Round-trip miles
+                      <label className="space-y-1 text-2xs font-bold uppercase tracking-widest text-muted-foreground">Round-trip miles
                         <Input inputMode="decimal" placeholder={lastMiles.data ? String(lastMiles.data) : "0"} value={runMiles} onChange={(e) => setRunMiles(e.target.value)} className="h-9 text-sm normal-case tracking-normal text-foreground" />
                       </label>
-                      <label className="space-y-1 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Hours (optional)
+                      <label className="space-y-1 text-2xs font-bold uppercase tracking-widest text-muted-foreground">Hours (optional)
                         <Input inputMode="decimal" placeholder="0" value={runHours} onChange={(e) => setRunHours(e.target.value)} className="h-9 text-sm normal-case tracking-normal text-foreground" />
                       </label>
                     </div>
@@ -282,5 +282,5 @@ function ReceiptSheet({ r, onClose, onSaved, products }: { r: Receipt | null; on
   )
 }
 function Field({ label, value }: { label: string; value: string }) {
-  return <div><p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">{label}</p><p className="font-medium">{value}</p></div>
+  return <div><p className="text-2xs font-bold uppercase tracking-widest text-muted-foreground">{label}</p><p className="font-medium">{value}</p></div>
 }

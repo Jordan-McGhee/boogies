@@ -10,7 +10,7 @@ export function AccountTabs() {
   return (
     <nav className="mb-6 flex w-max gap-1 rounded-xl border bg-card p-1">
       {([["/accounts", "All accounts"], ["/accounts/statements", "Statements"]] as const).map(([to, label]) => (
-        <NavLink key={to} to={p(to)} end className={({ isActive }) => cn("rounded-lg px-3.5 py-2 font-heading text-[15px] font-semibold uppercase tracking-wider", isActive ? "bg-gold text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>{label}</NavLink>
+        <NavLink key={to} to={p(to)} end className={({ isActive }) => cn("rounded-lg px-3.5 py-2 font-heading text-[0.9375rem] font-semibold uppercase tracking-wider", isActive ? "bg-gold text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>{label}</NavLink>
       ))}
     </nav>
   )
@@ -20,7 +20,7 @@ export function DateTile({ day }: { day: string }) {
   const [m, d] = shortDate(day).split(" ")
   return (
     <span className="w-12 shrink-0 rounded-md bg-secondary py-1 text-center">
-      <span className="block text-[11px] font-semibold uppercase leading-tight text-[#d8d1bf]">{m}</span>
+      <span className="block text-2xs font-semibold uppercase leading-tight text-[#d8d1bf]">{m}</span>
       <span className="block font-heading text-xl font-bold leading-tight text-primary">{d}</span>
     </span>
   )

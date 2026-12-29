@@ -120,7 +120,7 @@ function MachineTile({ name, icon: Icon, pct, sub, restocked, offline, warn }: {
         {pct === null ? <Skeleton className="shimmer h-1.5 flex-1" /> : <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-secondary" aria-hidden="true"><span className={cn("block h-full rounded-full", pct <= 34 ? "bg-[#e19c13]" : "bg-gold")} style={{ width: `${pct}%` }} /></span>}
         <span className={cn("w-20 text-right text-xs tabular-nums", warn ? "font-semibold text-warning" : "text-muted-foreground")}>{pct === null ? "" : `${pct}% stocked`}</span>
       </div>
-      <p className={cn("mt-1 text-[11px]", stale ? "font-semibold text-warning" : "text-muted-foreground")}>{agoText(restocked)}{sub}</p>
+      <p className={cn("mt-1 text-2xs", stale ? "font-semibold text-warning" : "text-muted-foreground")}>{agoText(restocked)}{sub}</p>
     </div>
   )
 }
@@ -141,7 +141,7 @@ function Machines({ machines, vtm }: { machines: Machine[]; vtm: VtmMachine[] })
       <CardContent className="space-y-4">
         {minis.length > 0 && (
           <div>
-            <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground"><VerticalIcon.mini className="size-3.5" /> Mini markets</p>
+            <p className="mb-2 flex items-center gap-1.5 text-2xs font-bold uppercase tracking-widest text-muted-foreground"><VerticalIcon.mini className="size-3.5" /> Mini markets</p>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {minis.map((m) => {
                 const d = par.data?.[m.id]
@@ -155,7 +155,7 @@ function Machines({ machines, vtm }: { machines: Machine[]; vtm: VtmMachine[] })
         )}
         {vtm.length > 0 && (
           <div>
-            <p className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-muted-foreground"><VerticalIcon.nicotine className="size-3.5" /> Nicotine &amp; tobacco</p>
+            <p className="mb-2 flex items-center gap-1.5 text-2xs font-bold uppercase tracking-widest text-muted-foreground"><VerticalIcon.nicotine className="size-3.5" /> Nicotine &amp; tobacco</p>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {vtm.map((m) => {
                 const cur = m.aisles.reduce((s, a) => s + a.current_stock, 0), max = m.aisles.reduce((s, a) => s + a.max_stock, 0)

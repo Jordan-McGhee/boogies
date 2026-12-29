@@ -62,7 +62,7 @@ export function TripEntries({ tripId }: { tripId: string }) {
       <CardContent className="divide-y">
         {rows.map((e) => (
           <div key={e.id} className="py-2.5 text-sm">
-            <Link to={p(`/accounts/${e.account_id}`)} className="text-[11px] font-bold uppercase tracking-wider text-primary underline underline-offset-[3px]">{data.data!.names.get(e.account_id) ?? "Account"}</Link>
+            <Link to={p(`/accounts/${e.account_id}`)} className="text-2xs font-bold uppercase tracking-wider text-primary underline underline-offset-[3px]">{data.data!.names.get(e.account_id) ?? "Account"}</Link>
             <p className="mt-0.5 whitespace-pre-line">{e.body}</p>
           </div>
         ))}

@@ -132,14 +132,14 @@ export default function Plan() {
           </CardDescription>
           <CardAction>
             <ToggleGroup type="single" size="sm" value={low ? "low" : "base"} onValueChange={(v) => v && setLow(v === "low")} className="rounded-lg border p-0.5">
-              <ToggleGroupItem value="base" className="h-7 px-2.5 text-[11px] data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">Usual sales</ToggleGroupItem>
-              <ToggleGroupItem value="low" className="h-7 px-2.5 text-[11px] data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">Sales 20% low</ToggleGroupItem>
+              <ToggleGroupItem value="base" className="h-7 px-2.5 text-2xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">Usual sales</ToggleGroupItem>
+              <ToggleGroupItem value="low" className="h-7 px-2.5 text-2xs data-[state=on]:bg-primary data-[state=on]:text-primary-foreground">Sales 20% low</ToggleGroupItem>
             </ToggleGroup>
           </CardAction>
         </CardHeader>
         <CardContent className="overflow-x-auto">
           <table className="w-full min-w-[680px] text-sm">
-            <thead><tr className="text-left text-[11px] uppercase tracking-widest text-primary">
+            <thead><tr className="text-left text-2xs uppercase tracking-widest text-primary">
               {["Friday", "Cash in (est)", "Must-pays", "Paydowns", "Free cash after", ""].map((h) => <th key={h} className="pb-2 font-bold">{h}</th>)}
             </tr></thead>
             <tbody className="divide-y">

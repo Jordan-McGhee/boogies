@@ -20,7 +20,7 @@ function TooltipContent({ className, sideOffset = 8, children, ...props }: React
       <TooltipPrimitive.Content
         data-slot="tooltip-content"
         sideOffset={sideOffset}
-        className={cn("bg-gold z-50 max-w-72 rounded-md px-2.5 py-1.5 font-heading text-[13px] font-semibold uppercase tracking-wider text-[#121212] shadow-md", className)}
+        className={cn("bg-gold z-50 max-w-72 rounded-md px-2.5 py-1.5 font-heading text-[0.8125rem] font-semibold uppercase tracking-wider text-[#121212] shadow-md", className)}
         {...props}
       >
         {children}
@@ -37,7 +37,7 @@ function InfoTip({ children, label = "More info" }: { children: React.ReactNode;
   return (
     <Tooltip open={open} onOpenChange={setOpen}>
       <TooltipTrigger asChild>
-        <button type="button" aria-label={label} onClick={() => setOpen((v) => !v)} className="inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-current text-[10px] font-bold normal-case leading-none text-muted-foreground hover:text-primary">i</button>
+        <button type="button" aria-label={label} onClick={() => setOpen((v) => !v)} className="inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-current text-3xs font-bold normal-case leading-none text-muted-foreground hover:text-primary">i</button>
       </TooltipTrigger>
       <TooltipContent className="font-body text-xs font-medium normal-case tracking-normal">{children}</TooltipContent>
     </Tooltip>

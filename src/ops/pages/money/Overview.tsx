@@ -110,7 +110,7 @@ function SetAside({ d }: { d: MoneyData }) {
           if (!ls.length) return null
           return (
             <div key={g}>
-              <div className="mb-1 flex justify-between text-[11px] font-bold uppercase tracking-widest text-muted-foreground"><span>{title}</span><span className="tabular-nums">{usd(ls.reduce((a, l) => a + l.amount, 0), true)}</span></div>
+              <div className="mb-1 flex justify-between text-2xs font-bold uppercase tracking-widest text-muted-foreground"><span>{title}</span><span className="tabular-nums">{usd(ls.reduce((a, l) => a + l.amount, 0), true)}</span></div>
               <div className="divide-y rounded-lg border">
                 {ls.map((l) => (
                   <div key={l.label + (l.due ?? "")} className="flex items-center justify-between gap-3 px-3 py-2">
@@ -127,7 +127,7 @@ function SetAside({ d }: { d: MoneyData }) {
         })}
         {onCards.length > 0 && (
           <div>
-            <div className="mb-1 text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Also due, charged to a card</div>
+            <div className="mb-1 text-2xs font-bold uppercase tracking-widest text-muted-foreground">Also due, charged to a card</div>
             <div className="divide-y rounded-lg border border-dashed">
               {onCards.map((b) => (
                 <div key={b.id} className="flex items-center justify-between gap-3 px-3 py-2">
@@ -139,9 +139,9 @@ function SetAside({ d }: { d: MoneyData }) {
           </div>
         )}
         <div className="grid grid-cols-3 gap-2 rounded-lg bg-secondary/60 p-3 text-center">
-          <div><p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Set aside</p><p className="font-heading text-xl font-bold tabular-nums">{usd(s.total)}</p></div>
-          <div><p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">In Mercury</p><p className="font-heading text-xl font-bold tabular-nums">{usd(s.cash)}</p></div>
-          <div><p className="text-[11px] font-bold uppercase tracking-widest text-muted-foreground">Left</p><p className={cn("font-heading text-xl font-bold tabular-nums", s.left < 0 ? "text-destructive" : "text-primary")}>{usd(s.left)}</p></div>
+          <div><p className="text-2xs font-bold uppercase tracking-widest text-muted-foreground">Set aside</p><p className="font-heading text-xl font-bold tabular-nums">{usd(s.total)}</p></div>
+          <div><p className="text-2xs font-bold uppercase tracking-widest text-muted-foreground">In Mercury</p><p className="font-heading text-xl font-bold tabular-nums">{usd(s.cash)}</p></div>
+          <div><p className="text-2xs font-bold uppercase tracking-widest text-muted-foreground">Left</p><p className={cn("font-heading text-xl font-bold tabular-nums", s.left < 0 ? "text-destructive" : "text-primary")}>{usd(s.left)}</p></div>
         </div>
         <p className="text-xs text-muted-foreground">Sales coming in over the month aren't counted, so "Left" is the worst case. The <TextLink to="/money/plan">Plan</TextLink> adds expected sales week by week.</p>
       </CardContent>
@@ -194,7 +194,7 @@ function FixedCosts({ d, reload, score }: { d: MoneyData; reload: () => Promise<
   }
   return (
     <div className={cn("rounded-lg border p-3", !score.fixedIsSet && "border-warning/40 bg-warning/5")}>
-      <p className="mb-1 text-[11px] font-bold uppercase tracking-widest text-primary">Fixed costs per month</p>
+      <p className="mb-1 text-2xs font-bold uppercase tracking-widest text-primary">Fixed costs per month</p>
       <p className="mb-2 text-xs text-muted-foreground">
         {score.fixedIsSet
           ? <>Using your number. The ledger alone shows {score.ledgerFixed === null ? "too little history" : `${usd(score.ledgerFixed, false)}/mo`}.</>
@@ -222,7 +222,7 @@ function BooksChecklist({ d, reload }: { d: MoneyData; reload: () => Promise<voi
   }
   return (
     <div className="rounded-lg border bg-secondary/40 p-3">
-      <p className="mb-2 text-[11px] font-bold uppercase tracking-widest text-primary">Books checklist</p>
+      <p className="mb-2 text-2xs font-bold uppercase tracking-widest text-primary">Books checklist</p>
       {checks.map((c) => (
         <label key={c.key} className={cn("flex items-start gap-2 py-1 text-sm", manual[c.key] ? "cursor-pointer" : "")}>
           <Checkbox className="mt-0.5" checked={c.passed} disabled={!manual[c.key]} onCheckedChange={(v) => manual[c.key] && toggle(c.key, !!v)} />

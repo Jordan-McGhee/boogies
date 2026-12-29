@@ -7,6 +7,8 @@
 @theme inline {
   --font-sans: Barlow, ui-sans-serif, system-ui, sans-serif;
   --font-heading: "Barlow Condensed", Barlow, sans-serif;
+  --text-3xs: var(--type-3xs);
+  --text-2xs: var(--type-2xs);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -38,6 +40,8 @@
 :root {
   /* Luxury brand: black, off-black and the gold gradient (#fefdd3 / #fad458 / #e19c13). */
   color-scheme: dark;
+  --type-3xs: 0.625rem;
+  --type-2xs: 0.6875rem;
   --radius: 0.75rem;
   --background: #121212;
   --foreground: #e9e4d6;
@@ -61,6 +65,22 @@
   --brand-pink: #fad458;
   --success: #7fd49a;
   --warning: #f2b84b;
+}
+
+/* Compact view, owner only (Layout puts .ops-compact on <html>, so dialogs and menus follow too).
+   Everything is in rem, so the root size shrinks it. Prints keep their full size. */
+@media screen {
+  html.ops-compact { font-size: 14px; }
+  @media (width >= 48rem) {
+    /* The smallest labels stop at 9 and 10px instead of shrinking with the rest. */
+    html.ops-compact { font-size: 13px; --text-xs: 10px; --type-2xs: 10px; --type-3xs: 9px; }
+    html.ops-compact svg text[font-size="12"] { font-size: 10px; }
+  }
+  @media (width < 48rem) {
+    /* Phone: smaller type, same tap targets. Fields stay 16px or Safari zooms in on tap. */
+    html.ops-compact { --spacing: 4px; --type-3xs: 9px; }
+    html.ops-compact :is(input, textarea, select.text-base) { font-size: 16px; }
+  }
 }
 
 @layer base {

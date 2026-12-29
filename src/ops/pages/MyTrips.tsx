@@ -95,7 +95,7 @@ export default function MyTrips() {
           <label className="flex items-center gap-2">
             <span className="sr-only">Show trips for</span>
             <Users className="size-4 text-primary" aria-hidden="true" />
-            <select className={cn(selectCls, "h-10 min-w-40 bg-card font-heading text-[14px] font-bold uppercase tracking-wider text-primary")} value={person} onChange={(e) => setPerson(e.target.value)}>
+            <select className={cn(selectCls, "h-10 min-w-40 bg-card font-heading text-[0.875rem] font-bold uppercase tracking-wider text-primary")} value={person} onChange={(e) => setPerson(e.target.value)}>
               <option value="everyone">Everyone</option>
               {people.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
             </select>
@@ -121,9 +121,9 @@ export default function MyTrips() {
       <div className="mt-4 grid grid-cols-3 gap-3 md:mt-6">
         {([[`${kindWord} runs`, String(thisMonth.length), "This month"], [`${kindWord} miles`, String(Math.round(miles(thisMonth) * 10) / 10), `This month · ${money(miles(thisMonth) * 0.7)} at $0.70`], [`${kindWord} miles`, String(Math.round(miles(thisYear) * 10) / 10), "This year"]] as const).map(([k, v, sub], i) => (
           <div key={i} className="rounded-xl bg-muted px-4 py-3">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-primary">{k}</p>
+            <p className="text-3xs font-bold uppercase tracking-widest text-primary">{k}</p>
             {loading ? <Skeleton className="shimmer mt-1 h-6 w-12" /> : <p className="font-heading text-xl font-bold tabular-nums">{v}</p>}
-            <p className="text-[11px] text-muted-foreground">{sub}</p>
+            <p className="text-2xs text-muted-foreground">{sub}</p>
           </div>
         ))}
       </div>
@@ -136,10 +136,10 @@ export default function MyTrips() {
         <h2 className="text-lg font-bold">Trips</h2>
         <Tabs value={filter} onValueChange={setFilter}>
           <TabsList>
-            <TabsTrigger value="all" className="text-[11px] font-bold">All</TabsTrigger>
-            <TabsTrigger value="unpaid" className="text-[11px] font-bold">Unpaid</TabsTrigger>
-            <TabsTrigger value="paid" className="text-[11px] font-bold">{owner ? "Paid" : "Paid to you"}</TabsTrigger>
-            {owner && <TabsTrigger value="archived" className="text-[11px] font-bold">Archived{archived.length ? ` (${archived.length})` : ""}</TabsTrigger>}
+            <TabsTrigger value="all" className="text-2xs font-bold">All</TabsTrigger>
+            <TabsTrigger value="unpaid" className="text-2xs font-bold">Unpaid</TabsTrigger>
+            <TabsTrigger value="paid" className="text-2xs font-bold">{owner ? "Paid" : "Paid to you"}</TabsTrigger>
+            {owner && <TabsTrigger value="archived" className="text-2xs font-bold">Archived{archived.length ? ` (${archived.length})` : ""}</TabsTrigger>}
           </TabsList>
         </Tabs>
       </div>
