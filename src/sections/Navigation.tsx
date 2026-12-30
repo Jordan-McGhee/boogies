@@ -26,7 +26,7 @@ const INDUSTRIES: { id: Industry; label: string; icon: React.ReactNode }[] = [
 /** Gold mascot plus the gold wordmark. */
 export function BrandMark({ size = "md" }: { size?: "md" | "lg" }) {
     return (
-        <span className="flex items-center gap-3">
+        <span className={cn("flex items-center", size === "lg" ? "gap-5" : "gap-4")}>
             <img src={goldBoogie} alt="" className={size === "lg" ? "h-14 w-auto" : "h-11 w-auto"} />
             <span className={cn("text-gold font-display font-extrabold leading-none", size === "lg" ? "text-5xl" : "text-[38px]")}>Boogie’s</span>
         </span>
