@@ -34,7 +34,7 @@ function IndustryButton({ industry, currentIndustry, setIndustry, icon, label, d
 
 export default function Hero({ currentIndustry, setIndustry }: SectionProps) {
     return (
-        <div className="flex w-full flex-col items-center">
+        <div className="flex w-full flex-col items-center overflow-x-clip">
             {/* Main Hero Area */}
             <div className="mx-auto flex w-full max-w-7xl flex-col items-center justify-between gap-10 px-6 py-16 lg:flex-row lg:py-20">
                 <motion.div
