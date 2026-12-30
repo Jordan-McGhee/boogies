@@ -1,12 +1,14 @@
 import { useState } from "react"
 import { Link } from "react-router-dom"
-import { Bell, BellOff, BellRing, PencilLine, Route, PackageX, CalendarClock, X, CheckCheck, MessageSquare, TriangleAlert } from "lucide-react"
+import { Bell, BellOff, BellRing, PencilLine, Route, PackageX, CalendarClock, X, CheckCheck, RotateCcw, MessageSquare, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
 import { PageActions } from "@/ops/components/PageMenu"
-import { PageTitle } from "@/ops/Layout"
-import { notifs, useNotifs, useNotifsLoaded, type Notif } from "@/ops/lib/notifs"
+import { LoadError, PageTitle } from "@/ops/Layout"
+import { Pager } from "@/ops/components/Paged"
+import { usePaged } from "@/ops/lib/paged"
+import { listCleared, notifs, useNotifs, useNotifsLoaded, type Notif } from "@/ops/lib/notifs"
 import { dbLink, p } from "@/ops/lib/paths"
-import { shortDate, when } from "@/ops/lib/format"
+import { shortDate, tsDay, when } from "@/ops/lib/format"
 import { useData } from "@/ops/lib/api"
 import { useRole } from "@/ops/lib/auth"
 import { loadStock, stockSummary } from "@/ops/lib/stock"
@@ -23,20 +25,22 @@ const TINT = { edit: "bg-[#2a2418] text-[#fad458]", trip: "bg-secondary text-pri
 
 function clearWithUndo(n: Notif) {
   notifs.dismiss(n.id)
-  toast("Cleared", { action: { label: "Undo", onClick: () => notifs.restore(n) } })
+  toast("Cleared", { description: "It's still under Past.", action: { label: "Undo", onClick: () => notifs.restore(n) } })
 }
 
-export function NotifRow({ n, onOpen }: { n: Notif; onOpen?: () => void }) {
+export function NotifRow({ n, onOpen, onPutBack }: { n: Notif; onOpen?: () => void; onPutBack?: () => void }) {
   const Icon = ICON[n.kind] ?? Bell
   return (
-    <div className={cn("group flex items-start gap-3 rounded-xl p-3 transition-colors hover:bg-muted/60", !n.read_at && "bg-secondary/40")}>
+    <div className={cn("group flex items-start gap-3 rounded-xl p-3 transition-colors hover:bg-muted/60", !n.read_at && !onPutBack && "bg-secondary/40")}>
       <span className={cn("mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full", TINT[n.kind] ?? "bg-muted")}><Icon className="size-4" /></span>
       <Link to={dbLink(n.link)} onClick={() => { notifs.markRead(n.id); onOpen?.() }} className="min-w-0 flex-1">
-        <p className="flex items-center gap-2 text-sm font-semibold">{n.title}{!n.read_at && <span className="size-2 rounded-full bg-brand-pink" aria-label="Unread" />}</p>
+        <p className="flex items-center gap-2 text-sm font-semibold">{n.title}{!n.read_at && !onPutBack && <span className="size-2 rounded-full bg-brand-pink" aria-label="Unread" />}</p>
         {n.body && <p className="mt-0.5 text-sm text-muted-foreground">{n.body}</p>}
-        <p className="mt-1 text-xs text-muted-foreground">{when(n.created_at)}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{when(n.created_at)}{n.dismissed_at ? ` · cleared ${shortDate(tsDay(n.dismissed_at))}` : ""}</p>
       </Link>
-      <Button variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground" aria-label={`Clear ${n.title}`} onClick={() => clearWithUndo(n)}><X className="size-4" /></Button>
+      {onPutBack
+        ? <Button variant="outline" size="sm" aria-label={`Put back ${n.title}`} onClick={onPutBack}><RotateCcw /> Put back</Button>
+        : <Button variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground" aria-label={`Clear ${n.title}`} onClick={() => clearWithUndo(n)}><X className="size-4" /></Button>}
     </div>
   )
 }
@@ -81,7 +85,7 @@ export default function Notifications() {
   const shown = tab === "unread" ? list.filter((n) => !n.read_at) : list
   return (
     <>
-      <PageTitle title="Notifications" sub="Everything that needs a look: new trips, edits, low stock and expiring items.">
+      <PageTitle title="Notifications" sub="New trips, edits, low stock and expiring items. Cleared ones move to Past.">
         <PageActions>
           <Button variant="outline" onClick={() => notifs.markAllRead()} disabled={!list.some((n) => !n.read_at)}><CheckCheck /> Mark all read</Button>
           <Button variant="outline" onClick={() => notifs.clearAll()} disabled={!list.length}><X /> Clear all</Button>
@@ -89,10 +93,12 @@ export default function Notifications() {
       </PageTitle>
       <Tabs value={tab} onValueChange={setTab} className="mb-4">
         <TabsList>
-          <TabsTrigger value="all" className="px-2.5">All <Badge variant="secondary" className="ml-1">{list.length}</Badge></TabsTrigger>
+          <TabsTrigger value="all" className="px-2.5">Current <Badge variant="secondary" className="ml-1">{list.length}</Badge></TabsTrigger>
           <TabsTrigger value="unread" className="px-2.5">Unread <Badge variant="secondary" className="ml-1">{list.filter((n) => !n.read_at).length}</Badge></TabsTrigger>
+          <TabsTrigger value="past" className="px-2.5">Past</TabsTrigger>
         </TabsList>
       </Tabs>
+      {tab === "past" ? <Past /> : <>
       <StockAlerts />
       <Card className="py-2">
         <CardContent className="space-y-1 px-2">
@@ -100,7 +106,25 @@ export default function Notifications() {
             : loaded ? <Empty /> : <NotifSkeleton />}
         </CardContent>
       </Card>
+      </>}
     </>
+  )
+}
+
+/** Everything that was cleared, kept for good. */
+function Past() {
+  const past = useData(listCleared)
+  const pg = usePaged(past.data ?? [])
+  if (past.error) return <LoadError message={past.error} retry={past.reload} />
+  return (
+    <Card className="py-2">
+      <CardContent className="space-y-1 px-2">
+        {past.loading && !past.data && <NotifSkeleton />}
+        {past.data?.length === 0 && <p className="px-3 py-8 text-center text-sm text-muted-foreground">Nothing cleared yet.</p>}
+        {pg.rows.map((n) => <NotifRow key={n.id} n={n} onPutBack={async () => { await notifs.restore({ ...n, dismissed_at: null }); await past.reload() }} />)}
+        <Pager {...pg} className="px-3 pb-2" />
+      </CardContent>
+    </Card>
   )
 }
 

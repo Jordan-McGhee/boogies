@@ -3,7 +3,7 @@ import { supabase } from "@/ops/lib/supabase"
 
 export type Notif = {
   id: string; kind: "edit" | "trip" | "expiry" | "low" | "request" | "notice" | "reminder"; title: string; body: string | null
-  link: string | null; trip_id: string | null; created_at: string; read_at: string | null
+  link: string | null; trip_id: string | null; created_at: string; read_at: string | null; dismissed_at?: string | null
 }
 
 // One shared list for the bell, the Notifications page and the Home alert (owner only).
@@ -17,6 +17,20 @@ async function refresh() {
     .select("id, kind, title, body, link, trip_id, created_at, read_at")
     .is("dismissed_at", null).order("created_at", { ascending: false }).limit(100)
   if (data) emit(data as Notif[])
+}
+
+/** Every notification that was cleared, newest first. Clearing only hides one from the main list. */
+export async function listCleared(): Promise<Notif[]> {
+  const out: Notif[] = []
+  for (let page = 0; page < 20; page++) {
+    const { data, error } = await supabase.from("ops_notifications")
+      .select("id, kind, title, body, link, trip_id, created_at, read_at, dismissed_at")
+      .not("dismissed_at", "is", null).order("created_at", { ascending: false }).order("id").range(page * 1000, page * 1000 + 999)
+    if (error) throw error
+    out.push(...(data as Notif[]))
+    if (data.length < 1000) break
+  }
+  return out
 }
 
 const now = () => new Date().toISOString()

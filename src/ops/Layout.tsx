@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState } from "react"
 import { NavLink, Outlet, useLocation } from "react-router-dom"
-import { PanelLeftClose, PanelLeftOpen, Home, PackageSearch, ClipboardPlus, Receipt, Route, Boxes, Bell, LogOut, MessageSquareHeart, Gauge, Landmark, Menu, ChevronRight, ShoppingCart, MapPin } from "lucide-react"
+import { PanelLeftClose, PanelLeftOpen, Home, PackageSearch, ClipboardPlus, Receipt, Route, Boxes, Bell, LogOut, MessageSquareHeart, Gauge, Landmark, Menu, ChevronRight, ShoppingCart, MapPin, ListChecks } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { NotifBell } from "@/ops/pages/Notifications"
 import { useAuth, useMember } from "@/ops/lib/auth"
@@ -32,6 +32,8 @@ const OWNER = [
   { to: "/shopping", label: "Shopping list", icon: ShoppingCart },
   { to: "/requests", label: "Requests", icon: MessageSquareHeart },
 ]
+// Sits with Notifications at the bottom of the sidebar, and last in the phone's More sheet.
+const COMPLETED = { to: "/completed", label: "Completed", icon: ListChecks }
 // Phone bar for the owner (2026-12-21): four tabs plus More; the rest live in the More sheet.
 const OWNER_BAR = ["/home", "/money", "/par", "/trips"]
 
@@ -94,6 +96,15 @@ export default function Layout() {
         <div className="mt-auto" />
         {!slim && <ViewAsPicker className="mb-3 px-3" />}
         {owner && (
+          <>
+          <SideTip label="Completed" slim={slim}>
+            <NavLink to={p("/completed")} aria-label={slim ? "Completed" : undefined} className={({ isActive }) => cn(
+              "relative flex items-center gap-3 rounded-lg font-heading font-semibold uppercase tracking-wider transition-colors",
+              owner ? "py-2 text-base" : "py-2.5 text-[1.0625rem]", slim ? "justify-center px-0" : "px-3",
+              isActive ? "bg-gold text-primary-foreground shadow-sm" : "text-[#d8d1bf] hover:bg-white/5 hover:text-[#fefdd3]")}>
+              <ListChecks className={slim ? "size-5" : "size-4"} />{!slim && "Completed"}
+            </NavLink>
+          </SideTip>
           <SideTip label="Notifications" slim={slim}>
             <NavLink to={p("/alerts")} aria-label={slim ? "Notifications" : undefined} className={({ isActive }) => cn(
               "relative flex items-center gap-3 rounded-lg font-heading font-semibold uppercase tracking-wider transition-colors",
@@ -103,6 +114,7 @@ export default function Layout() {
               {unread > 0 && <span className={cn("rounded-full bg-brand-pink text-2xs font-bold text-[#121212]", slim ? "absolute -right-1 -top-1 px-1.5" : "ml-auto px-2")}>{unread}</span>}
             </NavLink>
           </SideTip>
+          </>
         )}
         {!slim && <p className="mt-3 truncate px-3 text-xs text-muted-foreground">Signed in as {me.display_name}</p>}
         <SideTip label="Sign out" slim={slim}>
@@ -142,7 +154,7 @@ function MobileNav({ nav, owner, newReqs }: { nav: NavItem[]; owner: boolean; ne
   const [more, setMore] = useState(false)
   const { pathname } = useLocation()
   const bar = owner ? nav.filter((n) => OWNER_BAR.includes(n.to)) : nav
-  const rest = owner ? nav.filter((n) => !OWNER_BAR.includes(n.to)) : []
+  const rest = owner ? [...nav.filter((n) => !OWNER_BAR.includes(n.to)), COMPLETED] : []
   const inMore = rest.some((n) => pathname.startsWith(p(n.to)))
   const cols = bar.length + (rest.length ? 1 : 0)
   const item = "flex h-16 flex-col items-center justify-center gap-1 text-3xs font-semibold uppercase tracking-wide"

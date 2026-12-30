@@ -1,8 +1,7 @@
 // Owner Home, top half: the one list of things that need Jordan, the money strip,
 // sales pulse and machine status. Each widget hides itself if its data isn't set up yet.
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Link } from "react-router-dom"
-import { AlertTriangle, BellRing, CalendarClock, CircleCheck, ClipboardList, FileText, Inbox, PackageX, ShoppingCart, TrendingDown, TrendingUp, WifiOff } from "lucide-react"
+import { AlertTriangle, BellRing, CalendarClock, ClipboardList, FileText, Inbox, PackageX, ShoppingCart, TrendingDown, TrendingUp, WifiOff } from "lucide-react"
 import { PageActions } from "@/ops/components/PageMenu"
 import { PageTitle } from "@/ops/Layout"
 import { listParOverrides, useData, type Machine } from "@/ops/lib/api"
@@ -20,40 +19,15 @@ import { aisleStatus, listVtm, vtmName, type VtmMachine } from "@/ops/lib/vtm"
 import { dueReminders, reminderTitle } from "@/ops/lib/accounts"
 import { statementsToDo } from "@/ops/lib/venue"
 import { useRequests, type ReqKind } from "@/ops/lib/requests"
-import { p } from "@/ops/lib/paths"
 import { TextLink } from "@/ops/components/TextLink"
 import { MoneyTiles, NeedIconView } from "@/ops/pages/money/Overview"
+import { ToDo, type AutoItem } from "@/ops/pages/home/ToDo"
 import { cn } from "@/lib/utils"
-import { Button } from "@/ops/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/ops/ui/card"
 import { Skeleton } from "@/ops/ui/skeleton"
 
-type Item = { key: string; icon: React.ReactNode; title: string; sub: string; to: string; action: string; urgent?: boolean }
-
 const KIND: Record<ReqKind, string> = { product: "product request", refund: "refund", overcharge: "overcharge", issue: "machine problem" }
 const missingTable = (e: string | null) => !!e && /does not exist|42P01|schema cache/i.test(e)
-
-function NeedsYou({ items, loading }: { items: Item[]; loading: boolean }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Needs you</CardTitle>
-        <CardDescription>Everything waiting on you, most urgent first. Items clear on their own.</CardDescription>
-      </CardHeader>
-      <CardContent className="divide-y">
-        {loading && !items.length && [0, 1, 2].map((i) => <div key={i} className="py-3"><Skeleton className="shimmer h-10" /></div>)}
-        {!loading && !items.length && <p className="flex items-center gap-2 py-3 text-sm text-muted-foreground"><CircleCheck className="size-4 text-success" /> All caught up.</p>}
-        {items.map((i) => (
-          <div key={i.key} className="flex flex-wrap items-center gap-3 py-3">
-            <span className="[&>svg]:size-5">{i.icon}</span>
-            <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{i.title}</p><p className="text-xs text-muted-foreground">{i.sub}</p></div>
-            <Button size="sm" variant={i.urgent ? "default" : "outline"} asChild><Link to={p(i.to)}>{i.action}</Link></Button>
-          </div>
-        ))}
-      </CardContent>
-    </Card>
-  )
-}
 
 function SalesPulse({ sales, machines }: { sales: SalesDay[]; machines: Machine[] }) {
   const t = today()
@@ -183,7 +157,7 @@ export default function HomeDashboard({ machines, notices, left, right }: { mach
   const statements = useData(async () => { try { return await statementsToDo() } catch { return [] } })
   const d: MoneyData | null = money.data ?? null
 
-  const items: Item[] = []
+  const items: AutoItem[] = []
   if (d) for (const n of moneyNeeds(d)) items.push({ ...n, icon: <NeedIconView kind={n.icon} /> })
   const urgentReqs = reqs.list.filter((r) => r.kind !== "product" && r.status === "new")
   if (urgentReqs.length) items.push({
@@ -192,7 +166,7 @@ export default function HomeDashboard({ machines, notices, left, right }: { mach
     sub: urgentReqs.slice(0, 3).map((r) => `${r.machine?.venue ?? "Machine"} · ${KIND[r.kind]}`).join(", "),
     to: "/requests", action: "Open",
   })
-  for (const r of reminders.data ?? []) items.push({ key: `rem-${r.id}`, icon: <BellRing className="text-primary" />, title: `${r.account}: ${reminderTitle(r)}`, sub: `Reminder for ${shortDate(r.remind_on!)}`, to: `/accounts/${r.account_id}`, action: "Open" })
+  for (const r of reminders.data ?? []) items.push({ key: `rem-${r.id}`, reminder: r.id, icon: <BellRing className="text-primary" />, title: `${r.account}: ${reminderTitle(r)}`, sub: `Reminder for ${shortDate(r.remind_on!)}`, to: `/accounts/${r.account_id}`, action: "Open" })
   for (const s of statements.data ?? []) items.push({ key: `stmt-${s.contract_id}-${s.month}`, icon: <FileText className="text-primary" />, title: `${s.name}: ${monthLabel(s.month)} statement is ready`, sub: "Check it, lock it, then write the check", to: `/accounts/statements/${s.contract_id}/${s.month.slice(0, 7)}`, action: "Check" })
   for (const m of vtm.data ?? []) {
     if (m.status && m.status !== "online") items.push({ key: `off-${m.machine_no}`, icon: <WifiOff className="text-destructive" />, urgent: true, title: `${vtmName(m.name)} is offline`, sub: m.last_seen ? `Last seen ${shortDate(m.last_seen.slice(0, 10))}` : "Check the machine", to: "/par", action: "Check" })
@@ -233,7 +207,7 @@ export default function HomeDashboard({ machines, notices, left, right }: { mach
       {/* Two independent columns, so a short card never leaves a gap beside a tall one. */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
         <div className="space-y-6">
-          <NeedsYou items={items} loading={money.loading || vtm.loading} />
+          <ToDo items={items} loading={money.loading || vtm.loading} reloadReminders={reminders.reload} />
           <Machines machines={machines} vtm={vtm.data ?? []} />
           {left}
         </div>

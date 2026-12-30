@@ -33,6 +33,7 @@ const MoneyPnl = lazy(() => import("@/ops/pages/money/Pnl"))
 const MoneyTax = lazy(() => import("@/ops/pages/money/Tax"))
 const MoneyStatements = lazy(() => import("@/ops/pages/money/Statements"))
 const MoneyPlan = lazy(() => import("@/ops/pages/money/Plan"))
+const Completed = lazy(() => import("@/ops/pages/Completed"))
 import Notifications from "@/ops/pages/Notifications"
 
 function Loading() {
@@ -63,6 +64,7 @@ function Gate() {
           <Route path="stock/log" element={ownerOnly(<LogStock />)} />
           <Route path="shopping" element={ownerOnly(<Shopping />)} />
           <Route path="alerts" element={ownerOnly(<Notifications />)} />
+          <Route path="completed" element={ownerOnly(<Completed />)} />
           <Route path="accounts" element={ownerOnly(<Accounts />)} />
           <Route path="accounts/sales" element={ownerOnly(<Sales />)} />
           <Route path="accounts/statements" element={ownerOnly(<VenueStatements />)} />

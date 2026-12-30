@@ -6,7 +6,7 @@
 //   { "mode": "expiry" }  each morning (the cron job sends "digest", the old name): stock
 //                         reaching 30, 14, 7 or 0 days before its date. One email per item
 //                         per step, batched by day, plus an in-app notice. No step due, no email.
-//                         The same morning call sends account reminders that have come due.
+//                         The same morning call sends account reminders and To Do tasks that have come due.
 //
 // Like request-alerts, it only sends what's due and stamps it, so an extra call can't
 // send anything twice. Edits never email: they show up in the app only.
@@ -182,15 +182,34 @@ async function reminders() {
   return { sent: 1, items: due.length };
 }
 
-/** The morning call: expiring stock, then reminders. One failing never holds back the other. */
+// Boogie's To Do: typed tasks due today (or missed while the job was down), in one email. Stamped first.
+async function tasks() {
+  const today = todayEastern();
+  const { data, error } = await db.from("ops_todos").update({ reminded_at: new Date().toISOString() })
+    .is("reminded_at", null).is("done_at", null).lte("due_on", today).select("id, body, due_on");
+  if (error) throw error;
+  const due = (data ?? []) as { id: string; body: string; due_on: string }[];
+  if (!due.length) return { sent: 0 };
+  const list = `<ul>${due.map((t) => `<li><b>${esc(t.body)}</b>${t.due_on < today ? ` · was due ${esc(day(t.due_on))}` : ""}</li>`).join("")}</ul>`;
+  try {
+    await send(due.length === 1 ? `To do today: ${due[0].body.slice(0, 120)}` : `${due.length} things to do today`, wrap("Boogie's To Do", list, `${OPS_URL}/home`, "Open To Do"));
+  } catch (e) {
+    await db.from("ops_todos").update({ reminded_at: null }).in("id", due.map((t) => t.id));
+    throw e;
+  }
+  return { sent: 1, items: due.length };
+}
+
+/** The morning call: expiring stock, account reminders, then tasks. One failing never holds back the others. */
 async function morning() {
-  const [stock, account] = await Promise.allSettled([expiry(), reminders()]);
-  const failed = [stock, account].filter((r): r is PromiseRejectedResult => r.status === "rejected");
+  const [stock, account, todo] = await Promise.allSettled([expiry(), reminders(), tasks()]);
+  const failed = [stock, account, todo].filter((r): r is PromiseRejectedResult => r.status === "rejected");
   failed.forEach((r) => console.error(r.reason));
-  if (failed.length === 2) throw failed[0].reason;
+  if (failed.length === 3) throw failed[0].reason;
   return {
     expiry: stock.status === "fulfilled" ? stock.value : { error: String(stock.reason?.message ?? stock.reason) },
     reminders: account.status === "fulfilled" ? account.value : { error: String(account.reason?.message ?? account.reason) },
+    tasks: todo.status === "fulfilled" ? todo.value : { error: String(todo.reason?.message ?? todo.reason) },
   };
 }
 
