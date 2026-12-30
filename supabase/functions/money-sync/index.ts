@@ -22,6 +22,7 @@
 // (optional VTM_API_BASE), haha_appkey, haha_app_secret, RESEND_API_KEY.
 
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
+import { productKey, stockChanges, type LastRow, type LogRow } from "./loads.ts";
 
 const TZ = "America/New_York";
 const HAHA = "https://thor-openapi.hahavending.com";
@@ -356,6 +357,7 @@ async function syncVtm(span: Span) {
   if (me) throw me;
 
   // Aisle stock: replace each machine's aisles with what VTM says now.
+  const readAt = new Date().toISOString();
   const inv = await vtmGet("/api/v1/inventory");
   const aisles: VtmAisle[] = Array.isArray(inv) ? inv : Array.isArray(inv?.records) ? inv.records : Object.values(inv ?? {}).flat() as VtmAisle[];
   for (const m of vm) {
@@ -372,7 +374,9 @@ async function syncVtm(span: Span) {
 
   // Sales: completed orders into the same daily table as HaHa. paidPrice includes tax;
   // sellingPrice is the shelf price before tax; cogs is VTM's cost for the order.
-  const orders = await vtmPages<VtmOrder>(`/api/v1/orders?startTime=${encodeURIComponent(vtmTime(addDays(from, -1)))}&endTime=${encodeURIComponent(vtmTime(addDays(today, 1), true))}`);
+  const read = await vtmPages<VtmOrder>(`/api/v1/orders?startTime=${encodeURIComponent(vtmTime(addDays(from, -1)))}&endTime=${encodeURIComponent(vtmTime(addDays(today, 1), true))}`);
+  // A sale made after the stock was read waits for the next sync, so stock and sales always match up.
+  const orders = read.filter((o) => new Date(o.buyTime).toISOString() <= readAt);
   type Row = { machine_id: string; day: string; source: "vtm"; gross: number; tax: number; refunds: number; orders: number; units: number; cogs: number; cogs_missing_units: number };
   const rows = new Map<string, Row>();
   const firstV = new Map<string, string>();
@@ -423,12 +427,56 @@ async function syncVtm(span: Span) {
     });
   }
   const orows = [...keep.values()];
+  // Read what's saved before saving: an order not saved as shipped yet is a sale since the last sync.
+  const track = await readTrack(addDays(from, -2)).catch((e) => ({ error: (e as Error).message ?? "failed" }));
   let saved: string | number = orows.length;
   for (let i = 0; i < orows.length; i += 500) {
     const { error } = await db.from("ops_vtm_orders").upsert(orows.slice(i, i + 500));
     if (error) { saved = error.message; break }
   }
-  return { orders_saved: saved, units: unitsNote, machines: vm.length, linked: byNo.size, aisles: aisles.length, orders: orders.length, statuses: Object.fromEntries(states), rows: out.length };
+  const loads = "error" in track ? track.error : typeof saved === "string" ? "orders not saved" : await saveTrack(track, vm.map((m) => m.machineNo), aisles, orders, readAt).catch((e) => (e as Error).message ?? "failed");
+  return { loads, orders_saved: saved, units: unitsNote, machines: vm.length, linked: byNo.size, aisles: aisles.length, orders: orders.length, statuses: Object.fromEntries(states), rows: out.length };
+}
+
+// Loads and pulls (loads.ts). Skipped quietly until its SQL is run.
+type Track = { last: LastRow[]; shipped: Set<string> };
+async function readTrack(since: string): Promise<Track> {
+  const all = async <T>(page: (a: number, b: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>) => {
+    const out: T[] = [];
+    for (let i = 0; ; i += 1000) {
+      const { data, error } = await page(i, i + 999);
+      if (error) throw error;
+      out.push(...(data as T[]));
+      if ((data as T[]).length < 1000) return out;
+    }
+  };
+  // Stock first: if another sync lands in between, its rows make ours a duplicate, which is ignored.
+  const last = await all<LastRow>((a, b) => db.from("ops_vtm_stock_last").select("*").order("machine_no").order("product_key").range(a, b));
+  const done = await all<{ order_number: string }>((a, b) => db.from("ops_vtm_orders").select("order_number").gte("day", since).eq("status", "shipped").order("order_number").range(a, b));
+  return { last, shipped: new Set(done.map((o) => o.order_number)) };
+}
+async function saveTrack(t: Track, machines: string[], aisles: VtmAisle[], orders: VtmOrder[], at: string) {
+  const rows: LogRow[] = [];
+  for (const no of machines) {
+    const mine = aisles.filter((a) => a.machineNo === no);
+    if (!mine.length) continue;
+    const now = new Map<string, { name: string; stock: number }>();
+    for (const a of mine) if (a.productName) { const k = productKey(a.productName); now.set(k, { name: a.productName, stock: (now.get(k)?.stock ?? 0) + num(a.currentStock) }); }
+    const last = t.last.filter((r) => r.machine_no === no);
+    // Only sales near the last read count; a longer backfill can bring in old ones.
+    const recent = last.length ? addDays(last.map((r) => r.at).sort().pop()!.slice(0, 10), -3) : at;
+    const sold = new Map<string, number>();
+    for (const o of orders) {
+      if (o.machineNo !== no || !o.productName || !o.orderNumber || (o.payStatus ?? "").toLowerCase() !== "shipped") continue;
+      if (t.shipped.has(String(o.orderNumber)) || new Date(o.buyTime).toISOString() < recent) continue;
+      const k = productKey(o.productName);
+      sold.set(k, (sold.get(k) ?? 0) + (num(o.quantity) || 1));
+    }
+    rows.push(...stockChanges(no, now, last, sold, at));
+  }
+  if (!rows.length) return 0;
+  const { error } = await db.from("ops_vtm_stock_log").upsert(rows, { onConflict: "machine_no,product_key,prev_at", ignoreDuplicates: true });
+  return error ? error.message : rows.length;
 }
 
 // ───────────────────────── Bill reminders ─────────────────────────

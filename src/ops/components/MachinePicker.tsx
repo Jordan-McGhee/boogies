@@ -1,4 +1,4 @@
-import { Check, MapPin, Refrigerator } from "lucide-react"
+import { Check, Cigarette, MapPin, Refrigerator } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { Machine } from "@/ops/lib/api"
 import { daysBetween, shortDate, today } from "@/ops/lib/format"
@@ -28,7 +28,7 @@ export function MachinePicker({ machines, value, onChange, className }: {
               on ? "border-primary bg-primary text-primary-foreground shadow-[0_0_0_3px_rgba(250,212,88,0.15)]" : "border-border bg-card hover:border-primary/50 hover:bg-secondary/40",
               m.soon && "cursor-not-allowed border-dashed opacity-60 hover:border-border hover:bg-card",
             )}>
-            <span className={cn("mb-1 flex size-8 items-center justify-center rounded-lg", on ? "bg-black/10" : "bg-secondary text-primary")}><Refrigerator className="size-4" /></span>
+            <span className={cn("mb-1 flex size-8 items-center justify-center rounded-lg", on ? "bg-black/10" : "bg-secondary text-primary")}>{m.kind === "nicotine_tobacco" ? <Cigarette className="size-4" /> : <Refrigerator className="size-4" />}</span>
             <span className="pr-6 font-heading text-xl font-bold uppercase leading-tight tracking-wide">{m.name}</span>
             <span className={cn("flex items-center gap-1 text-xs normal-case tracking-normal", on ? "text-[#121212]/75" : "text-muted-foreground")}><MapPin className="size-3 shrink-0" />{m.city}</span>
             <span className={cn("text-xs normal-case tracking-normal", on ? "text-[#121212]/75" : "text-muted-foreground")}>{m.soon ? "Coming soon" : lastRestockText(m.last_restock_on)}</span>

@@ -129,4 +129,6 @@
 
 @media print {
   .no-print { display: none !important; }
+  /* Dark theme on paper: black on white, no filled panels. */
+  .print-list, .print-list * { color: #111 !important; background: none !important; border-color: #999 !important; }
 }

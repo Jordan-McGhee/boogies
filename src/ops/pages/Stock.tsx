@@ -10,6 +10,7 @@ import { useData } from "@/ops/lib/api"
 import { daysBetween, fullDate, shortDate, today } from "@/ops/lib/format"
 import { p } from "@/ops/lib/paths"
 import { loadStock, removeFromStorage, restartStocking, saveMoves, setCaseUnits, stopStocking, type PullReason, type StockData, type StockRow, type StockStatus, type Vert } from "@/ops/lib/stock"
+import { setReturned } from "@/ops/lib/machineLoads"
 import { PageActions } from "@/ops/components/PageMenu"
 import { FilterMenu } from "@/ops/components/Filters"
 import { VerticalSwitch } from "@/ops/components/VerticalSwitch"
@@ -44,7 +45,7 @@ function label(r: StockRow) {
 }
 
 export default function Stock() {
-  const d = useData(loadStock)
+  const d = useData(() => loadStock())
   const [vert, setVert] = useState<Vertical | "all">("all")
   const [dialog, setDialog] = useState<"count" | "bought" | null>(null)
   const [pull, setPull] = useState<StockRow | null>(null)
@@ -84,6 +85,7 @@ export default function Stock() {
           <BuyCard rows={rows} counted={!!data.lastCount} />
           <DatingCard data={data} reload={d.reload} />
           <PulledCard data={data} vert={v} />
+          {data.takenOut.length > 0 && v !== "mini_market" && <TakenOutCard data={data} reload={d.reload} />}
           <CostCard data={data} />
         </div>
         <StorageTable rows={rows} reload={d.reload} onPull={setPull} />
@@ -224,6 +226,38 @@ function PulledCard({ data, vert }: { data: StockData; vert: Vert | null }) {
         {!list.length && <p className="text-muted-foreground">Nothing pulled yet.</p>}
         {list.slice(0, SHOW).map(line)}
         <ViewAll n={list.length} title="Pulled and expired">{list.map(line)}</ViewAll>
+      </CardContent>
+    </Card>
+  )
+}
+
+/** Unsold units VTM shows leaving a machine. They count as back in storage until marked gone. */
+function TakenOutCard({ data, reload }: { data: StockData; reload: () => Promise<void> }) {
+  const [busy, setBusy] = useState<string | null>(null)
+  const list = data.takenOut
+  const flip = async (x: StockData["takenOut"][number]) => {
+    setBusy(x.id)
+    try { await setReturned(x, !x.returned); toast.success(x.returned ? `${x.qty} ${x.name} left out of storage` : `${x.qty} ${x.name} back in storage`); await reload() }
+    catch (e) { toast.error("Couldn't save", { description: e instanceof Error ? e.message : String(e) }) }
+    finally { setBusy(null) }
+  }
+  const line = (x: StockData["takenOut"][number]) => (
+    <div key={x.id} className="flex items-center justify-between gap-3 py-2">
+      <span className="min-w-0"><span className="block truncate">{x.name}</span><span className="text-xs text-muted-foreground">{shortDate(x.day)} · {x.machine}</span></span>
+      <span className="flex shrink-0 items-center gap-2"><span className="tabular-nums">{x.qty}</span>
+        <span className={cn("whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-semibold", x.returned ? BADGE.ok : BADGE.idle)}>{x.returned ? "In storage" : "Gone"}</span>
+        <button type="button" disabled={busy === x.id} onClick={() => void flip(x)} className="text-xs text-primary underline underline-offset-2 normal-case tracking-normal disabled:opacity-50">{busy === x.id ? "Saving…" : x.returned ? "Not kept" : "Kept it"}</button>
+      </span>
+    </div>
+  )
+  return (
+    <Card className={cn(CARD, "border-border")}>
+      <CardHeader><CardTitle className="text-gold">Taken out of machines</CardTitle>
+        <CardDescription>Nicotine units that left a machine without selling, from VTM. They count as back in storage unless you say they weren't kept.</CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-col divide-y text-sm">
+        {list.slice(0, SHOW).map(line)}
+        <ViewAll n={list.length} title="Taken out of machines">{list.map(line)}</ViewAll>
       </CardContent>
     </Card>
   )
@@ -391,7 +425,7 @@ function StorageTable({ rows: all, reload, onPull }: { rows: StockRow[]; reload:
                   <p className="text-xs text-muted-foreground">{r.vertical === "mini_market" ? "Mini market" : r.pool ? "Nicotine · counted as one pool, any flavor fills a slot" : "Nicotine"}</p>
                   {r.pool && r.pool.length > 0 && <PoolDetails pool={r.pool} />}
                 </TableCell>
-                <TableCell className="text-right tabular-nums" title={r.count ? `Count ${r.count.qty} on ${shortDate(r.count.on_date)} + bought ${r.bought} − loaded ~${r.loaded}${r.pulled ? ` − pulled ${r.pulled}` : ""}` : undefined}>{r.have ?? "—"}</TableCell>
+                <TableCell className="text-right tabular-nums" title={r.count ? `Count ${r.count.qty} on ${shortDate(r.count.on_date)} + bought ${r.bought} − loaded ~${r.loaded}${r.back ? ` + taken back out ${r.back}` : ""}${r.pulled ? ` − pulled ${r.pulled}` : ""}` : undefined}>{r.have ?? "—"}</TableCell>
                 <TableCell className="text-right tabular-nums">{r.need || "—"}</TableCell>
                 <TableCell><span className={cn("whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-semibold", BADGE[r.status])}>{label(r)}</span></TableCell>
                 <TableCell className="text-muted-foreground">{r.soonest ? fullDate(r.soonest) : "—"}</TableCell>
@@ -409,20 +443,22 @@ function StorageTable({ rows: all, reload, onPull }: { rows: StockRow[]; reload:
 }
 
 /** The flavors inside the vape pool, top sellers first, so buying leans toward what sells. */
-function PoolDetails({ pool }: { pool: NonNullable<StockRow["pool"]> }) {
+function PoolDetails({ pool: all }: { pool: NonNullable<StockRow["pool"]> }) {
+  const pool = all.filter((x) => x.sold30 || x.empty || x.counted || x.left)
   const top = pool.filter((x) => x.sold30 > 0).slice(0, 3).map((x) => x.name)
   return (
     <details className="mt-1 text-xs">
       <summary className="cursor-pointer text-primary underline underline-offset-2">{top.length ? `Top sellers: ${top.join(", ")}` : `${pool.length} flavors`}</summary>
       <table className="mt-2 w-full max-w-md text-left">
-        <thead className="text-muted-foreground"><tr><th className="py-1 font-medium">Flavor</th><th className="py-1 text-right font-medium">Sold 30 days</th><th className="py-1 text-right font-medium">Empty slots</th><th className="py-1 text-right font-medium">Last count</th></tr></thead>
+        <thead className="text-muted-foreground"><tr><th className="py-1 font-medium">Flavor</th><th className="py-1 text-right font-medium">Sold 30 days</th><th className="py-1 text-right font-medium">Empty slots</th><th className="py-1 text-right font-medium">Last count</th><th className="py-1 text-right font-medium">In storage</th></tr></thead>
         <tbody>
           {pool.map((x) => (
             <tr key={x.name} className="border-t border-border">
-              <td className="py-1 pr-2">{x.name}</td>
+              <td className="py-1 pr-2">{x.name}{x.aside && <span className="block text-muted-foreground">Pulled from machines, not counted in the pool</span>}</td>
               <td className="py-1 text-right tabular-nums">{x.sold30 || "—"}</td>
               <td className="py-1 text-right tabular-nums">{x.empty || "—"}</td>
               <td className="py-1 text-right tabular-nums">{x.counted ?? "—"}</td>
+              <td className="py-1 text-right tabular-nums">{x.left ?? "—"}</td>
             </tr>
           ))}
         </tbody>
@@ -437,7 +473,8 @@ function HowCard({ data }: { data: StockData }) {
       <CardHeader><CardTitle>How "in storage" is figured</CardTitle></CardHeader>
       <CardContent className="space-y-2 text-sm text-muted-foreground">
         <p>In storage = your last shelf count + what you bought since (Log stock, receipts you reviewed, Add bought) − what went into machines since − what you pulled (expired, damaged).</p>
-        <p>Trips don't record how many went in, so that last part is estimated: mini markets from HaHa sales up to each machine's last restock, nicotine from VTM units sold. Vapes are one pool: any flavor fills an empty vape slot, so storage counts all vapes together and lists top sellers to lean toward. Cigarettes and pouches stay by brand. It drifts, so count again every few weeks. Hover a number to see its parts.</p>
+        <p>Trips don't record how many went in: mini markets are estimated from HaHa sales up to each machine's last restock, nicotine from what VTM shows going into each machine. Nicotine you take out of a machine unsold goes back into storage, unless you mark it not kept. Vapes are one pool: any flavor fills an empty vape slot, so storage counts all vapes together and lists top sellers to lean toward. Cigarettes and pouches stay by brand. It drifts, so count again every few weeks. Hover a number to see its parts.</p>
+        {!data.missingSql && !data.loadsReady && <p className="text-warning">Machine load tracking starts once ops-db/20261230010000_ops_vtm_loads_ai_lists.sql is run and the next hourly sync finishes. Until then nicotine storage only goes down as packs sell.</p>}
         {!data.vtmUnitsReady && <p className="text-warning">Nicotine sales per product start once the storage SQL is run and money-sync is redeployed. Until then nicotine storage doesn't go down as packs sell.</p>}
       </CardContent>
     </Card>
@@ -449,14 +486,20 @@ function MovesDialog({ mode, data, vert, onClose, onSaved }: { mode: "count" | "
   const [q, setQ] = useState("")
   const [vals, setVals] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
-  const list = data.rows.filter((r) => (!vert || r.vertical === vert) && r.name.toLowerCase().includes(q.toLowerCase()))
+  const [added, setAdded] = useState<string[]>([])
+  // Vapes are counted by flavor, and things machines no longer carry can still be on the shelf.
+  const items: { vertical: Vert; item: string; name: string; have: number | null }[] = [
+    ...data.rows.flatMap((r) => (r.pool ? r.pool.map((x) => ({ vertical: r.vertical, item: x.name, name: x.name, have: x.left })) : [r])),
+    ...[...data.pastNic, ...added].map((n) => ({ vertical: "nicotine_tobacco" as const, item: n, name: n, have: null })),
+  ]
+  const list = items.filter((r) => (!vert || r.vertical === vert) && r.name.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => a.vertical.localeCompare(b.vertical) || a.name.localeCompare(b.name))
   const filled = Object.entries(vals).filter(([, v]) => v.trim() !== "" && Number(v) >= 0)
   const save = async () => {
     setBusy(true)
     try {
       await saveMoves(filled.map(([k, v]) => {
-        const r = data.rows.find((x) => x.vertical + x.item === k)!
+        const r = items.find((x) => x.vertical + x.item === k)!
         return { vertical: r.vertical, item: r.item, name: r.name, kind: mode, qty: Math.round(Number(v)), on_date: day }
       }))
       toast.success(mode === "count" ? `Counted ${filled.length} item${filled.length === 1 ? "" : "s"}` : "Saved")
@@ -470,7 +513,7 @@ function MovesDialog({ mode, data, vert, onClose, onSaved }: { mode: "count" | "
         <DialogHeader>
           <DialogTitle>{mode === "count" ? "Count storage" : "Add bought"}</DialogTitle>
           <DialogDescription>{mode === "count"
-            ? "Type how many single units are on the shelf. Leave a line blank to skip it. A count replaces the estimate for that item."
+            ? "Type how many single units are on the shelf. Leave a line blank to skip it. A count replaces the estimate for that item. Count before you take anything out for a trip."
             : "For stock that didn't come in through Log stock or a receipt. Single units."}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap gap-2">
@@ -488,6 +531,9 @@ function MovesDialog({ mode, data, vert, onClose, onSaved }: { mode: "count" | "
             )
           })}
         </div>
+        {q.trim().length > 2 && !items.some((x) => x.name.toLowerCase() === q.trim().toLowerCase()) && vert !== "mini_market" && (
+          <Button variant="outline" size="sm" className="justify-self-start" onClick={() => { setAdded([...added, q.trim()]); setQ("") }}><Plus /> Add "{q.trim()}" as a nicotine item</Button>
+        )}
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
           <Button disabled={busy || !filled.length} onClick={save}>{busy && <Spinner />} Save {filled.length || ""}</Button>

@@ -1,14 +1,17 @@
 // Stock page: what's in the storage unit, what the next trips need, what's dating out, and what
 // costs more than it used to. Storage is an estimate:
 //   in storage = last shelf count + bought since − loaded into machines since.
-// Trips don't record quantities, so "loaded" comes from sales: mini markets from HaHa (sales rate
-// up to each machine's last restock), nicotine from VTM units sold since the count.
+// Trips don't record quantities. Mini markets: loaded is estimated from HaHa (sales rate up to each
+// machine's last restock). Nicotine: VTM shows each aisle's stock, so money-sync logs what was really
+// loaded, and what was taken out unsold and came back (machineLoads.ts).
 import { addDays, daysBetween, today } from "@/ops/lib/format"
 import { fetchParSales, listMachines, listParOverrides, type Machine, type ParMachine } from "@/ops/lib/api"
 import { rowsFor } from "@/ops/lib/parCalc"
-import { listVtm, type VtmMachine } from "@/ops/lib/vtm"
+import { listVtm, vtmName, type VtmMachine } from "@/ops/lib/vtm"
 import { supabase } from "@/ops/lib/supabase"
 import { getSettings, saveChecks } from "@/ops/lib/money"
+import { nicKind, VAPE_POOL, type NicKind } from "@/ops/lib/nicotine"
+import { allRows, dayOf, FIRST_AT, listLoads, machineMoves, productKey, setAside, takenOut, type Since, type TakenOut } from "@/ops/lib/machineLoads"
 
 export type Vert = "mini_market" | "nicotine_tobacco"
 export type PullReason = "expired" | "damaged" | "stopped" | "other"
@@ -20,22 +23,18 @@ type Line = { name: string; qty: number; amount: number; type: string }
 
 export type StockStatus = "short" | "thin" | "ok" | "uncounted" | "idle"
 /** One flavor inside the vape pool: what was counted, what sold in 30 days, and empty slots now. */
-export type PoolSku = { name: string; counted: number | null; sold30: number; empty: number }
+export type PoolSku = { name: string; counted: number | null; sold30: number; empty: number
+  /** Estimated units of this flavor in storage. Null when only the whole pool was counted. */
+  left: number | null
+  /** Pulled from machines for not selling, or zero nicotine: in storage, but not stock for the slots. */
+  aside: boolean }
 
-// Nicotine by category (Jordan 2026-12-27): cigarettes and pouches by brand, but vapes as one pool,
-// because wholesalers' vape flavors change and he buys whatever top sellers are in stock.
-export type NicKind = "cig" | "pouch" | "vape"
-export const VAPE_POOL = "pool:vapes"
-export function nicKind(name: string): NicKind {
-  if (name === VAPE_POOL) return "vape"
-  if (/zyn|lucy|\balp\b|velo|on!|rogue|pouch/i.test(name)) return "pouch"
-  if (/marlboro|camel|american spirit|newport|parliament|pall mall|winston|kool|l&m/i.test(name)) return "cig"
-  return "vape"
-}
+export { nicKind, VAPE_POOL, type NicKind }
 export type StockRow = {
   vertical: Vert; item: string; name: string; productId: string | null; caseUnits: number | null
-  count: Move | null; bought: number; loaded: number; pulled: number; have: number | null; need: number
+  count: Move | null; bought: number; loaded: number; back: number; pulled: number; have: number | null; need: number
   status: StockStatus; short: number; trips: number | null; lastBought: string | null; soonest: string | null
+  sold7: number; sold30: number
   /** Only on the vape pool row: the flavors in it. */
   pool?: PoolSku[]
   /** Dated batches of this product in storage (from Log stock), soonest expiry first. */
@@ -51,6 +50,12 @@ export type StockData = {
   rows: StockRow[]; dating: Dating[]; costs: CostChange[]; lastCount: string | null; stopped: Stopped[]
   /** Stock taken out of storage (expired, damaged, stopped selling), newest first. */
   pulled: Move[]
+  /** Unsold units taken out of nicotine machines, newest first. */
+  takenOut: (TakenOut & { machine: string })[]
+  /** False until the machine load tracking SQL is run and its first sync is done. */
+  loadsReady: boolean
+  /** VTM products sold in the last 90 days that no longer have a row, so they can still be counted. */
+  pastNic: string[]
   missingSql: boolean; vtmUnitsReady: boolean; machines: Machine[]
 }
 
@@ -69,11 +74,12 @@ export function parFor(ids: string[]) {
   return parCache.p
 }
 
-export async function loadStock(): Promise<StockData> {
+/** `only: "nicotine"` skips the slow mini market sales read. */
+export async function loadStock(only?: "nicotine"): Promise<StockData> {
   const t = today()
   const machines = await listMachines("all")
-  const minis = machines.filter((m) => m.kind === "mini_market" && !m.soon && m.haha_market_id)
-  const [par, ov, vtm, prods, moves, batches, receipts, settings] = await Promise.all([
+  const minis = only ? [] : machines.filter((m) => m.kind === "mini_market" && !m.soon && m.haha_market_id)
+  const [par, ov, vtm, prods, moves, batches, receipts, settings, loads] = await Promise.all([
     minis.length ? parFor(minis.map((m) => m.id)).catch(() => ({} as Record<string, ParMachine>)) : Promise.resolve({} as Record<string, ParMachine>),
     listParOverrides(),
     listVtm().catch(() => [] as VtmMachine[]),
@@ -82,6 +88,7 @@ export async function loadStock(): Promise<StockData> {
     supabase.from("ops_stock_items").select("id, qty, expires_on, purchased_on, location, machine_id, product_id").is("removed_at", null),
     supabase.from("ops_money_receipts").select("vendor, receipt_date, lines, status").not("receipt_date", "is", null).order("receipt_date"),
     getSettings().catch(() => null),
+    listLoads(),
   ])
   let missingSql = missing(moves.error) || missing(prods.error)
   let products = (prods.data ?? []) as Prod[]
@@ -105,8 +112,8 @@ export async function loadStock(): Promise<StockData> {
   const key = (v: Vert, item: string) => `${v}|${item}`
   const counts = new Map<string, Move>()
   for (const m of allMoves) if (m.kind === "count") counts.set(key(m.vertical, m.item), m)
-  const after = (c: Move | null, day: string, created?: string) => !c || day > c.on_date || (day === c.on_date && !!created && created > c.created_at)
-  const pulledSince = (c: Move | null, pred: (m: Move) => boolean) =>
+  const after = (c: Since, day: string, created?: string) => !c || day > c.on_date || (day === c.on_date && !!created && created > c.created_at)
+  const pulledSince = (c: Since, pred: (m: Move) => boolean) =>
     allMoves.filter((m) => m.kind === "pulled" && pred(m) && after(c, m.on_date, m.created_at)).reduce((a, m) => a + m.qty, 0)
 
   // Mini markets: need per product across machines (refill to par at the next trip) and the
@@ -139,58 +146,84 @@ export async function loadStock(): Promise<StockData> {
     const bought = mine.filter((s) => s.purchased_on && after(c, s.purchased_on)).reduce((a, s) => a + units(s), 0)
       + allMoves.filter((m) => m.vertical === "mini_market" && m.item === pid && m.kind === "bought" && after(c, m.on_date, m.created_at)).reduce((a, m) => a + m.qty, 0)
     const loaded = c ? Math.round(e.rates.reduce((a, r) => a + r.rate * Math.max(0, daysBetween(c.on_date, r.last)), 0)) : 0
-    rows.push({ ...build("mini_market", pid, p?.name ?? e.name, pid, p?.case_units ?? null, c, bought, loaded, pulledSince(c, (m) => m.vertical === "mini_market" && m.item === pid), Math.round(e.need),
+    rows.push({ ...build("mini_market", pid, p?.name ?? e.name, pid, p?.case_units ?? null, c, bought, loaded, 0, pulledSince(c, (m) => m.vertical === "mini_market" && m.item === pid), Math.round(e.need),
       mine.map((s) => s.purchased_on).filter(Boolean).sort().pop() ?? null,
       mine.map((s) => s.expires_on).filter(Boolean).sort()[0] ?? null),
+      sold7: Math.round(e.rates.reduce((a, r) => a + r.rate, 0) * 7), sold30: Math.round(e.rates.reduce((a, r) => a + r.rate, 0) * 30),
       batches: mine.map((s) => ({ id: s.id, qty: s.qty, units: units(s), expires_on: s.expires_on, purchased_on: s.purchased_on })).sort((a, b) => (a.expires_on ?? "9999").localeCompare(b.expires_on ?? "9999")) })
   }
 
-  // Nicotine: real gaps per product from VTM aisles; loaded = units sold since the count.
+  // Nicotine: real gaps per product from VTM aisles; loaded and taken out from the hourly stock log.
   const nic = new Map<string, number>()
-  for (const m of vtm) for (const a of m.aisles) if (a.product_name) nic.set(a.product_name, (nic.get(a.product_name) ?? 0) + Math.max(0, a.max_stock - a.current_stock))
-  for (const m of allMoves) if (m.vertical === "nicotine_tobacco" && m.item !== VAPE_POOL && !nic.has(m.item)) nic.set(m.item, 0)
+  const spelled = new Map<string, string>() // one name per product, however each machine spells it
+  for (const m of vtm) for (const a of m.aisles) if (a.product_name) {
+    const n = spelled.get(productKey(a.product_name)) ?? a.product_name
+    spelled.set(productKey(n), n)
+    nic.set(n, (nic.get(n) ?? 0) + Math.max(0, a.max_stock - a.current_stock))
+  }
+  const inMachines = new Set([...nic.keys()].map(productKey))
+  const known = new Set(inMachines)
+  const addNic = (name: string) => { if (name !== VAPE_POOL && !known.has(productKey(name))) { known.add(productKey(name)); nic.set(name, 0) } }
+  for (const m of allMoves) if (m.vertical === "nicotine_tobacco") addNic(m.item)
+  for (const r of loads.rows) if (r.net < 0) addNic(r.product_name)
   const nicCounted = [...counts.values()].filter((c) => c.vertical === "nicotine_tobacco")
   const since = nicCounted.map((c) => c.on_date).sort()[0]
-  const from30 = addDays(t, -30)
-  const from = since && since < from30 ? since : from30
+  const from90 = addDays(t, -90), from30 = addDays(t, -30), from7 = addDays(t, -7)
+  const from = since && since < from90 ? since : from90
   let vtmUnitsReady = true
-  let sold: { product_name: string; day: string; units: number }[] = []
-  const u = await supabase.from("ops_vtm_units_daily").select("product_name, day, units").gt("day", from)
-  if (u.error) { if (!missing(u.error)) throw u.error; vtmUnitsReady = false } else sold = u.data ?? []
+  let sold: { machine_no: string; product_name: string; day: string; units: number }[] = []
+  const u = await allRows<(typeof sold)[number]>((a, b) => supabase.from("ops_vtm_units_daily").select("machine_no, product_name, day, units").gt("day", from).order("day").order("machine_no").order("product_name").range(a, b))
+  if (u.error) { if (!missing(u.error)) throw u.error; vtmUnitsReady = false } else sold = u.data
+  const soldSince = (name: string, day: string) => sold.filter((s) => s.day > day && productKey(s.product_name) === productKey(name)).reduce((a, s) => a + s.units, 0)
   const nicMoves = allMoves.filter((m) => m.vertical === "nicotine_tobacco")
+  const sameItem = (name: string) => (m: Move) => productKey(m.item) === productKey(name)
   const lastBuy = (pred: (m: Move) => boolean) => nicMoves.filter((m) => m.kind === "bought" && pred(m)).map((m) => m.on_date).pop() ?? null
+  const boughtSince = (c: Since, pred: (m: Move) => boolean) => nicMoves.filter((m) => m.kind === "bought" && pred(m) && (!c || after(c, m.on_date, m.created_at))).reduce((a, m) => a + m.qty, 0)
+  const pulledNic = (c: Since, pred: (m: Move) => boolean) => pulledSince(c, (m) => m.vertical === "nicotine_tobacco" && pred(m))
+  /** Something never counted that came back out of a machine: storage had none until then. */
+  const zeroCount = (name: string): Move | null => {
+    const r = loads.rows.find((x) => x.net < 0 && x.product_key === productKey(name))
+    const at = r && new Date(Date.parse(r.prev_at === FIRST_AT ? r.at : r.prev_at) - 1000).toISOString()
+    return at ? { id: "zero", vertical: "nicotine_tobacco", item: name, name, kind: "count", qty: 0, on_date: dayOf(at), created_at: at } : null
+  }
   for (const [name, need] of nic) {
     if (nicKind(name) === "vape") continue
-    const c = counts.get(key("nicotine_tobacco", name)) ?? null
-    const bought = nicMoves.filter((m) => m.item === name && m.kind === "bought" && after(c, m.on_date, m.created_at)).reduce((a, m) => a + m.qty, 0)
-    const loaded = c ? sold.filter((s) => s.product_name === name && s.day > c.on_date).reduce((a, s) => a + s.units, 0) : 0
-    rows.push(build("nicotine_tobacco", name, name, null, null, c, bought, loaded, pulledSince(c, (m) => m.vertical === "nicotine_tobacco" && m.item === name), need, lastBuy((m) => m.item === name), null))
+    const c = nicMoves.filter((m) => m.kind === "count" && sameItem(name)(m)).pop() ?? zeroCount(name)
+    const { loaded, back } = machineMoves(name, c, sold, loads)
+    rows.push({ ...build("nicotine_tobacco", name, name, null, null, c, boughtSince(c, sameItem(name)), loaded, back, pulledNic(c, sameItem(name)), need, lastBuy(sameItem(name)), null),
+      sold7: soldSince(name, from7), sold30: soldSince(name, from30) })
   }
-  // Vapes: one pool. The count is the latest count day across all vape lines (flavors counted that day add up).
+  // Vapes: one pool, any flavor fills a slot. Each flavor is counted and tracked on its own and they add up.
+  // If the newest count was one number for the whole pool, everything is measured from that instead.
   const isVape = (m: Move) => nicKind(m.item) === "vape"
   const vapeCounts = nicMoves.filter((m) => m.kind === "count" && isVape(m))
-  const day = vapeCounts.map((m) => m.on_date).sort().pop() ?? null
-  let pc: Move | null = null
-  const countedOn = new Map<string, number>()
-  if (day) {
-    const latest = new Map<string, Move>()
-    for (const m of vapeCounts) if (m.on_date === day) latest.set(m.item, m)
-    for (const m of latest.values()) if (m.item !== VAPE_POOL) countedOn.set(m.item, m.qty)
-    const ms = [...latest.values()]
-    pc = { id: "pool", vertical: "nicotine_tobacco", item: VAPE_POOL, name: "Vapes", kind: "count", qty: ms.reduce((a, m) => a + m.qty, 0), on_date: day, created_at: ms.map((m) => m.created_at).sort().pop()! }
+  const poolCount = vapeCounts.filter((m) => m.item === VAPE_POOL).pop() ?? null
+  const flavorCount = vapeCounts.filter((m) => m.item !== VAPE_POOL && after(poolCount, m.on_date, m.created_at)).pop() ?? null
+  const byFlavor = !!flavorCount || !poolCount
+  const vapeNames = [...nic.keys()].filter((n) => nicKind(n) === "vape")
+  for (const s2 of sold) if (s2.day > from30 && nicKind(s2.product_name) === "vape" && !known.has(productKey(s2.product_name))) { known.add(productKey(s2.product_name)); vapeNames.push(s2.product_name) }
+  if (vapeNames.length || vapeCounts.length) {
+    let bought = 0, loaded = 0, back = 0, pulledN = 0, have = 0
+    const pool: PoolSku[] = vapeNames.map((n) => {
+      const own = nicMoves.filter((m) => m.kind === "count" && sameItem(n)(m)).pop() ?? null
+      const c = byFlavor ? own ?? zeroCount(n) ?? flavorCount : null
+      const base = own && byFlavor ? own.qty : 0
+      const mv = machineMoves(n, byFlavor ? c : poolCount, sold, loads)
+      const b = boughtSince(byFlavor ? c : poolCount, sameItem(n)), out = pulledNic(byFlavor ? c : poolCount, sameItem(n))
+      const aside = setAside(n, inMachines, loads)
+      const left = byFlavor && c ? Math.max(0, base + b + mv.back - mv.loaded - out) : null
+      if (!aside) { bought += b; loaded += mv.loaded; back += mv.back; pulledN += out; have += left ?? 0 }
+      return { name: n, counted: own?.qty ?? null, empty: nic.get(n) ?? 0, sold30: soldSince(n, from30), left, aside }
+    }).sort((x, y) => Number(x.aside) - Number(y.aside) || y.sold30 - x.sold30 || (y.left ?? 0) - (x.left ?? 0) || x.name.localeCompare(y.name))
+    const isPool = (m: Move) => m.item === VAPE_POOL
+    const pc = byFlavor ? flavorCount : poolCount
+    bought += boughtSince(pc, isPool); pulledN += pulledNic(pc, isPool)
+    const count = pc && { ...pc, id: "pool", item: VAPE_POOL, name: "Vapes", qty: byFlavor ? pool.reduce((a, x) => a + (x.aside ? 0 : x.counted ?? 0), 0) : pc.qty }
+    const row = build("nicotine_tobacco", VAPE_POOL, "Vapes (any flavor)", null, null, count, bought, loaded, back, pulledN, vapeNames.reduce((a, n) => a + (nic.get(n) ?? 0), 0), lastBuy(isVape), null,
+      byFlavor && count ? have + boughtSince(pc, isPool) - pulledNic(pc, isPool) : undefined)
+    rows.push({ ...row, pool, sold7: vapeNames.reduce((a, n) => a + soldSince(n, from7), 0), sold30: pool.reduce((a, x) => a + x.sold30, 0) })
   }
-  const vapeNames = new Set([...nic.keys()].filter((n) => nicKind(n) === "vape"))
-  for (const s2 of sold) if (nicKind(s2.product_name) === "vape") vapeNames.add(s2.product_name)
-  if (vapeNames.size || pc) {
-    const bought = nicMoves.filter((m) => m.kind === "bought" && isVape(m) && after(pc, m.on_date, m.created_at)).reduce((a, m) => a + m.qty, 0)
-    const loaded = pc ? sold.filter((s2) => nicKind(s2.product_name) === "vape" && s2.day > pc!.on_date).reduce((a, s2) => a + s2.units, 0) : 0
-    const need = [...vapeNames].reduce((a, n) => a + (nic.get(n) ?? 0), 0)
-    const pool: PoolSku[] = [...vapeNames].map((n) => ({
-      name: n, counted: countedOn.get(n) ?? null, empty: nic.get(n) ?? 0,
-      sold30: sold.filter((s2) => s2.product_name === n && s2.day > from30).reduce((a, s2) => a + s2.units, 0),
-    })).sort((x, y) => y.sold30 - x.sold30 || (y.counted ?? 0) - (x.counted ?? 0) || x.name.localeCompare(y.name))
-    rows.push({ ...build("nicotine_tobacco", VAPE_POOL, "Vapes (any flavor)", null, null, pc, bought, loaded, pulledSince(pc, (m) => m.vertical === "nicotine_tobacco" && isVape(m)), need, lastBuy(isVape), null), pool })
-  }
+  const pastNic = [...new Set(sold.map((s) => s.product_name))].filter((n) => !known.has(productKey(n))).sort()
   if (missingSql) vtmUnitsReady = false
   const stopped = stoppedList(settings?.checks)
   const isStopped = new Set(stopped.map((x) => x.vertical + "|" + x.item))
@@ -213,14 +246,14 @@ export async function loadStock(): Promise<StockData> {
   const lastCount = allMoves.filter((m) => m.kind === "count").map((m) => m.on_date).sort().pop() ?? null
   if (!allMoves.length && moves.error) missingSql = true
   const pulled = allMoves.filter((m) => m.kind === "pulled").reverse()
-  return { rows, dating, costs: costChanges(receipts.data ?? []), lastCount, stopped, pulled, missingSql, vtmUnitsReady, machines }
+  return { rows, dating, costs: costChanges(receipts.data ?? []), lastCount, stopped, pulled, takenOut: takenOut(loads).map((x) => ({ ...x, machine: vtmName(vtm.find((m) => m.machine_no === x.machine_no)?.name ?? "machine") })), loadsReady: loads.ready, pastNic, missingSql, vtmUnitsReady, machines }
 }
 
 const RANK: Record<StockStatus, number> = { short: 0, thin: 1, uncounted: 2, ok: 3, idle: 4 }
 
 function build(vertical: Vert, item: string, name: string, productId: string | null, caseUnits: number | null, count: Move | null,
-  bought: number, loaded: number, pulled: number, need: number, lastBought: string | null, soonest: string | null): StockRow {
-  const have = count ? Math.max(0, count.qty + bought - loaded - pulled) : null
+  bought: number, loaded: number, back: number, pulled: number, need: number, lastBought: string | null, soonest: string | null, total?: number): StockRow {
+  const have = count ? Math.max(0, total ?? count.qty + bought + back - loaded - pulled) : null
   let status: StockStatus, short = 0, trips: number | null = null
   if (have === null) status = need > 0 ? "uncounted" : "idle"
   else if (need <= 0) { status = have > 0 ? "ok" : "idle" }
@@ -229,7 +262,7 @@ function build(vertical: Vert, item: string, name: string, productId: string | n
     short = Math.max(0, need - have)
     status = have < need ? "short" : have < need * 2 ? "thin" : "ok"
   }
-  return { vertical, item, name, productId, caseUnits, count, bought, loaded, pulled, have, need, status, short, trips, lastBought, soonest }
+  return { vertical, item, name, productId, caseUnits, count, bought, loaded, back, pulled, have, need, status, short, trips, lastBought, soonest, sold7: 0, sold30: 0 }
 }
 
 /** Unit cost per receipt line name, first purchase vs latest. Only names bought at least twice. */
