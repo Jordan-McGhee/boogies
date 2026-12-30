@@ -33,7 +33,7 @@ export function Page({ children, className }: { children: ReactNode; className?:
 
 export function Wordmark() {
     return (
-        <div className="flex items-center justify-center gap-2.5" aria-label="Boogie's" role="img">
+        <div className="flex items-center justify-center gap-[17.5px]" aria-label="Boogie's" role="img">
             <img src={goldBoogie} alt="" className="h-12 w-auto" />
             <span className="text-gold font-display text-[42px] font-extrabold uppercase leading-none">Boogie’s</span>
         </div>
