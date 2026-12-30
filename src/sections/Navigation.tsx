@@ -23,15 +23,12 @@ const INDUSTRIES: { id: Industry; label: string; icon: React.ReactNode }[] = [
     { id: "nicotine", label: "Nicotine & Tobacco", icon: <SmokingIcon className="size-6 text-[#fad458]" /> },
 ];
 
-/** Gold mascot plus the stacked gold wordmark. */
+/** Gold mascot plus the gold wordmark. */
 export function BrandMark({ size = "md" }: { size?: "md" | "lg" }) {
     return (
         <span className="flex items-center gap-3">
             <img src={goldBoogie} alt="" className={size === "lg" ? "h-14 w-auto" : "h-11 w-auto"} />
-            <span className="flex flex-col font-display font-extrabold leading-[0.9]">
-                <span className={cn("text-gold", size === "lg" ? "text-4xl" : "text-[28px]")}>Boogie’s</span>
-                <span className={cn("text-gold font-bold tracking-[0.02em]", size === "lg" ? "text-lg" : "text-[15px]")}>Mini Markets</span>
-            </span>
+            <span className={cn("text-gold font-display font-extrabold leading-none", size === "lg" ? "text-5xl" : "text-[38px]")}>Boogie’s</span>
         </span>
     );
 }

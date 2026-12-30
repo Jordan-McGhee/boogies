@@ -43,9 +43,8 @@ export default function Hero({ currentIndustry, setIndustry }: SectionProps) {
                     transition={{ duration: 1 }}
                     className="text-center lg:text-left"
                 >
-                    <h1 className="flex flex-col items-center font-display font-extrabold leading-[0.88] lg:items-start">
-                        <span className="text-gold text-7xl md:text-8xl lg:text-[148px]">Boogie’s</span>
-                        <span className="text-gold text-4xl font-bold md:text-6xl lg:text-[78px]">Mini Markets</span>
+                    <h1 className="flex justify-center font-display font-extrabold leading-[0.88] lg:justify-start">
+                        <span className="text-gold text-[min(6rem,26vw)] md:text-9xl lg:text-[168px] xl:text-[190px]">Boogie’s</span>
                     </h1>
 
                     <p className="mt-6 max-w-xl text-lg leading-relaxed text-[#d8d1bf] md:text-xl">
