@@ -34,6 +34,7 @@ const MoneyTax = lazy(() => import("@/ops/pages/money/Tax"))
 const MoneyStatements = lazy(() => import("@/ops/pages/money/Statements"))
 const MoneyPlan = lazy(() => import("@/ops/pages/money/Plan"))
 const Completed = lazy(() => import("@/ops/pages/Completed"))
+const Connect = lazy(() => import("@/ops/pages/Connect"))
 import Notifications from "@/ops/pages/Notifications"
 
 function Loading() {
@@ -53,6 +54,7 @@ function Gate() {
   return (
     <Suspense fallback={<Loading />}>
       <Routes>
+        <Route path="connect" element={ownerOnly(<Connect />)} />
         <Route element={<Layout />}>
           <Route path="log" element={<LogRestock />} />
           <Route path="pack" element={<PackPlanner />} />

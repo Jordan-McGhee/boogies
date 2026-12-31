@@ -21,7 +21,8 @@ permissions:
 env:
   SUPABASE_PROJECT: snykguveftohcgsuhimt
   # Functions called by cron or the public form, without a signed-in user.
-  NO_VERIFY_JWT: "money-sync ops-alerts request-alerts"
+  # widget: Claude calls it, and it checks its own sign-in.
+  NO_VERIFY_JWT: "money-sync ops-alerts request-alerts widget"
 
 jobs:
   hosting:
