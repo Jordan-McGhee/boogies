@@ -44,6 +44,9 @@ const rows = async <T>(q: PromiseLike<{ data: unknown; error: unknown }>): Promi
 
 /** Short enough for a phone: "MTI B3" is "B3", "97 Estoria" is "Estoria". */
 const shortName = (n: string) => n.replace(/^(MTI|97)\s+/i, "").replace(/^boogie[’']?s\s*x\s*/i, "").trim() || n;
+/** Five letters at most, for eight machines side by side. */
+const TINY: Record<string, string> = { "Park Tavern": "Tav", "Estoria": "Est", "Suite 210": "210", "Brewhouse L5P": "L5P", "Brewhouse SoDo": "SoDo" };
+const tinyName = (n: string) => TINY[n] ?? n.slice(0, 5);
 const listMachines = () => rows<{ id: string; venue: string; vertical: string; haha_market_id: string | null }>(
   admin.from("machines").select("id, venue, vertical, haha_market_id").eq("status", "active").in("vertical", ["mini_market", "nicotine_tobacco"]).order("venue"));
 type Vtm = { machine_no: string; machine_id: string | null; name: string; status: string | null };
@@ -130,7 +133,7 @@ async function par() {
       const a = aisles.filter((x) => x.machine_no === m.machine_no), max = a.reduce((s, x) => s + x.max_stock, 0);
       return { name: shortName(m.name), pct: max ? Math.round((a.reduce((s, x) => s + x.current_stock, 0) / max) * 100) : null };
     }),
-  ].filter((m): m is { name: string; pct: number } => m.pct !== null).sort((a, b) => a.pct - b.pct || a.name.localeCompare(b.name));
+  ].filter((m): m is { name: string; pct: number } => m.pct !== null).sort((a, b) => a.pct - b.pct || a.name.localeCompare(b.name)).map((m) => ({ ...m, short: tinyName(m.name) }));
   return { machines: list, mini_markets_missing: missing };
 }
 
