@@ -73,7 +73,7 @@ export default function PackNicotine({ children }: { children: React.ReactNode }
       {children}
       {q.error && <LoadError message={q.error} retry={q.reload} />}
       <MachinePicker machines={machines} value={picked} onChange={setSel} className="no-print mb-5 md:grid-cols-4" />
-      <AiListPanel ai={ai} title="Packing list" totals={`${sum(all)} units, app's math had ${math}`} seenBy="Jacob and Abbey see it too" owner={owner} />
+      <AiListPanel ai={ai} title="Packing list" totals={`${sum(all)} units, app's math had ${math}`} seenBy="Your team sees it too" owner={owner} />
       {combined
         ? <ListCard title="All machines" sub="Everything to pull from storage" rows={merged} />
         : <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-2 print:block print:columns-2 print:gap-4">

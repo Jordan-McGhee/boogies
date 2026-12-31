@@ -1,5 +1,6 @@
 // Owner shopping list: one list for both verticals, grouped by store, at the last price paid.
 // Ticks are shared between phone and desktop; uploading the store's receipt adds the stock.
+import { showcase } from "@/ops/lib/showcase"
 import { useMemo, useState } from "react"
 import { Link } from "react-router-dom"
 import { CalendarDays, Info, Pencil, Receipt, TriangleAlert } from "lucide-react"
@@ -149,7 +150,7 @@ export default function Shopping() {
         <p className="mt-5 text-xs leading-relaxed text-muted-foreground">
           Need = what each machine will be short at its next trip (Par for mini markets, VTM aisles for nicotine) minus what's in storage, rounded up to the pack size.
           {data.skipped.length > 0 && <>Left off the list: {data.skipped.map((x, i) => <span key={x.vertical + x.item}>{i ? ", " : ""}{x.name} (<button type="button" className="underline underline-offset-2" onClick={async () => { await saveShopItem(x.vertical, x.item, { skip: false }); d.reload() }}>bring back</button>)</span>)}. </>}
-          Each item goes to the store where your receipts show it cheapest; cigarettes and ZYN go to Costco, other nicotine to Regal or Cali. Ticks clear after 7 days.
+          Each item goes to the store where your receipts show it cheapest{showcase.on ? "" : "; cigarettes and ZYN go to Costco, other nicotine to Regal or Cali"}. Ticks clear after 7 days.
         </p>
       </>}
 
@@ -229,7 +230,7 @@ function ShopDay({ value, onSaved }: { value: number | null; onSaved: () => void
 }
 
 function BuyAsDialog({ line, data, onClose, onSaved }: { line: ShopLine; data: ShopData; onClose: () => void; onSaved: () => void }) {
-  const known = [...new Set([...data.prices.map((x) => x.store), "Costco", "Sam's Club", "BJ's", "Georgia Wholesale", "Regal Wholesale", "Cali Kulture"])].sort()
+  const known = [...new Set([...data.prices.map((x) => x.store), ...(showcase.on ? [] : ["Costco", "Sam's Club", "BJ's", "Georgia Wholesale", "Regal Wholesale", "Cali Kulture"])])].sort()
   const [store, setStore] = useState(line.saved?.store ?? (line.store === "Not sure where" ? "" : line.store))
   const [q, setQ] = useState("")
   const [buyName, setBuyName] = useState(line.saved?.buy_name ?? line.price?.name ?? "")
