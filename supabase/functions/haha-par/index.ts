@@ -103,7 +103,9 @@ Deno.serve(async (req) => {
   const asUser = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_ANON_KEY")!, {
     global: { headers: { Authorization: auth } }, auth: { persistSession: false },
   });
-  const { data: role } = await asUser.rpc("ops_role");
+  // The widget function calls this with the server's own key, after checking the owner's sign-in itself.
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"), server = !!key && auth === `Bearer ${key}`;
+  const { data: role } = server ? { data: "owner" } : await asUser.rpc("ops_role");
   if (!role) return json({ error: "Only the Boogie's team can use this." }, 403);
 
   let ids: string[] = [];
