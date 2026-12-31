@@ -21,7 +21,7 @@ export default function BoogiesWebsite() {
 
   return (
     <Motion>
-      <div className="min-h-screen bg-[#121212] font-body text-[#e9e4d6] antialiased">
+      <div className="min-h-screen bg-background font-body text-foreground antialiased">
         <Navigation {...props} />
 
         <main>
@@ -30,7 +30,7 @@ export default function BoogiesWebsite() {
           </div>
 
           {activeIndustry !== "pickleball" && (
-            <div className="bg-[#121212] px-6 py-20">
+            <div className="bg-background px-6 py-20">
               <HowItWorks {...props} />
             </div>
           )}
@@ -39,15 +39,15 @@ export default function BoogiesWebsite() {
             <OurMachines {...props} />
           </div>
 
-          <div className="border-y border-[#2a2418] bg-[#191919] px-6 py-16">
+          <div className="border-y border-border bg-band px-6 py-16">
             <AtAMachine />
           </div>
 
-          <div className="bg-[#121212] px-6 py-20">
+          <div className="bg-background px-6 py-20">
             <FAQ {...props} />
           </div>
 
-          <div className="border-t border-[#2a2418] bg-rays px-6 py-20">
+          <div className="border-t border-border bg-rays px-6 py-20">
             <Contact {...props} />
           </div>
         </main>

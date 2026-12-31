@@ -24,11 +24,11 @@ export default function MachineCard({ machine, onOpenDetails }: MachineCardProps
     }
 
     return (
-        <Card className="p-5 w-[300px] md:w-[320px] bg-[#1c1c1c] rounded-2xl shadow-xl border border-[#2a2418] text-[#e9e4d6]">
+        <Card className="p-5 w-[300px] md:w-[320px] bg-card rounded-2xl shadow-xl border border-border text-foreground">
 
             {/* IMAGE CAROUSEL */}
             <div
-                className="w-full relative h-56 mb-4 rounded-lg overflow-hidden bg-[#161616] bg-[radial-gradient(ellipse_at_50%_85%,rgba(250,212,88,0.16),rgba(0,0,0,0)_65%)]"
+                className="w-full relative h-56 mb-4 rounded-lg overflow-hidden bg-well bg-[radial-gradient(ellipse_at_50%_85%,rgba(250,212,88,0.16),rgba(0,0,0,0)_65%)]"
             >
                 {/* Image indicators (vertical) — show when there are 2+ images */}
                 {images && images.length >= 2 && (
@@ -48,7 +48,7 @@ export default function MachineCard({ machine, onOpenDetails }: MachineCardProps
                             >
                                 {/* The button is a 24px tap target around a smaller dot. */}
                                 <span
-                                    className={`rounded-full transition-transform border border-white/30 ${index === i ? 'ring-2 ring-[#fad458] scale-105' : ''}`}
+                                    className={`rounded-full transition-transform border border-white/30 ${index === i ? 'ring-2 ring-primary scale-105' : ''}`}
                                     style={{
                                         width: index === i ? 14 : 12,
                                         height: index === i ? 14 : 12,
@@ -84,19 +84,19 @@ export default function MachineCard({ machine, onOpenDetails }: MachineCardProps
             </div>
             
             {/* PERK BADGE */}
-            <div className="flex items-center space-x-2 mb-2 text-[#fad458]">
+            <div className="flex items-center space-x-2 mb-2 text-primary">
                 {perkIcon}
                 <span className="text-sm">{perk}</span>
             </div>
 
             {/* MACHINE NAME */}
-            <p className="text-3xl my-1 text-left text-[#fefdd3] font-display font-bold">
-                <span>{name}</span> <span className="text-sm text-[#bdb5a2] font-sans font-semibold normal-case tracking-normal">{extra_info ? `(${extra_info})` : null}</span>
+            <p className="text-3xl my-1 text-left text-cream font-display font-bold">
+                <span>{name}</span> <span className="text-sm text-sand font-sans font-semibold normal-case tracking-normal">{extra_info ? `(${extra_info})` : null}</span>
             </p>
 
 
             {/* DESCRIPTION */}
-            <p className="text-[#bdb5a2] text-[15px] mb-4 text-left font-sub leading-relaxed">
+            <p className="text-sand text-[15px] mb-4 text-left font-sub leading-relaxed">
                 {description}
             </p>
 

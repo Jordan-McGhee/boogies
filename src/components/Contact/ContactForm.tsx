@@ -37,7 +37,7 @@ const errorProps = (name: FieldName, error?: string) => ({
 function FieldError({ name, error }: { name: FieldName; error?: string }) {
     if (!error) return null;
     return (
-        <p id={`contact-${name}-error`} role="alert" className="mt-1 text-sm italic text-[#fad458]">{error}</p>
+        <p id={`contact-${name}-error`} role="alert" className="mt-1 text-sm italic text-primary">{error}</p>
     );
 }
 
@@ -165,13 +165,13 @@ export default function ContactForm({ currentIndustry }: { currentIndustry?: Ind
             id="contact-form"
             onSubmit={handleSubmit}
             noValidate
-            className="space-y-4 bg-[#1c1c1c] p-6 rounded-2xl border border-white/10"
+            className="space-y-4 bg-card p-6 rounded-2xl border border-white/10"
         >
             {/* Name + Email */}
             <div className="flex flex-col md:flex-row gap-4">
                 <div className="flex-1">
                     <Label htmlFor="contact-name" className="font-bold text-base">
-                        Name <span className="text-[#fad458]">*</span>
+                        Name <span className="text-primary">*</span>
                     </Label>
                     <Input
                         required
@@ -190,7 +190,7 @@ export default function ContactForm({ currentIndustry }: { currentIndustry?: Ind
 
                 <div className="flex-1">
                     <Label htmlFor="contact-email" className="font-bold mb-1 text-base">
-                        Email <span className="text-[#fad458]">*</span>
+                        Email <span className="text-primary">*</span>
                     </Label>
                     <Input
                         required
@@ -226,7 +226,7 @@ export default function ContactForm({ currentIndustry }: { currentIndustry?: Ind
             {/* Details */}
             <div className="flex flex-col space-y-3">
                 <Label htmlFor="contact-details" className="font-bold text-base">
-                    Tell us about your space <span className="text-[#fad458]">*</span>
+                    Tell us about your space <span className="text-primary">*</span>
                 </Label>
                 <Textarea
                     required

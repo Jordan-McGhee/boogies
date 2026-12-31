@@ -35,18 +35,18 @@ export default function HowItWorks({ currentIndustry }: SectionProps) {
     return (
         <section id="how" className="mx-auto max-w-7xl">
             <h2 className="text-gold font-display text-5xl font-extrabold leading-none">How it works</h2>
-            <p className="mb-12 mt-2 text-lg text-[#bdb5a2]">{content.sub}</p>
+            <p className="mb-12 mt-2 text-lg text-sand">{content.sub}</p>
             <m.div key={currentIndustry} className="grid gap-6 md:grid-cols-3" variants={container} initial="hidden" animate="visible">
                 {content.steps.map(({ icon: Icon, title, desc }) => (
                     <m.div
                         key={title}
                         variants={item}
-                        className="flex flex-col items-center gap-5 rounded-2xl border border-[#2a2418] bg-[#1c1c1c] px-7 py-10 text-center"
+                        className="flex flex-col items-center gap-5 rounded-2xl border border-border bg-card px-7 py-10 text-center"
                     >
-                        <Icon className="size-16 text-[#e8b94a]" strokeWidth={1} />
+                        <Icon className="size-16 text-gold-deep" strokeWidth={1} />
                         <div className="gold-rule w-3/5" />
-                        <p className="font-display text-3xl font-semibold text-[#e8c46a]">{title}</p>
-                        <p className="max-w-xs leading-relaxed text-[#bdb5a2]">
+                        <p className="font-display text-3xl font-semibold text-gold-soft">{title}</p>
+                        <p className="max-w-xs leading-relaxed text-sand">
                             {desc.map((sentence) => (
                                 <span key={sentence} className="block">{sentence}</span>
                             ))}

@@ -28,9 +28,9 @@ import {
     INSTAGRAM_URL,
     InstagramIcon,
     LocationChip,
-    MUTED,
-    PINK,
-    PURPLE,
+    SAND,
+    GOLD,
+    PANEL,
     Page,
     PrimaryButton,
     SecondaryButton,
@@ -208,13 +208,13 @@ function CodeStep({ onFound }: { onFound: (m: MachineInfo) => void }) {
             <div className="mt-3 flex flex-col items-center gap-1 text-center">
                 <img src={boogie} alt="" className="h-[176px] w-[150px] object-contain" />
                 <DisplayHeading className="mt-3 text-[34px] tracking-[0.5px]">Hey! Which machine are you at?</DisplayHeading>
-                <p className="mt-2 text-[15px] leading-normal" style={{ color: MUTED }}>
+                <p className="mt-2 text-[15px] leading-normal" style={{ color: SAND }}>
                     Type the 4 digits printed under the QR code.
                 </p>
             </div>
 
-            <form onSubmit={onSubmit} className="flex flex-col gap-5 rounded-[20px] border border-white/10 px-5 py-6" style={{ background: PURPLE }}>
-                <Label htmlFor="machine-code" className="text-sm font-bold uppercase tracking-[1px]" style={{ color: PINK }}>
+            <form onSubmit={onSubmit} className="flex flex-col gap-5 rounded-[20px] border border-white/10 px-5 py-6" style={{ background: PANEL }}>
+                <Label htmlFor="machine-code" className="text-sm font-bold uppercase tracking-[1px]" style={{ color: GOLD }}>
                     Machine code
                 </Label>
                 <m.div key={shake} animate={shake ? { x: [0, -10, 10, -8, 8, -4, 4, 0] } : undefined} transition={{ duration: 0.45 }}>
@@ -242,10 +242,10 @@ function CodeStep({ onFound }: { onFound: (m: MachineInfo) => void }) {
                                     className={cn(
                                         slotClass,
                                         invalid
-                                            ? "border-[#ff5a6e] bg-[#3a0f2a]"
+                                            ? "border-error bg-error-dark"
                                             : code[i]
-                                              ? "border-[#fad458] bg-[#161616]"
-                                              : "border-white/25 bg-[#161616]",
+                                              ? "border-primary bg-well"
+                                              : "border-white/25 bg-well",
                                         "data-[active=true]:ring-2 data-[active=true]:ring-white/60",
                                     )}
                                     style={DISPLAY}
@@ -305,7 +305,7 @@ function MenuStep({
                     type="button"
                     variant="link"
                     onClick={onChangeMachine}
-                    className="h-auto px-2 py-1.5 text-sm font-semibold text-white no-underline hover:text-[#fad458] hover:no-underline"
+                    className="h-auto px-2 py-1.5 text-sm font-semibold text-white no-underline hover:text-primary hover:no-underline"
                 >
                     Wrong machine? <span className="underline">Change code</span>
                 </Button>
@@ -316,11 +316,11 @@ function MenuStep({
                 help with?
             </DisplayHeading>
             <div className="mt-1 flex flex-col gap-3.5">
-                <MenuCard title="Request product" sub="Tell us what to stock next" swatch={PINK} onClick={() => onPick("product")} icon={<path d="M12 5v14M5 12h14" />} />
+                <MenuCard title="Request product" sub="Tell us what to stock next" swatch={GOLD} onClick={() => onPick("product")} icon={<path d="M12 5v14M5 12h14" />} />
                 <MenuCard
                     title="Empty or broken"
                     sub="Sold out item, card reader error, door, etc."
-                    swatch="#ffd166"
+                    swatch="var(--color-amber)"
                     onClick={() => onPick("issue")}
                     icon={
                         <>
@@ -332,7 +332,7 @@ function MenuStep({
                 <MenuCard
                     title="Get a refund"
                     sub={refundSub}
-                    swatch="#7ee0c3"
+                    swatch="var(--color-mint)"
                     onClick={() => onPick("refundCheck")}
                     icon={
                         <>
@@ -353,7 +353,7 @@ function MenuCard({ title, sub, swatch, icon, onClick }: { title: string; sub: s
         <Button
             type="button"
             onClick={onClick}
-            className="h-auto min-h-[88px] w-full items-center justify-start gap-4 rounded-[20px] border border-white/12 bg-[#1c1c1c] p-5 text-left font-normal whitespace-normal text-white shadow-none transition-transform hover:bg-[#262626] hover:text-white active:scale-[0.98] [&_svg]:size-auto"
+            className="h-auto min-h-[88px] w-full items-center justify-start gap-4 rounded-[20px] border border-white/12 bg-card p-5 text-left font-normal whitespace-normal text-white shadow-none transition-transform hover:bg-card-hover hover:text-white active:scale-[0.98] [&_svg]:size-auto"
         >
             <span className="flex size-[52px] shrink-0 items-center justify-center rounded-2xl" style={{ background: swatch }}>
                 <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke={INK} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -364,11 +364,11 @@ function MenuCard({ title, sub, swatch, icon, onClick }: { title: string; sub: s
                 <span className="text-[21px] tracking-[0.3px]" style={DISPLAY}>
                     {title}
                 </span>
-                <span className="text-sm" style={{ color: MUTED }}>
+                <span className="text-sm" style={{ color: SAND }}>
                     {sub}
                 </span>
             </span>
-            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={PINK} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke={GOLD} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M9 6l6 6-6 6" />
             </svg>
         </Button>
@@ -538,7 +538,7 @@ function CheckPopup({
         >
             <DialogContent
                 className={cn(
-                    "w-[calc(100%-48px)] max-w-[390px] items-center gap-3.5 rounded-3xl border-white/15 bg-[#1c1c1c] px-[22px] pt-7 pb-[22px] text-center text-white shadow-[0_24px_60px_rgba(0,0,0,0.45)]",
+                    "w-[calc(100%-48px)] max-w-[390px] items-center gap-3.5 rounded-3xl border-white/15 bg-card px-[22px] pt-7 pb-[22px] text-center text-white shadow-[0_24px_60px_rgba(0,0,0,0.45)]",
                     "[&>button:last-child]:hidden",
                 )}
                 onOpenAutoFocus={(e) => {
@@ -546,7 +546,7 @@ function CheckPopup({
                     (e.currentTarget as HTMLElement).querySelector<HTMLButtonElement>("[data-primary]")?.focus();
                 }}
             >
-                <div className="mx-auto flex size-16 items-center justify-center rounded-[20px] bg-[#7ee0c3]">
+                <div className="mx-auto flex size-16 items-center justify-center rounded-[20px] bg-mint">
                     <svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke={INK} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                         {icon === "shield" ? (
                             <>
@@ -564,7 +564,7 @@ function CheckPopup({
                 <DialogTitle className="mt-1 text-[30px] font-normal leading-[1.1] tracking-normal" style={DISPLAY}>
                     {title}
                 </DialogTitle>
-                <DialogDescription className="m-0 text-[15px] leading-[1.55]" style={{ color: MUTED }}>
+                <DialogDescription className="m-0 text-[15px] leading-[1.55]" style={{ color: SAND }}>
                     {body}
                 </DialogDescription>
                 <p className="m-0 text-[15px] font-semibold leading-[1.55] text-white">{emphasis}</p>
@@ -655,7 +655,7 @@ function RefundStep({
             <FormHeader venue={machine.venue} code={machine.code} onBack={onBack} />
             <div className="flex flex-col gap-2">
                 <DisplayHeading className="text-[34px]">{market ? "Let's review it" : "Let's fix that"}</DisplayHeading>
-                <p className="m-0 text-[15px] leading-normal" style={{ color: MUTED }}>
+                <p className="m-0 text-[15px] leading-normal" style={{ color: SAND }}>
                     {market ? "We'll match your charge to the fridge's records and check what was taken." : "A few details help us find your charge fast."}
                 </p>
             </div>
@@ -709,7 +709,7 @@ function RefundStep({
                             />
                         </Field>
                     </div>
-                    <p className="-mt-2.5 mb-0 text-[13px] leading-normal" style={{ color: MUTED }}>
+                    <p className="-mt-2.5 mb-0 text-[13px] leading-normal" style={{ color: SAND }}>
                         {market && `Orders older than ${REVIEW_WINDOW_DAYS} days can't be reviewed. `}
                         Paid with Apple Pay or Google Pay? Use the last 4 shown in your wallet app. We never ask for your full card number.
                     </p>
@@ -755,7 +755,7 @@ function DoneStep({ kind, email, onAgain }: { kind: RequestKind; email: string; 
                 transition={{ type: "spring", stiffness: 260, damping: 16 }}
             />
             <DisplayHeading className="text-center text-[44px] leading-[1.05]">Got it!</DisplayHeading>
-            <p className="m-0 max-w-[300px] text-center text-base leading-[1.55]" style={{ color: MUTED }}>
+            <p className="m-0 max-w-[300px] text-center text-base leading-[1.55]" style={{ color: SAND }}>
                 {DONE_COPY[kind]}
                 {needsEmail && (
                     <>
@@ -773,7 +773,7 @@ function DoneStep({ kind, email, onAgain }: { kind: RequestKind; email: string; 
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex h-[52px] w-full items-center justify-center gap-2.5 rounded-full border-2 text-base font-bold text-white no-underline"
-                style={{ background: PURPLE, borderColor: PINK }}
+                style={{ background: PANEL, borderColor: GOLD }}
             >
                 <InstagramIcon />
                 Follow @boogies_atl

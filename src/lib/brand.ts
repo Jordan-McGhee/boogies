@@ -8,5 +8,3 @@ export const DISPLAY: CSSProperties = {
     letterSpacing: "0.01em",
     lineHeight: 1,
 };
-
-export const GOLD = "#fad458";

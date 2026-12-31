@@ -9,16 +9,17 @@
 @import "@fontsource/barlow-condensed/latin-800.css";
 @import "tailwindcss";
 
-/* Names used by the shared controls in components/ui. Without them, classes such as ring-ring do nothing.
-   The staff app sets its own in ops/ops.css. */
-@theme {
+/* The brand colors, each written once. Use the names in classes (bg-card, text-sand) or as var(--color-card).
+   The first group is what the shared controls in components/ui expect; the second is this site's own.
+   The staff app sets its own first group in ops/ops.css. */
+@theme static {
   --color-background: #121212;
   --color-foreground: #e9e4d6;
   --color-card: #1c1c1c;
   --color-card-foreground: #e9e4d6;
   --color-popover: #1c1c1c;
   --color-popover-foreground: #e9e4d6;
-  --color-primary: #fad458;
+  --color-primary: #fad458;            /* gold */
   --color-primary-foreground: #121212;
   --color-secondary: #262219;
   --color-secondary-foreground: #fad458;
@@ -31,42 +32,59 @@
   --color-border: #2a2418;
   --color-input: #3a3326;
   --color-ring: #fad458;
+
+  /* Surfaces, darkest first */
+  --color-well: #161616;               /* behind machine photos, form fields on /request */
+  --color-band: #191919;               /* section bands and the starburst */
+  --color-tile-active: #241f14;        /* the picked industry */
+  --color-card-hover: #262626;
+  /* Lines */
+  --color-tile: #2f2a20;
+  --color-border-strong: #5c4a1e;
+  /* Text, brightest first */
+  --color-cream: #fefdd3;              /* headings, and the top of the gold gradient */
+  --color-sand-light: #d8d1bf;
+  --color-sand: #bdb5a2;               /* body copy */
+  /* More golds */
+  --color-gold-soft: #e8c46a;
+  --color-gold-deep: #e8b94a;
+  --color-gold-dark: #e19c13;          /* the bottom of the gold gradient */
+  /* Messages and icons on /request */
+  --color-error: #ff5a6e;
+  --color-error-light: #ff8a98;
+  --color-error-dark: #3a0f2a;
+  --color-mint: #7ee0c3;
+  --color-amber: #ffd166;
 }
 
-:root{
+:root {
   /* Luxury brand. Barlow Condensed stands in for Novecento Sans Condensed until we self-host it. */
   --font-display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
   --font-sub: Barlow, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
   --font-body: Barlow, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
-  --black: #121212;
-  --black-2: #191919;
-  --off-black: #1c1c1c;
-  --gold-1: #fefdd3;
-  --gold-2: #fad458;
-  --gold-3: #e19c13;
 }
 
-body { font-family: var(--font-body); background: var(--black); }
+body { font-family: var(--font-body); background: var(--color-background); }
 
 .font-display { font-family: var(--font-display); text-transform: uppercase; }
 
 /* Gold gradient text, fills and the soft starburst behind sections. */
 @utility text-gold {
-  background: linear-gradient(180deg, var(--gold-1) 0%, var(--gold-2) 48%, var(--gold-3) 100%);
+  background: linear-gradient(180deg, var(--color-cream) 0%, var(--color-primary) 48%, var(--color-gold-dark) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
 }
 @utility bg-gold-gradient {
-  background-image: linear-gradient(180deg, var(--gold-1), var(--gold-2) 45%, var(--gold-3));
+  background-image: linear-gradient(180deg, var(--color-cream), var(--color-primary) 45%, var(--color-gold-dark));
 }
 @utility bg-rays {
-  background-color: var(--black-2);
-  background-image: repeating-conic-gradient(from 0deg at 80% 100%, var(--black-2) 0deg 7deg, var(--off-black) 7deg 14deg);
+  background-color: var(--color-band);
+  background-image: repeating-conic-gradient(from 0deg at 80% 100%, var(--color-band) 0deg 7deg, var(--color-card) 7deg 14deg);
 }
 @utility gold-rule {
   height: 1px;
-  background: linear-gradient(90deg, transparent, var(--gold-3) 30%, var(--gold-2) 50%, var(--gold-3) 70%, transparent);
+  background: linear-gradient(90deg, transparent, var(--color-gold-dark) 30%, var(--color-primary) 50%, var(--color-gold-dark) 70%, transparent);
 }
 .font-sub { font-family: var(--font-sub); }
 .font-body { font-family: var(--font-body); }

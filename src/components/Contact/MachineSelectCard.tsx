@@ -21,14 +21,14 @@ export default function MachineSelectCard({
             onClick={onClick}
             aria-pressed={selected}
             className={cn(
-                "p-3 rounded-xl border transition-all flex flex-col items-center gap-2 bg-[#1c1c1c] hover:bg-[#121212] border border-[#3a3326] shadow-md",
+                "p-3 rounded-xl border transition-all flex flex-col items-center gap-2 bg-card hover:bg-background border border-input shadow-md",
                 "cursor-pointer select-none",
-                selected ? "border-none ring-1 ring-[#fad458] bg-[#121212] border border-[#3a3326]" : "border-white/10"
+                selected ? "border-none ring-1 ring-primary bg-background border border-input" : "border-white/10"
             )}
         >
             <div className="w-14 h-14 relative flex items-center justify-center">
                 {img === "" ? (
-                    <HelpCircle className="text-[#fad458] w-full h-full" />
+                    <HelpCircle className="text-primary w-full h-full" />
                 ) : (
                     <img
                         src={img}
@@ -39,7 +39,7 @@ export default function MachineSelectCard({
                 )}
             </div>
 
-            <p className="text-lg text-[#fefdd3] text-center font-display font-bold">{name}</p>
+            <p className="text-lg text-cream text-center font-display font-bold">{name}</p>
         </button>
     );
 }
