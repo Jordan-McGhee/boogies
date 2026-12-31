@@ -1,5 +1,5 @@
 import { DISPLAY } from "@/lib/brand";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import {
     Accordion,
     AccordionItem,
@@ -14,7 +14,7 @@ export default function FAQ({ currentIndustry }: SectionProps) {
     return (
         <section id="faq" className="w-full max-w-7xl mx-auto">
             {/* Section Title */}
-            <motion.p
+            <m.h2
                 initial={{ opacity: 0, y: -10 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.4 }}
@@ -27,7 +27,7 @@ export default function FAQ({ currentIndustry }: SectionProps) {
                     : currentIndustry === "nicotine"
                         ? "Nicotine & Tobacco"
                         : "Pickleball Rentals"}
-            </motion.p>
+            </m.h2>
 
             {/* MINI MARKET FAQS */}
             {currentIndustry === "mini-market" && (
@@ -198,7 +198,7 @@ export default function FAQ({ currentIndustry }: SectionProps) {
                             What’s in it for the venue?
                         </AccordionTrigger>
                         <AccordionContent className="text-lg text-[#bdb5a2]">
-                            We offer a 10% share of gross sales on a monthly basis, with revenue sharing handled transparently through detailed monthly sales reports. Nicotine and tobacco vending is one of the highest-margin categories, and high-traffic bars often see exceptional performance, especially during late-night hours.
+                            You earn a share of what the machine makes, paid monthly. We agree on the percentage with you before anything is installed, and every payment comes with a detailed sales report. Nicotine and tobacco vending is one of the highest-margin categories, and high-traffic bars often see exceptional performance, especially during late-night hours.
                         </AccordionContent>
                     </AccordionItem>
 

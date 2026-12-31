@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
 import { ShoppingBasket } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { scrollBehavior } from "@/lib/motion";
 import { PickleballIcon, SmokingIcon } from "@/icons/icons";
-import FacebookIcon from "@/assets/social-icons/fb-white.png";
-import InstagramIcon from "@/assets/social-icons/ig-white.png";
-import LinkedinIcon from "@/assets/social-icons/linkedin-white.png";
+import FacebookIcon from "@/assets/social-icons/fb-white.webp";
+import InstagramIcon from "@/assets/social-icons/ig-white.webp";
+import LinkedinIcon from "@/assets/social-icons/linkedin-white.webp";
 
 import goldBoogie from "@/assets/boogies/gold-boogie-sm.webp";
 
@@ -53,7 +54,7 @@ export default function Navigation({ currentIndustry, setIndustry }: SectionProp
         if (targetElement) {
             const offset = 72;
             const top = targetElement.getBoundingClientRect().top + window.scrollY - offset;
-            window.scrollTo({ top, behavior: "smooth" });
+            window.scrollTo({ top, behavior: scrollBehavior() });
         }
     };
 
@@ -67,10 +68,10 @@ export default function Navigation({ currentIndustry, setIndustry }: SectionProp
     const home = (
         <a
             href="#"
-            aria-label="Home"
+            aria-label="Boogie’s home"
             onClick={(e) => {
                 e.preventDefault();
-                window.scrollTo({ top: 0, behavior: "smooth" });
+                window.scrollTo({ top: 0, behavior: scrollBehavior() });
             }}
         >
             <BrandMark />
@@ -87,9 +88,10 @@ export default function Navigation({ currentIndustry, setIndustry }: SectionProp
         </a>
     );
 
-    const socials = (size: string) =>
+    /** The link is bigger than its icon, so it is easy to tap; the spacing around it makes up for that. */
+    const socials = (size: string, tap: string) =>
         SOCIALS.map((s) => (
-            <a key={s.label} href={s.href} target="_blank" rel="noopener noreferrer" aria-label={s.label} className="opacity-80 hover:opacity-100">
+            <a key={s.label} href={s.href} target="_blank" rel="noopener noreferrer" aria-label={s.label} className={cn("flex items-center justify-center opacity-80 hover:opacity-100", tap)}>
                 <img src={s.icon} alt="" className={cn(size, "filter brightness-0 invert")} />
             </a>
         ));
@@ -104,6 +106,7 @@ export default function Navigation({ currentIndustry, setIndustry }: SectionProp
                             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
                             aria-label="Toggle navigation menu"
                             aria-expanded={isMobileMenuOpen}
+                            aria-controls="mobile-menu"
                             className="relative z-50 flex h-10 w-10 items-center justify-center"
                         >
                             <span className={`absolute h-[2px] w-6 rounded bg-[#fad458] transition-all duration-300 ${isMobileMenuOpen ? "rotate-45" : "-translate-y-2"}`} />
@@ -115,10 +118,13 @@ export default function Navigation({ currentIndustry, setIndustry }: SectionProp
                         <div className="w-10" />
 
                         {/* Mobile Menu Dropdown */}
+                        {/* inert keeps the links out of the tab order and away from screen readers while it is closed. */}
                         <nav
+                            id="mobile-menu"
+                            inert={!isMobileMenuOpen}
                             className={cn(
                                 "absolute left-0 top-full z-40 flex w-full flex-col items-center gap-8 overflow-hidden border-b border-[#2a2418] bg-[#121212] font-display text-xl font-semibold text-[#e9e4d6] transition-all duration-300 ease-in-out",
-                                isMobileMenuOpen ? "max-h-[640px] py-6" : "max-h-0 py-0",
+                                isMobileMenuOpen ? "visible max-h-[640px] py-6" : "invisible max-h-0 border-b-0 py-0",
                             )}
                         >
                             <div className="w-full px-6">
@@ -151,7 +157,7 @@ export default function Navigation({ currentIndustry, setIndustry }: SectionProp
                                 ))}
                             </div>
                             {cta}
-                            <div className="flex items-center gap-x-12">{socials("size-7")}</div>
+                            <div className="flex items-center gap-x-8">{socials("size-7", "size-11")}</div>
                         </nav>
                     </>
                 ) : (
@@ -164,7 +170,7 @@ export default function Navigation({ currentIndustry, setIndustry }: SectionProp
                                     {l.label}
                                 </a>
                             ))}
-                            <span className="flex items-center gap-4">{socials("size-5")}</span>
+                            <span className="flex items-center -mx-2">{socials("size-5", "size-9")}</span>
                             {cta}
                         </nav>
                     </div>

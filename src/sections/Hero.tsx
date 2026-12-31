@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 
 import { CheckCircle, Wifi, Handshake, Clock, ShoppingBasket } from "lucide-react";
 import { PickleballIcon, SmokingIcon } from "@/icons/icons";
@@ -37,7 +37,7 @@ export default function Hero({ currentIndustry, setIndustry }: SectionProps) {
         <div className="flex w-full flex-col items-center overflow-x-clip">
             {/* Main Hero Area */}
             <div className="mx-auto flex w-full max-w-7xl flex-col items-center justify-between gap-10 px-6 py-16 lg:flex-row lg:py-20">
-                <motion.div
+                <m.div
                     initial={{ opacity: 0, x: -50 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ duration: 1 }}
@@ -77,24 +77,24 @@ export default function Hero({ currentIndustry, setIndustry }: SectionProps) {
                             />
                         </div>
                     </div>
-                </motion.div>
+                </m.div>
 
                 {/* mascot */}
-                <motion.div
+                <m.div
                     initial={{ opacity: 0, x: 50 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ duration: 0.6 }}
                     className="relative flex justify-center"
                 >
                     <div className="absolute left-1/2 top-1/2 size-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(250,212,88,0.22),rgba(250,212,88,0)_68%)]" />
-                    <img src={goldBoogie} alt="Boogie, the gold disco-ball mascot" className="relative h-full w-64 object-contain lg:w-96" />
-                </motion.div>
+                    <img src={goldBoogie} fetchPriority="high" alt="Boogie, the gold disco-ball mascot" className="relative h-full w-64 object-contain lg:w-96" />
+                </m.div>
             </div>
             <div className="bg-gold-gradient h-1.5 w-full" />
 
             {/* Value Icons Section */}
             <div className="w-full bg-[#191919]">
-                <motion.div
+                <m.div
                     initial={{ opacity: 0, y: 30 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.6, delay: 0.2 }}
@@ -104,7 +104,7 @@ export default function Hero({ currentIndustry, setIndustry }: SectionProps) {
                     <ValueCard icon={<Wifi className="size-8" strokeWidth={1.4} />} title="Tap to Pay" desc="Fast, seamless checkout with modern cashless payments." />
                     <ValueCard icon={<Handshake className="size-8" strokeWidth={1.4} />} title="End-to-End Service" desc="Installation, restocking, and maintenance included." />
                     <ValueCard icon={<CheckCircle className="size-8" strokeWidth={1.4} />} title="Fully Licensed & Insured" desc="All the convenience with none of the liability." />
-                </motion.div>
+                </m.div>
             </div>
         </div>
     );

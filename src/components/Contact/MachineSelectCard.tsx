@@ -19,6 +19,7 @@ export default function MachineSelectCard({
         <button
             type="button"
             onClick={onClick}
+            aria-pressed={selected}
             className={cn(
                 "p-3 rounded-xl border transition-all flex flex-col items-center gap-2 bg-[#1c1c1c] hover:bg-[#121212] border border-[#3a3326] shadow-md",
                 "cursor-pointer select-none",
@@ -31,7 +32,7 @@ export default function MachineSelectCard({
                 ) : (
                     <img
                         src={img}
-                        alt={name}
+                        alt=""
                         loading="lazy"
                         className="w-full h-full object-contain"
                     />

@@ -1,7 +1,7 @@
 import { DISPLAY } from "@/lib/brand";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { REGEXP_ONLY_DIGITS } from "input-otp";
 
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
+import Motion from "@/components/Motion";
 import { trackEvent } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
 import boogie from "@/assets/boogies/gold-boogie-sm.webp";
@@ -62,6 +63,10 @@ function saveMachine(m: MachineInfo | null) {
 }
 
 export default function RequestPage() {
+    return <Motion><RequestFlow /></Motion>;
+}
+
+function RequestFlow() {
     const [machine, setMachine] = useState<MachineInfo | null>(() => loadSavedMachine());
     const [step, setStep] = useState<Step>(() => (loadSavedMachine() ? "menu" : "code"));
     const [doneKind, setDoneKind] = useState<RequestKind>("product");
@@ -212,7 +217,7 @@ function CodeStep({ onFound }: { onFound: (m: MachineInfo) => void }) {
                 <Label htmlFor="machine-code" className="text-sm font-bold uppercase tracking-[1px]" style={{ color: PINK }}>
                     Machine code
                 </Label>
-                <motion.div key={shake} animate={shake ? { x: [0, -10, 10, -8, 8, -4, 4, 0] } : undefined} transition={{ duration: 0.45 }}>
+                <m.div key={shake} animate={shake ? { x: [0, -10, 10, -8, 8, -4, 4, 0] } : undefined} transition={{ duration: 0.45 }}>
                     <InputOTP
                         id="machine-code"
                         autoFocus
@@ -248,7 +253,7 @@ function CodeStep({ onFound }: { onFound: (m: MachineInfo) => void }) {
                             ))}
                         </InputOTPGroup>
                     </InputOTP>
-                </motion.div>
+                </m.div>
 
                 {status === "not_found" && (
                     <Alert id="code-error">
@@ -741,7 +746,7 @@ function DoneStep({ kind, email, onAgain }: { kind: RequestKind; email: string; 
         <Page className="items-center">
             <Wordmark />
             <div className="grow" />
-            <motion.img
+            <m.img
                 src={boogie}
                 alt=""
                 className="h-[222px] w-[190px] object-contain"

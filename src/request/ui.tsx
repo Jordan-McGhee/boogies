@@ -211,7 +211,7 @@ export function Field({
 }
 
 const inputBase =
-    "w-full rounded-xl border bg-[#161616] px-3.5 text-base md:text-base text-white shadow-none placeholder:text-white/40 focus-visible:ring-2 focus-visible:ring-[#fad458]/50 focus-visible:border-[#fad458] [color-scheme:dark]";
+    "w-full rounded-xl border bg-[#161616] px-3.5 text-base md:text-base text-white shadow-none placeholder:text-white/55 focus-visible:ring-2 focus-visible:ring-[#fad458]/50 focus-visible:border-[#fad458] [color-scheme:dark]";
 
 export function TextInput({ invalid, className, ...props }: ComponentProps<typeof Input> & { invalid?: boolean }) {
     return (

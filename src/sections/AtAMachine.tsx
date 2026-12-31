@@ -35,7 +35,7 @@ export default function AtAMachine() {
                         value={code}
                         onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 4))}
                         placeholder="4-digit machine code"
-                        className="min-w-0 flex-1 basis-48 rounded-lg border border-[#5c4a1e] bg-[#121212] px-4 py-3 text-xl tracking-[0.12em] text-[#fefdd3] placeholder:text-base placeholder:tracking-normal placeholder:text-[#7a7363] focus-visible:outline-2 focus-visible:outline-[#fad458]"
+                        className="min-w-0 flex-1 basis-48 rounded-lg border border-[#5c4a1e] bg-[#121212] px-4 py-3 text-xl tracking-[0.12em] text-[#fefdd3] placeholder:text-base placeholder:tracking-normal placeholder:text-muted-foreground focus-visible:outline-2 focus-visible:outline-[#fad458]"
                     />
                     <button
                         type="submit"

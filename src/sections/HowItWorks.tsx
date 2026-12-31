@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { Smartphone, Sandwich, ShoppingBag, IdCard, MonitorSmartphone, Nfc } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
@@ -36,9 +36,9 @@ export default function HowItWorks({ currentIndustry }: SectionProps) {
         <section id="how" className="mx-auto max-w-7xl">
             <h2 className="text-gold font-display text-5xl font-extrabold leading-none">How it works</h2>
             <p className="mb-12 mt-2 text-lg text-[#bdb5a2]">{content.sub}</p>
-            <motion.div key={currentIndustry} className="grid gap-6 md:grid-cols-3" variants={container} initial="hidden" animate="visible">
+            <m.div key={currentIndustry} className="grid gap-6 md:grid-cols-3" variants={container} initial="hidden" animate="visible">
                 {content.steps.map(({ icon: Icon, title, desc }) => (
-                    <motion.div
+                    <m.div
                         key={title}
                         variants={item}
                         className="flex flex-col items-center gap-5 rounded-2xl border border-[#2a2418] bg-[#1c1c1c] px-7 py-10 text-center"
@@ -51,9 +51,9 @@ export default function HowItWorks({ currentIndustry }: SectionProps) {
                                 <span key={sentence} className="block">{sentence}</span>
                             ))}
                         </p>
-                    </motion.div>
+                    </m.div>
                 ))}
-            </motion.div>
+            </m.div>
         </section>
     );
 }

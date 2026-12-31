@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Zap } from "lucide-react";
@@ -32,7 +32,7 @@ export default function MachineCard({ machine, onOpenDetails }: MachineCardProps
             >
                 {/* Image indicators (vertical) — show when there are 2+ images */}
                 {images && images.length >= 2 && (
-                    <div className="absolute top-3 right-3 flex flex-col gap-2 z-20">
+                    <div className="absolute top-1.5 right-1.5 flex flex-col z-20">
                         {[
                             '#121212', // first: Luxury wrap
                             '#773ac1', // second: Signature purple
@@ -42,14 +42,20 @@ export default function MachineCard({ machine, onOpenDetails }: MachineCardProps
                                 key={i}
                                 type="button"
                                 onClick={() => setIndex(i)}
-                                aria-label={`Show image ${i + 1}`}
-                                className={`rounded-full transition-transform focus:outline-none border border-white/30 ${index === i ? 'ring-2 ring-[#fad458] scale-105' : ''}`}
-                                style={{
-                                    width: index === i ? 14 : 12,
-                                    height: index === i ? 14 : 12,
-                                    backgroundColor: color,
-                                }}
-                            />
+                                aria-label={`Show image ${i + 1} of ${name}`}
+                                aria-pressed={index === i}
+                                className="flex size-6 cursor-pointer items-center justify-center rounded-full"
+                            >
+                                {/* The button is a 24px tap target around a smaller dot. */}
+                                <span
+                                    className={`rounded-full transition-transform border border-white/30 ${index === i ? 'ring-2 ring-[#fad458] scale-105' : ''}`}
+                                    style={{
+                                        width: index === i ? 14 : 12,
+                                        height: index === i ? 14 : 12,
+                                        backgroundColor: color,
+                                    }}
+                                />
+                            </button>
                         ))}
                     </div>
                 )}
@@ -63,7 +69,7 @@ export default function MachineCard({ machine, onOpenDetails }: MachineCardProps
                     />
                 )}
 
-                <motion.img
+                <m.img
                     key={index}
                     src={images[index] ?? images[0]}
                     alt={name}
