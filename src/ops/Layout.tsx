@@ -9,6 +9,7 @@ import { newCount, useRequests } from "@/ops/lib/requests"
 import { p } from "@/ops/lib/paths"
 import { useBlockStrayDrops } from "@/ops/lib/fileDrop"
 import { ViewAsBanner, ViewAsPicker } from "@/ops/components/ViewAs"
+import { SampleTag, ShowcaseSwitch } from "@/ops/components/Showcase"
 import { AskBoogie } from "@/ops/components/AskBoogie"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/ops/ui/sheet"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ops/ui/tooltip"
@@ -61,7 +62,8 @@ export default function Layout() {
       <TooltipProvider>
       <aside className={cn("no-print sticky top-0 hidden h-svh shrink-0 flex-col border-r border-border bg-[#191919] text-foreground transition-[width] duration-200 md:flex", owner ? (slim ? "w-14 px-2 py-4" : "w-52 px-3 py-4") : slim ? "w-[76px] px-3 py-5" : "w-80 p-5")}>
         {owner ? (
-          // Boogie opens and closes the menu.
+          <>
+          {/* Boogie opens and closes the menu. */}
           <div className={cn("mb-4 flex items-center gap-1.5", slim && "justify-center")}>
             <SideTip label={slim ? "Expand menu" : "Collapse menu"} slim>
               <button type="button" onClick={toggleSlim} aria-label={slim ? "Expand menu" : "Collapse menu"} aria-expanded={!slim} className="flex size-9 items-center justify-center rounded-md hover:bg-white/5">
@@ -70,6 +72,8 @@ export default function Layout() {
             </SideTip>
             {!slim && <Wordmark className="text-2xl" tag="rounded-sm px-1.5 text-xs leading-5" />}
           </div>
+          <SampleTag className={cn("-mt-2 mb-3", slim ? "whitespace-normal px-0.5" : "mx-3 self-start")} />
+          </>
         ) : (
           <div className={cn("mb-8 flex items-center", slim ? "flex-col gap-3" : "gap-3")}>
             {slim ? <img src={mascot} alt="Boogie's Ops" className="h-11 w-auto" /> : <Logo />}
@@ -97,6 +101,7 @@ export default function Layout() {
         {!slim && <ViewAsPicker className="mb-3 px-3" />}
         {owner && (
           <>
+          <SideTip label="Showcase mode" slim={slim}><ShowcaseSwitch slim={slim} className={slim ? undefined : "px-3 py-2"} /></SideTip>
           <SideTip label="Completed" slim={slim}>
             <NavLink to={p("/completed")} aria-label={slim ? "Completed" : undefined} className={({ isActive }) => cn(
               "relative flex items-center gap-3 rounded-lg font-heading font-semibold uppercase tracking-wider transition-colors",
@@ -130,6 +135,7 @@ export default function Layout() {
         <div className={cn("flex items-center gap-2 px-4", owner ? "h-12" : "h-16")}>
           {owner ? <span className="flex items-center gap-1.5"><img src={mascot} alt="" className="h-8 w-auto" /><Wordmark className="text-2xl" tag="rounded-sm px-1.5 text-xs leading-5" /></span> : <Logo />}
           <div className="ml-auto flex items-center gap-1">
+            <SampleTag />
             {owner && <NotifBell dark />}
             <button type="button" onClick={signOut} aria-label="Sign out" className="flex size-9 items-center justify-center rounded-md text-[#d8d1bf] hover:bg-white/5"><LogOut className="size-5" /></button>
           </div>
@@ -179,6 +185,7 @@ function MobileNav({ nav, owner, newReqs }: { nav: NavItem[]; owner: boolean; ne
           <SheetContent side="bottom" onOpenAutoFocus={(e) => e.preventDefault()} className="gap-0 rounded-t-2xl pb-[calc(env(safe-area-inset-bottom)+1rem)] md:hidden">
             <SheetHeader><SheetTitle>More</SheetTitle><SheetDescription className="sr-only">Other pages</SheetDescription></SheetHeader>
             <ViewAsPicker className="px-4 pb-3" onPicked={() => setMore(false)} />
+            <ShowcaseSwitch className="border-t px-4 py-3.5 text-[1.0625rem]" />
             <div className="divide-y px-4">
               {rest.map(({ to, label, icon: Icon }) => (
                 <NavLink key={to} to={p(to)} onClick={() => setMore(false)} className={({ isActive }) => cn("flex items-center gap-3 py-3.5 font-heading text-[1.0625rem] font-semibold uppercase tracking-wider", isActive ? "text-primary" : "text-foreground")}>

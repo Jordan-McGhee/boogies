@@ -1,3 +1,4 @@
+import { showcase } from "@/ops/lib/showcase"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router-dom"
 import { AiTag } from "@/ops/components/Ai"
@@ -508,7 +509,8 @@ type Parsed = {
   expiring: { item: string; machine_id: string | null; expires_on: string }[]; low: string[]; notes: string | null
   notices?: { machine_id: string; body: string; products: string[] }[]
 }
-const NOTE_KEY = "boogies-ops-note"
+// A real half-typed note must not show up in showcase mode.
+const NOTE_KEY = showcase.on ? "boogies-ops-note-sample" : "boogies-ops-note"
 
 function NoteTab({ machines, products, onFix, onDone }: { machines: Machine[] | null; products: Product[]; onFix: (d: Draft) => void; onDone: (tripId: string) => void }) {
   const [text, setText] = useState(() => { try { return JSON.parse(localStorage.getItem(NOTE_KEY) || "{}").text ?? "" } catch { return "" } })

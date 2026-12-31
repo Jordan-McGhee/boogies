@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js"
+import { showcase, showcaseFetch } from "@/ops/lib/showcase"
 
 // Read before the client consumes the URL hash: invite and reset links land here with
 // #...&type=invite or type=recovery, and those visitors need to set a password first.
@@ -22,6 +23,8 @@ const guardedFetch: typeof fetch = (input, init) => {
       (url.includes("/storage/v1/") && !["GET", "HEAD"].includes(method) && !url.includes("/object/sign/")))
     if (write) return Promise.reject(new Error("Preview only: nothing is saved while you're viewing as someone else."))
   }
+  // Showcase mode: only sign-in reaches Supabase. Everything else gets made-up rows.
+  if (showcase.on && !new URL(input instanceof Request ? input.url : String(input)).pathname.startsWith("/auth/v1/")) return showcaseFetch(input, init)
   return fetch(input, init)
 }
 

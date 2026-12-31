@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useState } from "react"
 import type { Session } from "@supabase/supabase-js"
+import { clearShowcase, showcase } from "@/ops/lib/showcase"
 import { linkType, preview, supabase } from "@/ops/lib/supabase"
 
 export type Role = "owner" | "restocker"
@@ -42,7 +43,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSession(s)
       if (!s?.user.email) { setMember(null); setLoading(false); return }
       const { data } = await supabase.from("ops_members").select("id, email, display_name, role, is_paid, active")
-        .eq("email", s.user.email.toLowerCase()).maybeSingle()
+        // Showcase mode has its own made-up team, so it's opened as that team's owner.
+        .eq(showcase.on ? "role" : "email", showcase.on ? "owner" : s.user.email.toLowerCase()).maybeSingle()
       if (!alive) return
       setMember(data && data.active ? (data as Member) : null)
       setLoading(false)
@@ -64,7 +66,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const value: Auth = {
     loading, session, member: previewing ?? member, realMember: member, viewAs: previewing, setViewAs, needsPassword,
     passwordSet: () => setNeedsPassword(false),
-    signOut: async () => { setViewAs(null); await supabase.auth.signOut(); setMember(null); setSession(null) },
+    signOut: async () => { setViewAs(null); clearShowcase(); await supabase.auth.signOut(); setMember(null); setSession(null) },
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

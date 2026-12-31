@@ -249,7 +249,7 @@ function PackMini({ children }: { children: React.ReactNode }) {
       </Card>
       {err && <div className="mb-4"><LoadError message={err} retry={() => pull(shown.map((m) => m.id), since)} /></div>}
 
-      <AiListPanel ai={ai} title="Packing list" totals={`${total((m) => withAi(m, sales[m.id]))} units, app's math had ${total((m) => sales[m.id])}`} seenBy="Jacob and Abbey see it too" owner={owner} />
+      <AiListPanel ai={ai} title="Packing list" totals={`${total((m) => withAi(m, sales[m.id]))} units, app's math had ${total((m) => sales[m.id])}`} seenBy="Your team sees it too" owner={owner} />
 
       {combined ? (
         <Card className="print-list gap-0 overflow-hidden py-0">
