@@ -2,11 +2,10 @@ import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import './index.css'
-import App from './App.tsx'
-import RequestPage from './request/RequestPage.tsx'
-import { Toaster } from "@/components/ui/sonner"
 
-// The restock tracker. Loaded only when someone opens it, so the public site stays light.
+// Each page is its own download: the website, the QR code form and the staff app never load each other.
+const App = lazy(() => import('./App.tsx'))
+const RequestPage = lazy(() => import('./request/RequestPage.tsx'))
 const OpsApp = lazy(() => import('./ops/OpsApp.tsx'))
 
 const host = window.location.hostname
@@ -35,13 +34,10 @@ createRoot(document.getElementById('root')!).render(
           <Route
             path="/"
             element={
-              <div className='bg-black'>
-                <App />
-                <Toaster />
-              </div>
+              <Suspense fallback={null}><App /></Suspense>
             }
           />
-          <Route path="/request" element={<RequestPage />} />
+          <Route path="/request" element={<Suspense fallback={null}><RequestPage /></Suspense>} />
           {/* On the live site /ops moves to its own address; elsewhere (local dev, previews) it runs here. */}
           <Route path="/ops/*" element={MAIN_PROD_HOST ? <GoToOps /> : ops} />
           <Route path="*" element={<Navigate to="/" replace />} />

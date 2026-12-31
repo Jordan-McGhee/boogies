@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import MachineCard from "./MachineCard";
 import { useMediaQuery } from "react-responsive";
@@ -114,14 +114,14 @@ export default function MachinesCarousel({ machines, onOpenDetails }: MachinesCa
                             className={`grid ${gridColsClass} gap-6 justify-items-center ${shrinkWrap}`}
                         >
                             {visibleMachines.map((machine) => (
-                                <motion.div
+                                <m.div
                                     key={machine.name}
                                     initial={{ opacity: 0, y: 20 }}
                                     animate={{ opacity: 1, y: 0 }}
                                     transition={{ duration: 0.35 }}
                                 >
                                     <MachineCard machine={machine} onOpenDetails={onOpenDetails} />
-                                </motion.div>
+                                </m.div>
                             ))}
                         </div>
                     );

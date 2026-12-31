@@ -49,7 +49,7 @@ export default function OurMachines({ currentIndustry, setIndustry }: SectionPro
     return (
         <section id="products" className="text-center lg:text-left max-w-7xl mx-auto">
             <h2 className="text-gold text-5xl mb-2" style={DISPLAY}>Our machines</h2>
-            <p className="mb-10 text-lg text-[#bdb5a2]">{currentIndustry === "mini-market" ? "Shown in our Luxury wrap. Every mini market can be custom wrapped." : "Installed, stocked and managed by us."}</p>
+            <p className="mb-10 text-lg text-sand">{currentIndustry === "mini-market" ? "Shown in our Luxury wrap. Every mini market can be custom wrapped." : "Installed, stocked and managed by us."}</p>
 
             <MachinesCarousel key={currentIndustry} machines={machinesToShow} onOpenDetails={openDetails} />
 

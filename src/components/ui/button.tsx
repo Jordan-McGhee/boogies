@@ -5,23 +5,23 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "@/lib/utils"
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-semibold transition-colors hover:cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-semibold transition-colors hover:cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default:
-          "bg-gold-gradient text-[#121212] shadow hover:brightness-105",
+          "bg-gold-gradient text-primary-foreground shadow hover:brightness-105",
         destructive:
           "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
         outline:
-          "border border-[#fad458] bg-transparent text-[#fad458] shadow-sm hover:bg-[#fad458]/10",
+          "border border-primary bg-transparent text-primary shadow-sm hover:bg-primary/10",
         secondary:
           "bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80",
         ghost: "hover:bg-accent hover:text-accent-foreground",
         link: "text-primary underline-offset-4 hover:underline",
-        accent: "bg-gold-gradient text-[#121212] shadow hover:brightness-105",
+        accent: "bg-gold-gradient text-primary-foreground shadow hover:brightness-105",
         // "pink" kept as a name so existing callers work; it is the gold button now.
-        pink: "bg-gold-gradient font-display text-base font-bold uppercase tracking-wide text-[#121212] shadow hover:brightness-105",
+        pink: "bg-gold-gradient font-display text-base font-bold uppercase tracking-wide text-primary-foreground shadow hover:brightness-105",
       },
       size: {
         default: "h-9 px-4 py-2",

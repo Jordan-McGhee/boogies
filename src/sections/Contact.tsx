@@ -28,50 +28,50 @@ export default function Contact({ currentIndustry }: SectionProps) {
                 <div className="hidden lg:block">
 
                     <div className="flex flex-col justify-center space-y-6">
-                        <div className="p-6 rounded-2xl bg-[#1c1c1c] border border-[#2a2418] text-[#d8d1bf]">
+                        <div className="p-6 rounded-2xl bg-card border border-border text-sand-light">
                             <div className="flex gap-x-1 mb-1">
-                                <Handshake className="w-6 h-6 text-[#fad458] mr-2" />
-                                <p className="text-2xl mb-2 text-[#fad458]" style={DISPLAY}>Why Choose Boogie's?</p>
+                                <Handshake className="w-6 h-6 text-primary mr-2" />
+                                <p className="text-2xl mb-2 text-primary" style={DISPLAY}>Why Choose Boogie's?</p>
                             </div>
-                            <ul className="space-y-4 text-[#d8d1bf] font-medium text-lg">
+                            <ul className="space-y-4 text-sand-light font-medium text-lg">
                                 {/* <li>
-                                    <span className="text-[#fad458]">•</span> Limited Time 100% free placement & maintenance
+                                    <span className="text-primary">•</span> Limited Time 100% free placement & maintenance
                                 </li> */}
                                 <li>
-                                    <span className="text-[#fad458]">•</span> End-to-End Service from Installation to Stocking & Management
+                                    <span className="text-primary">•</span> End-to-End Service from Installation to Stocking & Management
                                 </li>
                                 {/* <li>
-                                    <span className="text-[#fad458]">•</span> Free, hands-off amenity for your guests
+                                    <span className="text-primary">•</span> Free, hands-off amenity for your guests
                                 </li> */}
                                 <li>
-                                    <span className="text-[#fad458]">•</span> Remote Monitoring & Smarter Restocking
+                                    <span className="text-primary">•</span> Remote Monitoring & Smarter Restocking
                                 </li>
                                 <li>
-                                    <span className="text-[#fad458]">•</span> Fully Licensed & Insured
+                                    <span className="text-primary">•</span> Fully Licensed & Insured
                                 </li>
                             </ul>
                         </div>
 
-                        <div className="p-6 rounded-2xl bg-[#1c1c1c] border border-[#2a2418] text-[#d8d1bf]">
+                        <div className="p-6 rounded-2xl bg-card border border-border text-sand-light">
                             <div className="flex gap-x-1 mb-1">
-                                <Clock className="w-6 h-6 text-[#fad458] mr-2" />
-                                <p className="text-2xl text-[#fad458]" style={DISPLAY}>Need a Machine Fast?</p>
+                                <Clock className="w-6 h-6 text-primary mr-2" />
+                                <p className="text-2xl text-primary" style={DISPLAY}>Need a Machine Fast?</p>
                             </div>
                             <p className="font-medium">
                                 Typical install time in the Atlanta area:{" "}
-                                <span className="font-semibold text-[#fefdd3]">
+                                <span className="font-semibold text-cream">
                                     {INSTALL_TIMELINES[currentIndustry]}
                                 </span>
                             </p>
                         </div>
 
-                        <div className="p-6 rounded-2xl bg-[#1c1c1c] border border-[#2a2418] text-[#d8d1bf]">
+                        <div className="p-6 rounded-2xl bg-card border border-border text-sand-light">
                             <div className="flex gap-x-1 mb-1">
-                                <Mail className="w-6 h-6 text-[#fad458] mr-2" />
-                                <p className="text-2xl text-[#fad458]" style={DISPLAY}>Want to reach out on your terms?</p>
+                                <Mail className="w-6 h-6 text-primary mr-2" />
+                                <p className="text-2xl text-primary" style={DISPLAY}>Want to reach out on your terms?</p>
                             </div>
                             <p className="font-medium">
-                                Reach out to us anytime at <a href="mailto:jordan@boogies-atl.com" className="font-semibold text-[#fefdd3] hover:underline">jordan@boogies-atl.com</a> and we will get back to you within 1-2 business days.
+                                Reach out to us anytime at <a href="mailto:jordan@boogies-atl.com" className="font-semibold text-cream hover:underline">jordan@boogies-atl.com</a> and we will get back to you within 1-2 business days.
                             </p>
                         </div>
                     </div>

@@ -2,24 +2,24 @@
 import type { Machine, MachineDetails, MachineWrap } from "@/types";
 
 // mini-market images
-import slim_side from "@/assets/machine-examples/mini-markets/slim-side.png";
-import slim_side_luxury from "@/assets/machine-examples/mini-markets/slim-side-luxury.png";
-import single_side from "@/assets/machine-examples/mini-markets/single-side.png";
-import single_side_luxury from "@/assets/machine-examples/mini-markets/single-side-luxury.png";
-import freeze_side from "@/assets/machine-examples/mini-markets/freeze-side.png";
-import freeze_side_luxury from "@/assets/machine-examples/mini-markets/freeze-side-luxury.png";
-import double_side from "@/assets/machine-examples/mini-markets/duo-side.png";
-import double_side_luxury from "@/assets/machine-examples/mini-markets/duo-side-luxury.png";
+import slim_side from "@/assets/machine-examples/mini-markets/slim-side.webp";
+import slim_side_luxury from "@/assets/machine-examples/mini-markets/slim-side-luxury.webp";
+import single_side from "@/assets/machine-examples/mini-markets/single-side.webp";
+import single_side_luxury from "@/assets/machine-examples/mini-markets/single-side-luxury.webp";
+import freeze_side from "@/assets/machine-examples/mini-markets/freeze-side.webp";
+import freeze_side_luxury from "@/assets/machine-examples/mini-markets/freeze-side-luxury.webp";
+import double_side from "@/assets/machine-examples/mini-markets/duo-side.webp";
+import double_side_luxury from "@/assets/machine-examples/mini-markets/duo-side-luxury.webp";
 
 // nicotine & tobacco images
-import micro from "@/assets/machine-examples/nicotine/boogies-micro.png";
-import mini from "@/assets/machine-examples/nicotine/boogies-mini.png";
-import tower from "@/assets/machine-examples/nicotine/boogies-tower.png";
+import micro from "@/assets/machine-examples/nicotine/boogies-micro.webp";
+import mini from "@/assets/machine-examples/nicotine/boogies-mini.webp";
+import tower from "@/assets/machine-examples/nicotine/boogies-tower.webp";
 
 // pickleball images
-import rent_rally_15 from "@/assets/machine-examples/pickleball/rent-rally15.png";
-import rent_rally_30 from "@/assets/machine-examples/pickleball/rent-rally30.png";
-import serve_market from "@/assets/machine-examples/pickleball/serve-market.png";
+import rent_rally_15 from "@/assets/machine-examples/pickleball/rent-rally15.webp";
+import rent_rally_30 from "@/assets/machine-examples/pickleball/rent-rally30.webp";
+import serve_market from "@/assets/machine-examples/pickleball/serve-market.webp";
 
 /* ------------------------------------------------------------------ */
 /* Shared spec copy                                                    */

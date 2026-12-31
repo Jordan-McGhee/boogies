@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { motion } from "framer-motion";
+import { m } from "framer-motion";
 
 import { CheckCircle, Wifi, Handshake, Clock, ShoppingBasket } from "lucide-react";
 import { PickleballIcon, SmokingIcon } from "@/icons/icons";
@@ -21,13 +21,13 @@ function IndustryButton({ industry, currentIndustry, setIndustry, icon, label, d
             aria-pressed={active}
             className={cn(
                 "flex min-h-24 cursor-pointer select-none flex-col items-center justify-center gap-2 rounded-xl border p-4 transition-all",
-                active ? "border-[#fad458] bg-[#241f14] shadow-[0_0_0_3px_rgba(250,212,88,0.12)]" : "border-[#2f2a20] bg-[#1c1c1c] hover:border-[#5c4a1e]",
+                active ? "border-primary bg-tile-active shadow-[0_0_0_3px_rgba(250,212,88,0.12)]" : "border-tile bg-card hover:border-border-strong",
                 disabled && "cursor-not-allowed opacity-50",
             )}
             disabled={disabled}
         >
             {icon}
-            <p className="font-display text-base font-semibold tracking-wide text-[#fefdd3]">{label}</p>
+            <p className="font-display text-base font-semibold tracking-wide text-cream">{label}</p>
         </button>
     );
 }
@@ -37,7 +37,7 @@ export default function Hero({ currentIndustry, setIndustry }: SectionProps) {
         <div className="flex w-full flex-col items-center overflow-x-clip">
             {/* Main Hero Area */}
             <div className="mx-auto flex w-full max-w-7xl flex-col items-center justify-between gap-10 px-6 py-16 lg:flex-row lg:py-20">
-                <motion.div
+                <m.div
                     initial={{ opacity: 0, x: -50 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ duration: 1 }}
@@ -47,54 +47,54 @@ export default function Hero({ currentIndustry, setIndustry }: SectionProps) {
                         <span className="text-gold text-[min(6rem,26vw)] md:text-9xl lg:text-[168px] xl:text-[190px]">Boogie’s</span>
                     </h1>
 
-                    <p className="mt-6 max-w-xl text-lg leading-relaxed text-[#d8d1bf] md:text-xl">
+                    <p className="mt-6 max-w-xl text-lg leading-relaxed text-sand-light md:text-xl">
                         Modern vending solutions across a growing range of industries. All machines are installed, stocked, and fully managed for you and your space.
                     </p>
 
                     <div className="flex flex-col gap-3 lg:justify-start">
-                        <p className="mt-9 font-display text-xl font-semibold tracking-wide text-[#fad458]">The industries we serve</p>
+                        <p className="mt-9 font-display text-xl font-semibold tracking-wide text-primary">The industries we serve</p>
                         <div className="grid max-w-xl grid-cols-3 gap-2 md:gap-3">
                             <IndustryButton
                                 industry="mini-market"
                                 currentIndustry={currentIndustry}
                                 setIndustry={() => setIndustry("mini-market")}
-                                icon={<ShoppingBasket className="size-7 text-[#fad458]" strokeWidth={1.3} />}
+                                icon={<ShoppingBasket className="size-7 text-primary" strokeWidth={1.3} />}
                                 label="AI Mini Markets"
                             />
                             <IndustryButton
                                 industry="pickleball"
                                 currentIndustry={currentIndustry}
                                 setIndustry={() => setIndustry("pickleball")}
-                                icon={<PickleballIcon className="size-7 text-[#fad458]" strokeWidth={0.5} />}
+                                icon={<PickleballIcon className="size-7 text-primary" strokeWidth={0.5} />}
                                 label="Pickleball Vending"
                             />
                             <IndustryButton
                                 industry="nicotine"
                                 currentIndustry={currentIndustry}
                                 setIndustry={() => setIndustry("nicotine")}
-                                icon={<SmokingIcon className="size-7 text-[#fad458]" />}
+                                icon={<SmokingIcon className="size-7 text-primary" />}
                                 label="Nicotine & Tobacco"
                             />
                         </div>
                     </div>
-                </motion.div>
+                </m.div>
 
                 {/* mascot */}
-                <motion.div
+                <m.div
                     initial={{ opacity: 0, x: 50 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ duration: 0.6 }}
                     className="relative flex justify-center"
                 >
                     <div className="absolute left-1/2 top-1/2 size-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle,rgba(250,212,88,0.22),rgba(250,212,88,0)_68%)]" />
-                    <img src={goldBoogie} alt="Boogie, the gold disco-ball mascot" className="relative h-full w-64 object-contain lg:w-96" />
-                </motion.div>
+                    <img src={goldBoogie} fetchPriority="high" alt="Boogie, the gold disco-ball mascot" className="relative h-full w-64 object-contain lg:w-96" />
+                </m.div>
             </div>
             <div className="bg-gold-gradient h-1.5 w-full" />
 
             {/* Value Icons Section */}
-            <div className="w-full bg-[#191919]">
-                <motion.div
+            <div className="w-full bg-band">
+                <m.div
                     initial={{ opacity: 0, y: 30 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.6, delay: 0.2 }}
@@ -104,7 +104,7 @@ export default function Hero({ currentIndustry, setIndustry }: SectionProps) {
                     <ValueCard icon={<Wifi className="size-8" strokeWidth={1.4} />} title="Tap to Pay" desc="Fast, seamless checkout with modern cashless payments." />
                     <ValueCard icon={<Handshake className="size-8" strokeWidth={1.4} />} title="End-to-End Service" desc="Installation, restocking, and maintenance included." />
                     <ValueCard icon={<CheckCircle className="size-8" strokeWidth={1.4} />} title="Fully Licensed & Insured" desc="All the convenience with none of the liability." />
-                </motion.div>
+                </m.div>
             </div>
         </div>
     );

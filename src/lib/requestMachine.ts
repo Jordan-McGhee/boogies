@@ -1,4 +1,5 @@
 import { machineSlug } from "@/machines";
+import { scrollBehavior } from "@/lib/motion";
 import type { Machine } from "@/types";
 
 /** Preselect the machine in the contact form and scroll there (the card's old "Tell Me More" behavior). */
@@ -14,7 +15,7 @@ export function requestMachine(machine: Machine) {
 
     const contactForm = document.getElementById("contact-form") || document.getElementById("contact");
     if (contactForm) {
-        contactForm.scrollIntoView({ behavior: "smooth", block: "start" });
+        contactForm.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
         setTimeout(() => {
             const input = document.querySelector('#contact-form input[name="name"]') as HTMLInputElement | null;
             input?.focus();
