@@ -62,6 +62,10 @@ jobs:
           else
             fns=$(git diff --name-only HEAD^ HEAD -- supabase/functions | cut -d/ -f3 | sort -u)
           fi
+          # Shared code lives inside each function that imports it, so those need a redeploy too.
+          if echo "$fns" | grep -qx _shared; then
+            fns=$(printf '%s\n' $fns $(grep -l "_shared/" supabase/functions/*/index.ts | cut -d/ -f3) | sort -u)
+          fi
           if [ -z "$fns" ]; then echo "No function changes."; exit 0; fi
           for fn in $fns; do
             [ -f "supabase/functions/$fn/index.ts" ] || continue

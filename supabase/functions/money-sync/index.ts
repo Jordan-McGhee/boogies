@@ -22,6 +22,7 @@
 // (optional VTM_API_BASE), haha_appkey, haha_app_secret, RESEND_API_KEY.
 
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
+import { push } from "../_shared/push.ts";
 import { productKey, stockChanges, type LastRow, type LogRow } from "./loads.ts";
 
 const TZ = "America/New_York";
@@ -516,6 +517,11 @@ async function reminders() {
   });
   if (!r.ok) throw new Error(`Resend ${r.status}: ${await r.text()}`);
   await db.from("ops_money_reminders_sent").upsert(due.map((b) => ({ bill_id: b.id, due_on: b.next_due, days_before: b.step })));
+  const [first] = due;
+  await push(db, (wants) => !wants("bill") ? null : {
+    title: due.length > 1 ? `${due.length} bills due soon` : `Bill due ${first.left === 0 ? "today" : first.left === 1 ? "tomorrow" : `in ${first.left} days`}: ${first.name}`,
+    body: `Open Money to see ${due.length > 1 ? "them" : "it"}.`, link: "/money/bills", tag: "bills",
+  });
   return { sent: due.length };
 }
 

@@ -14,6 +14,7 @@
 // Secrets: RESEND_API_KEY (sending-only key). Optional: ALERT_TO, ALERT_FROM.
 
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
+import { push } from "../_shared/push.ts";
 
 type Kind = "product" | "issue" | "refund" | "overcharge";
 
@@ -161,6 +162,26 @@ async function send(
     return true;
 }
 
+const venue = (r: RequestRow) => r.machines?.venue ?? "Unknown machine";
+
+// Lock Screen text: no amounts, no card digits, no customer email.
+function phoneAlert(r: RequestRow) {
+    const link = "/requests";
+    if (r.kind === "issue") return { title: "Machine problem", body: `${venue(r)}: ${(r.issue ?? "see the request").slice(0, 100)}`, link };
+    if (r.kind === "overcharge") return { title: "Overcharge review", body: `${venue(r)}. Needs a look.`, link };
+    return { title: "Refund request", body: `${venue(r)}.${r.email ? " The customer left an email." : ""}`, link };
+}
+
+function digestAlert(list: RequestRow[]) {
+    const by = new Map<string, number>();
+    for (const r of list) by.set(venue(r), (by.get(venue(r)) ?? 0) + 1);
+    return {
+        title: `${list.length} product request${list.length === 1 ? "" : "s"} today`,
+        body: `${[...by].map(([v, n]) => `${n} at ${v}`).join(", ")}.`,
+        link: "/requests",
+    };
+}
+
 async function markSent(ids: string[]) {
     if (!ids.length) return;
     const { error } = await db.from("customer_requests").update({ notified_at: new Date().toISOString() }).in("id", ids);
@@ -181,6 +202,7 @@ async function sendUrgent(): Promise<number> {
     for (const r of (data ?? []) as unknown as RequestRow[]) {
         if (await send(urgentEmail(r), `request-${r.id}`)) {
             await markSent([r.id]);
+            await push(db, (wants) => wants(r.kind === "issue" ? "problem" : "refund") ? phoneAlert(r) : null);
             sent++;
         }
     }
@@ -205,6 +227,7 @@ async function sendDigest(): Promise<number> {
     const key = `digest-${[...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
     if (await send(digestEmail(list), key)) {
         await markSent(list.map((r) => r.id));
+        await push(db, (wants) => wants("prod") ? digestAlert(list) : null);
         return list.length;
     }
     return 0;

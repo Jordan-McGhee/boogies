@@ -8,12 +8,16 @@
 //                         per step, batched by day, plus an in-app notice. No step due, no email.
 //                         The same morning call sends account reminders and To Do tasks that have come due.
 //
+// Each of these also goes to the phones with alerts on (_shared/push.ts). "trips" also sends trip
+// edits and machine notes there, which never email.
+//
 // Like request-alerts, it only sends what's due and stamps it, so an extra call can't
 // send anything twice. Edits never email: they show up in the app only.
 //
 // Secrets: RESEND_API_KEY. Optional: ALERT_TO, OPS_ALERT_FROM, OPS_URL.
 
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
+import { push, some } from "../_shared/push.ts";
 
 const ALERT_TO = Deno.env.get("ALERT_TO") ?? "jordan@boogies-atl.com";
 const ALERT_FROM = Deno.env.get("OPS_ALERT_FROM") ?? "Boogie's Ops <ops@mail.boogies-atl.com>";
@@ -48,7 +52,7 @@ const wrap = (title: string, body: string, link: string, label: string) => `
 async function trips() {
   const cutoff = new Date(Date.now() - 60_000).toISOString();
   const { data, error } = await db.from("ops_trips")
-    .select("id, trip_date, hours, miles, owed, notes, source, created_at, ops_members(display_name), ops_trip_machines(note, machines(venue)), ops_trip_flags(kind, item, expires_on, machines(venue))")
+    .select("id, trip_date, hours, miles, owed, notes, source, created_at, ops_members(display_name, role), ops_trip_machines(note, machines(venue)), ops_trip_flags(kind, item, expires_on, machines(venue))")
     .is("emailed_at", null).neq("source", "backfill").neq("kind", "shopping").lte("created_at", cutoff).order("created_at").limit(20);
   if (error) throw error;
   let sent = 0;
@@ -81,13 +85,29 @@ async function trips() {
       await db.from("ops_trips").update({ emailed_at: null }).eq("id", r.id);
       throw e;
     }
+    const names = (r.ops_trip_machines ?? []).map((m: { machines: { venue: string } | null }) => m.machines?.venue).filter(Boolean) as string[];
+    // The owner's own trips don't alert the owner.
+    if (r.ops_members?.role !== "owner") {
+      await push(db, (wants) => wants("trip") ? { title: `${who} logged a trip`, body: `${names.length ? `${some(names)}. ` : ""}${r.hours} hour${Number(r.hours) === 1 ? "" : "s"}.`, link: `/trips/${r.id}` } : null);
+    }
     if (low.length) {
+      await push(db, (wants) => wants("low") ? { title: "Storage running low", body: `${some(low.map((f) => f.item))}.`, link: `/trips/${r.id}` } : null);
       await db.from("ops_notifications").insert({
         kind: "low", title: "Storage unit running low", body: low.map((f) => f.item).join(", "), link: `/ops/trips/${r.id}`, trip_id: r.id,
       });
     }
   }
   return { sent };
+}
+
+// Trip edits and machine notes, phone only. The database writes the notice; this passes new ones on.
+async function edits() {
+  const { data, error } = await db.from("ops_notifications").update({ pushed_at: new Date().toISOString() })
+    .in("kind", ["edit", "notice"]).is("pushed_at", null).select("title, body, link");
+  if (error) throw error;
+  for (const n of data ?? []) {
+    await push(db, (wants) => wants("edit") ? { title: n.title, body: n.body ?? "", link: (n.link ?? "/alerts").replace(/^\/ops(?=\/)/, "") } : null);
+  }
 }
 
 // Each dated stock item gets at most one email per step, and items reaching a step on
@@ -152,7 +172,7 @@ async function expirySteps(today: string) {
     body: due.slice(0, 4).map((i) => `${i.name} · ${day(i.date)}`).join(" · ") + (due.length > 4 ? " · …" : ""),
     link: "/ops/home",
   });
-  return { sent: 1, items: due.length };
+  return { sent: 1, items: due.length, today: today0 };
 }
 
 // Account reminders whose day has come, in one email. Stamped first, like everything here.
@@ -200,11 +220,24 @@ async function tasks() {
   return { sent: 1, items: due.length };
 }
 
+/** One alert for the whole morning: "1 item expires today, 2 expiring soon, 3 to do". */
+function morningAlert(now: number, soon: number, todos: number) {
+  const parts = [
+    now && `${now} item${now === 1 ? " expires" : "s expire"} today`,
+    soon && (now ? `${soon} expiring soon` : `${soon} item${soon === 1 ? "" : "s"} expiring soon`),
+    todos && `${todos} to do`,
+  ].filter(Boolean);
+  return parts.length ? { title: parts.join(", "), body: "Tap to see the list on Home.", link: "/home", tag: "morning" } : null;
+}
+
 /** The morning call: expiring stock, account reminders, then tasks. One failing never holds back the others. */
 async function morning() {
   const [stock, account, todo] = await Promise.allSettled([expiry(), reminders(), tasks()]);
   const failed = [stock, account, todo].filter((r): r is PromiseRejectedResult => r.status === "rejected");
   failed.forEach((r) => console.error(r.reason));
+  const count = (r: PromiseSettledResult<{ items?: number; today?: number }>, key: "items" | "today") => r.status === "fulfilled" ? r.value[key] ?? 0 : 0;
+  const now = count(stock, "today"), soon = count(stock, "items") - now, todos = count(account, "items") + count(todo, "items");
+  if (now + soon + todos) await push(db, (wants) => morningAlert(wants("exp") ? now : 0, wants("exp") ? soon : 0, wants("todo") ? todos : 0));
   if (failed.length === 3) throw failed[0].reason;
   return {
     expiry: stock.status === "fulfilled" ? stock.value : { error: String(stock.reason?.message ?? stock.reason) },
@@ -218,7 +251,7 @@ Deno.serve(async (req) => {
   try { mode = (await req.json()).mode ?? "trips"; } catch { /* default */ }
   try {
     // "digest" is the old name the morning cron job still sends.
-    const out = mode === "expiry" || mode === "digest" ? await morning() : await trips();
+    const out = mode === "expiry" || mode === "digest" ? await morning() : (await Promise.all([trips(), edits().catch((e) => console.error(e))]))[0];
     return new Response(JSON.stringify(out), { headers: { "Content-Type": "application/json" } });
   } catch (e) {
     console.error(e);

@@ -10,6 +10,7 @@ import { p } from "@/ops/lib/paths"
 import { useBlockStrayDrops } from "@/ops/lib/fileDrop"
 import { ViewAsBanner, ViewAsPicker } from "@/ops/components/ViewAs"
 import { SampleTag, ShowcaseSwitch } from "@/ops/components/Showcase"
+import { useAlertLinks } from "@/ops/lib/alertLinks"
 import { AskBoogie } from "@/ops/components/AskBoogie"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/ops/ui/sheet"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/ops/ui/tooltip"
@@ -40,6 +41,7 @@ const OWNER_BAR = ["/home", "/money", "/par", "/trips"]
 
 export default function Layout() {
   useBlockStrayDrops()
+  useAlertLinks()
   const { signOut } = useAuth()
   const me = useMember()
   const owner = me.role === "owner"
