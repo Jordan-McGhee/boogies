@@ -29,6 +29,20 @@
   <meta property="twitter:description" content="Smart, stylish vending solutions placed and managed in and around the Atlanta area!" />
   <meta property="twitter:image" content="https://boogies-atl.com/social-image.png" />
 
+  <!-- ops.boogies-atl.com only. The manifest tells the iPhone that every ops page belongs to the Home Screen app, so
+       Safari's bars stay hidden when you change pages. The public site's address and description don't apply there. -->
+  <script>
+    if (location.hostname.startsWith('ops.')) {
+      document.title = "Boogie's Ops";
+      document.querySelectorAll('link[rel=canonical], meta[name=description], meta[property^="og:"], meta[property^="twitter:"]').forEach(function (el) { el.remove(); });
+      var tag = function (name, attrs) { var el = document.createElement(name); Object.assign(el, attrs); document.head.appendChild(el); };
+      tag('link', { rel: 'manifest', href: '/ops.webmanifest' });
+      document.querySelector('link[rel=apple-touch-icon]').href = '/ops-icon-180.png';
+      tag('meta', { name: 'apple-mobile-web-app-title', content: "Boogie's Ops" });
+      tag('meta', { name: 'robots', content: 'noindex' });
+    }
+  </script>
+
   <!-- Google Analytics and Microsoft Clarity: public site only. The ops app shows private business data, so nothing there is tracked or recorded. -->
   <script>
     if (!location.hostname.startsWith('ops.') && !/^\/ops(\/|$)/.test(location.pathname)) {
