@@ -3,7 +3,8 @@
 //
 //   { "mode": "sync" }              Mercury balances + transactions, and HaHa sales per
 //                                   machine per day. Optional "days" (default 4, max 120)
-//                                   for how far back to re-read.
+//                                   for how far back to re-read. Five times a day it then sends
+//                                   today's sales total to phones with alerts on.
 //                                   "days": "all" reads full history. Cron does that by itself
 //                                   once per source, while a source has nothing older than 30 days.
 //   { "mode": "vtm", "days": 60 }   VTM only, for the owner: re-reads orders before a venue statement
@@ -525,6 +526,37 @@ async function reminders() {
   return { sent: due.length };
 }
 
+// ───────────────────────── Sales alert (phone only) ─────────────────────────
+const SALES_TIMES = [10, 13, 16, 19, 22];
+/** Runs right after a sync that read both sales sources, so the total is fresh. Each one goes out once. */
+async function salesAlert() {
+  const now = new Date(), day = todayEastern();
+  const hour = Number(now.toLocaleString("en-US", { timeZone: TZ, hour: "numeric", hourCycle: "h23" }));
+  // The hour after counts too, so one failed sync only delays the alert.
+  const time = SALES_TIMES.find((t) => hour === t || hour === t + 1);
+  if (!time) return;
+  // Same rules as the widget and the Sales page: what customers paid, tax included, at locations that are open.
+  const [vtm, haha, settings] = await Promise.all([
+    db.from("ops_vtm_orders").select("machine_id, paid").eq("status", "shipped").gt("paid", 1).eq("day", day),
+    db.from("ops_haha_sales").select("machine_id, paid:total").eq("status", "paid").gt("total", 0).eq("day", day),
+    db.from("ops_money_settings").select("checks").maybeSingle(),
+  ]);
+  const error = vtm.error ?? haha.error ?? settings.error;
+  if (error) throw error;
+  const opens = (settings.data?.checks?.live_from ?? {}) as Record<string, string>;
+  const sales = [...vtm.data ?? [], ...haha.data ?? []].filter((s) => !opens[s.machine_id] || opens[s.machine_id] <= day);
+  const total = sales.reduce((a, s) => a + num(s.paid), 0);
+  // Stamp before sending, so an extra sync in the same hour can't send it twice.
+  const { data: claimed, error: claimError } = await db.from("ops_alert_log").upsert({ kind: `sales_${time}`, day }, { onConflict: "kind,day", ignoreDuplicates: true }).select("kind");
+  if (claimError) throw claimError;
+  if (!claimed?.length) return;
+  const at = now.toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
+  await push(db, (wants) => wants("sales") ? {
+    title: `$${total.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} in sales today`,
+    body: `${sales.length} sale${sales.length === 1 ? "" : "s"} as of ${at}.`, link: "/accounts/sales", tag: "sales",
+  } : null);
+}
+
 async function isOwner(req: Request) {
   const auth = req.headers.get("Authorization");
   if (!auth) return false;
@@ -573,6 +605,7 @@ Deno.serve(async (req) => {
       at: new Date().toISOString(),
     };
     console.log(JSON.stringify(out));
+    if (h.status === "fulfilled" && v.status === "fulfilled") await salesAlert().catch((e) => console.error("sales alert", e));
     // Only the owner sees the details (counts, error text); cron just needs a 200.
     return json(owner ? out : { ok: true });
   } catch (e) {

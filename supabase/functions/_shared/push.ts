@@ -1,10 +1,11 @@
 // Sends phone alerts to every device the owner turned them on for.
 // An alert problem is logged and never thrown: emails and trips must go through without it.
-// No dollar amounts in a title or body: they show on the Lock Screen.
+// No dollar amounts in a title or body: they show on the Lock Screen. The sales total is the one
+// exception, because the owner asked for it.
 import webpush from "npm:web-push@3.6.7";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.49.4";
 
-export type Kind = "refund" | "problem" | "trip" | "low" | "edit" | "exp" | "todo" | "bill" | "prod";
+export type Kind = "refund" | "problem" | "trip" | "low" | "edit" | "exp" | "todo" | "bill" | "prod" | "sales";
 /** link is a path in ops, such as /requests. A newer alert with the same tag replaces the older one. */
 export type Alert = { title: string; body: string; link: string; tag?: string };
 
