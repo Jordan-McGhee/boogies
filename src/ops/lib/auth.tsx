@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useState } from "react"
 import type { Session } from "@supabase/supabase-js"
+import { turnOffQuietly } from "@/ops/lib/push"
 import { clearShowcase, showcase } from "@/ops/lib/showcase"
 import { linkType, preview, supabase } from "@/ops/lib/supabase"
 
@@ -66,7 +67,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const value: Auth = {
     loading, session, member: previewing ?? member, realMember: member, viewAs: previewing, setViewAs, needsPassword,
     passwordSet: () => setNeedsPassword(false),
-    signOut: async () => { setViewAs(null); clearShowcase(); await supabase.auth.signOut(); setMember(null); setSession(null) },
+    signOut: async () => { await turnOffQuietly(); setViewAs(null); clearShowcase(); await supabase.auth.signOut(); setMember(null); setSession(null) },
   }
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

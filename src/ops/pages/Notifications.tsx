@@ -2,6 +2,7 @@ import { useState } from "react"
 import { Link } from "react-router-dom"
 import { Bell, BellOff, BellRing, PencilLine, Route, PackageX, CalendarClock, X, CheckCheck, RotateCcw, MessageSquare, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
+import { PhoneAlerts } from "@/ops/components/PhoneAlerts"
 import { PageActions } from "@/ops/components/PageMenu"
 import { LoadError, PageTitle } from "@/ops/Layout"
 import { Pager } from "@/ops/components/Paged"
@@ -91,6 +92,7 @@ export default function Notifications() {
           <Button variant="outline" onClick={() => notifs.clearAll()} disabled={!list.length}><X /> Clear all</Button>
         </PageActions>
       </PageTitle>
+      <PhoneAlerts />
       <Tabs value={tab} onValueChange={setTab} className="mb-4">
         <TabsList>
           <TabsTrigger value="all" className="px-2.5">Current <Badge variant="secondary" className="ml-1">{list.length}</Badge></TabsTrigger>
