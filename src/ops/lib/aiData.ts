@@ -99,13 +99,14 @@ export function parBrief(machines: Machine[], sales: Record<string, ParMachine>,
 export async function possibleFacts() {
   const d = await loadMoney()
   const restock = await loadRestock(d).catch(() => null)
-  const o = overview(d), plan = readPlan(d), { weeks, pace, room } = buildPlan(d, plan), t = today()
+  const o = overview(d), plan = readPlan(d), { weeks, pace, room, late } = buildPlan(d, plan), t = today()
   const due = restock?.minis.filter((v) => isDue(v, t)) ?? []
   const runs = restock ? r2(due.reduce((s, v) => s + v.cost, 0) + restock.nicotineCost) : null
   return {
     available_now: {
       in_mercury: r2(o.cash), not_yours_yet: { sales_tax: r2(o.salesTax), commissions: r2(o.commissions), investor_pool: r2(o.investorPool), restocker_pay: r2(o.teamOwed), paid_but_not_cleared: r2(o.held), total: r2(o.setAside) },
       bills_due_in_14_days: o.soon.map((b) => ({ bill: b.name, amount: b.amount, due: b.next_due })), bills_due_total: r2(o.billsSoon), floor: o.floor, safe_to_spend_now: r2(o.safe),
+      late_payouts_not_in_safe_to_spend: late.map((x) => ({ payout: d.cats.find((c) => c.id === x.category_id)?.label, about: r2(x.amount), was_expected: x.expected })),
     },
     /** The real limit on a one-time spend: what every one of the next 8 weeks can lose and still hold its floor. */
     most_you_can_spend_once_and_keep_every_week_at_its_floor: r2(Math.max(0, Math.min(room, o.safe))),
