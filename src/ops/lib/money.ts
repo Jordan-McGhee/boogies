@@ -5,12 +5,13 @@ import { addDays, daysBetween, longDate, shortDate, today, when } from "@/ops/li
 import { listMachines, listProducts, type Machine, type Product } from "@/ops/lib/api"
 import { nextDue as dueAfter } from "../../../supabase/functions/_shared/due.ts"
 import { cardBillFor } from "../../../supabase/functions/money-ai/filing.ts"
+import { investorOwed, readInvestors } from "@/ops/lib/investors"
 export { cardBillFor }
 
 export const MONEY_BUCKET = "ops-money"
 
 export type Account = {
-  id: string; name: string; kind: "bank" | "card" | "loan" | "processor"; feed: "mercury" | "statement" | "manual"
+  id: string; name: string; kind: "bank" | "card" | "loan"; feed: "mercury" | "statement" | "manual"
   last4: string | null; credit_limit: number | null; original_amount: number | null; rate_note: string | null
   payoff_note: string | null; ends_on: string | null; is_personal: boolean; statement_day: number | null; active: boolean; sort: number
   balance: number | null; balance_as_of: string | null; balance_source: string | null; balance_updated_at: string | null
@@ -95,7 +96,7 @@ export const monthShort = (iso: string) => new Date(monthStart(iso) + "T12:00").
 
 export async function listAccounts(): Promise<Account[]> {
   const [{ data: a, error }, { data: b, error: e2 }] = await Promise.all([
-    supabase.from("ops_money_accounts").select("*").eq("active", true).order("sort").order("name"),
+    supabase.from("ops_money_accounts").select("*").eq("active", true).in("kind", ["bank", "card", "loan"]).order("sort").order("name"),
     supabase.from("ops_money_balances").select("account_id, as_of, balance, source, updated_at").order("as_of", { ascending: false }).limit(2000),
   ])
   if (error) throw error
@@ -176,7 +177,7 @@ export type MachineTotals = Omit<MachinePnl, "margin"> & { margin: number | null
 export function machinePnlRange(machines: Machine[], sales: SalesDay[], terms: Map<string, Terms>, months: string[], today: string, taxRate: number): MachineTotals[] {
   const cur = monthStart(today)
   const by = new Map<string, MachineTotals>()
-  for (const m of machines) by.set(m.id, { machine: m, gross: 0, tax: 0, net: 0, cogs: 0, fees: 0, commission: 0, contrib: 0, margin: null, cogsMissing: 0, hasSales: false, live: false, liveFrom: null })
+  for (const m of machines) by.set(m.id, { machine: m, gross: 0, tax: 0, net: 0, cogs: 0, fees: 0, cardFees: 0, commission: 0, contrib: 0, margin: null, cogsMissing: 0, hasSales: false, live: false, liveFrom: null })
   for (const month of months) {
     const to = month === cur ? today : monthEnd(month)
     for (const r of machinePnl(machines, sales, terms, month, to, taxRate, month !== cur)) {
@@ -185,7 +186,7 @@ export function machinePnlRange(machines: Machine[], sales: SalesDay[], terms: M
       if (!r.live) continue
       t.live = true
       t.hasSales ||= r.hasSales
-      for (const k of ["gross", "tax", "net", "cogs", "fees", "commission", "contrib", "cogsMissing"] as const) t[k] += r[k]
+      for (const k of ["gross", "tax", "net", "cogs", "fees", "cardFees", "commission", "contrib", "cogsMissing"] as const) t[k] += r[k]
     }
   }
   return [...by.values()].map((t) => ({ ...t, margin: t.net > 0 ? t.contrib / t.net : null }))
@@ -287,6 +288,8 @@ export async function loadMoney() {
     const t = terms.get(id)
     terms.set(id, { ...(t ?? { machine_id: id, commission: "none", pct: 0, monthly_min: 0, processing_pct: 0, per_order_fee: 0, monthly_fee: 0, equipment_cost: null, notes: null }), live_from: day })
   }
+  const investors = readInvestors(settings)
+  if (investors) for (let i = bills.length - 1; i >= 0; i--) if (bills[i].kind === "investor") bills.splice(i, 1)
   await amountsFromSales({ bills, machines, sales, terms, deals, rate: settings.sales_tax_rate })
   const marked = await autoPayFromCharges(bills, txns, accounts, updates)
   if (marked.length) {
@@ -296,7 +299,7 @@ export async function loadMoney() {
     await saveChecks(settings.checks).catch(() => null)
   }
   const held = heldPayments({ payments, txns, accounts, checks: settings.checks })
-  return { accounts, txns, sales, bills, terms, settings, machines, receipts, statements, cats, updates: updates ?? [], filesReady: updates !== null, payments, deals, held, teamOwed: await teamOwed() }
+  return { accounts, txns, sales, bills, terms, settings, machines, receipts, statements, cats, updates: updates ?? [], filesReady: updates !== null, payments, deals, held, investors, ...await teamPay() }
 }
 
 /** The month a bill on `due` pays for: sales tax and commissions are paid the month after. */
@@ -407,12 +410,27 @@ export async function markCleared(d: MoneyData, h: Held) {
   await saveChecks({ ...d.settings.checks, cleared: [h.key, ...now].slice(0, 60) })
 }
 
-/** Restocker pay logged on trips in the last 60 days and not paid yet. Jordan's own trips are never owed.
- *  Older unpaid trips are left out: they're from before the tracker and are settled or stale. */
-async function teamOwed(): Promise<number> {
-  const { data, error } = await supabase.from("ops_trips").select("owed, ops_members(role)").is("paid_at", null).is("archived_at", null).gte("trip_date", addDays(today(), -60))
-  if (error) return 0
-  return (data ?? []).filter((r) => (r.ops_members as { role?: string } | null)?.role !== "owner").reduce((s, r) => s + n(r.owed), 0)
+/** Restocker pay, from Trips. The owner pays it in cash or Venmo and takes the money back as an owner draw,
+ *  so the bank never shows it as a cost: each trip is one here, on the day of the trip. The owner's own trips are never owed.
+ *  Still owed: unpaid trips from the last 60 days. Older ones are from before the tracker and are settled or stale. */
+async function teamPay(): Promise<{ teamOwed: number; teamPay: Txn[] }> {
+  const { data, error } = await supabase.from("ops_trips").select("id, trip_date, owed, paid_at, ops_members(role)").is("archived_at", null).gt("owed", 0).order("trip_date", { ascending: false }).limit(1000)
+  if (error) return { teamOwed: 0, teamPay: [] }
+  const rows = (data ?? []).filter((r) => (r.ops_members as { role?: string } | null)?.role !== "owner")
+  const recent = addDays(today(), -60)
+  return {
+    teamOwed: rows.filter((r) => !r.paid_at && r.trip_date >= recent).reduce((s, r) => s + n(r.owed), 0),
+    teamPay: rows.filter((r) => r.paid_at || r.trip_date >= recent).map((r) => ({
+      id: `trip-${r.id}`, account_id: "", posted_on: r.trip_date, description: r.paid_at ? "Restock trip" : "Restock trip, not paid yet", counterparty: null, amount: -n(r.owed),
+      category_id: LABOR, machine_id: null, personal: false, pending: false, source: "trips", receipt_id: null, notes: null,
+    })),
+  }
+}
+const LABOR = "labor"
+/** The ledger plus restocker pay. In a month where the ledger has its own labor lines, those are used instead, so nothing counts twice. */
+export function costLines(d: Pick<MoneyData, "txns" | "teamPay">): Txn[] {
+  const inLedger = new Set(d.txns.filter((x) => x.category_id === LABOR && !x.personal).map((x) => monthStart(x.posted_on)))
+  return [...d.txns, ...d.teamPay.filter((x) => !inLedger.has(monthStart(x.posted_on)))]
 }
 export type MoneyData = Awaited<ReturnType<typeof loadMoney>>
 
@@ -610,7 +628,7 @@ export async function saveBill(b: Partial<Bill> & { name: string; next_due: stri
 // ───────────── Sums ─────────────
 
 export type MachinePnl = {
-  machine: Machine; gross: number; tax: number; net: number; cogs: number; fees: number; commission: number; contrib: number
+  machine: Machine; gross: number; tax: number; net: number; cogs: number; fees: number; /** The part of fees charged on each sale. */ cardFees: number; commission: number; contrib: number
   margin: number | null; cogsMissing: number; hasSales: boolean
   /** False when the machine hadn't made a real sale by the end of the period: shown greyed, left out of totals. */
   live: boolean; liveFrom: string | null
@@ -660,7 +678,7 @@ export function machinePnl(machines: Machine[], sales: SalesDay[], terms: Map<st
     if (t?.commission === "pct_profit_min") commission = Math.max(t.pct * venueProfit, t.monthly_min * share)
     const contrib = profit - commission
     return {
-      machine: m, gross, tax, net, cogs, fees, commission, contrib, margin: net > 0 ? contrib / net : null,
+      machine: m, gross, tax, net, cogs, fees, cardFees, commission, contrib, margin: net > 0 ? contrib / net : null,
       cogsMissing: rows.reduce((s, r) => s + r.cogs_missing_units, 0), hasSales: rows.length > 0, live, liveFrom,
     }
   })
@@ -668,13 +686,13 @@ export function machinePnl(machines: Machine[], sales: SalesDay[], terms: Map<st
 
 export const catKind = (cats: MoneyCategory[]) => new Map(cats.map((c) => [c.id, c.kind]))
 
-/** Business costs in the ledger for [from, to] that aren't goods, loans or transfers. */
+/** Business costs in the ledger for [from, to] that aren't goods, loans or transfers. A refund comes off its category. */
 export function expensesBetween(txns: Txn[], cats: MoneyCategory[], from: string, to: string) {
   const kind = catKind(cats)
   const label = new Map(cats.map((c) => [c.id, c.label]))
   const by = new Map<string, number>()
   for (const t of txns) {
-    if (t.posted_on < from || t.posted_on > to || t.personal || t.amount >= 0) continue
+    if (t.posted_on < from || t.posted_on > to || t.personal) continue
     if (!t.category_id || kind.get(t.category_id) !== "expense") continue
     by.set(t.category_id, (by.get(t.category_id) ?? 0) - t.amount)
   }
@@ -703,7 +721,6 @@ export function overview(d: MoneyData) {
   const t = today()
   const banks = d.accounts.filter((a) => a.kind === "bank" && !a.is_personal)
   const cash = banks.reduce((s, a) => s + (a.balance ?? 0), 0)
-  const inTransit = d.accounts.filter((a) => a.kind === "processor").reduce((s, a) => s + (a.balance ?? 0), 0)
   const cards = d.accounts.filter((a) => a.kind === "card" && a.credit_limit)
   const cardUsed = cards.reduce((s, a) => s + (a.balance ?? 0), 0)
   const cardLimit = cards.reduce((s, a) => s + (a.credit_limit ?? 0), 0)
@@ -718,7 +735,8 @@ export function overview(d: MoneyData) {
   const commDue = commBills.filter((b) => coveredMonth(b.next_due) < monthStart(t))
   const commSoFar = machinePnl(d.machines, d.sales, d.terms, monthStart(t), t, d.settings.sales_tax_rate, false).reduce((s, r) => s + r.commission, 0)
   const commissions = commDue.reduce((s, b) => s + (b.amount ?? 0), 0) + commSoFar
-  const investorPool = d.bills.filter((b) => b.active && b.kind === "investor" && b.next_due <= addDays(t, 31)).reduce((s, b) => s + (b.amount ?? 0), 0)
+  // With the Investors tab set up, this is what the reports say is owed. Before that, the typed bill.
+  const investorPool = d.investors ? investorOwed(d).reduce((s, x) => s + x.amount, 0) : d.bills.filter((b) => b.active && b.kind === "investor" && b.next_due <= addDays(t, 31)).reduce((s, b) => s + (b.amount ?? 0), 0)
   const teamOwed = d.teamOwed ?? 0
   const held = d.held.reduce((s, h) => s + (h.amount ?? 0), 0)
   const setAside = salesTax + commissions + investorPool + teamOwed + held
@@ -729,7 +747,7 @@ export function overview(d: MoneyData) {
   const floor = floorOn(d.settings, t)
   const cardOwed = d.accounts.filter((a) => a.kind === "card" && !a.is_personal && !(a.ends_on && a.ends_on > t)).reduce((s, a) => s + Math.max(0, a.balance ?? 0), 0)
   const lastSync = banks.map((a) => a.balance_updated_at).filter(Boolean).sort().pop() ?? null
-  return { cash, inTransit, cardUsed, cardLimit, cardPct: cardLimit ? cardUsed / cardLimit : null, debt, salesTax, commDue, commSoFar, commissions, investorPool, teamOwed, held, cardOwed, soon, billsSoon, setAside, free, floor, safe: free - billsSoon - floor, lastSync, taxFrom }
+  return { cash, cardUsed, cardLimit, cardPct: cardLimit ? cardUsed / cardLimit : null, debt, salesTax, commDue, commSoFar, commissions, investorPool, teamOwed, held, cardOwed, soon, billsSoon, setAside, free, floor, safe: free - billsSoon - floor, lastSync, taxFrom }
 }
 
 /** Where a balance came from, in words: "Screenshot or statement, Jan 1". */

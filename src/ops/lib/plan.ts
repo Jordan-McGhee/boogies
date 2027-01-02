@@ -9,7 +9,8 @@
 // Settings live in ops_money_settings.checks.plan (no extra table).
 import { supabase } from "@/ops/lib/supabase"
 import { addDays, daysBetween, today } from "@/ops/lib/format"
-import { cardBillFor, catKind, DEFAULT_STEPS, floorOn, machinePnl, monthEnd, monthStart, nextDue, onCard, overview, saveChecks, type Account, type Bill, type BillPayment, type MoneyData } from "@/ops/lib/money"
+import { cardBillFor, catKind, DEFAULT_STEPS, floorOn, machinePnl, monthEnd, monthLabel, monthStart, nextDue, onCard, overview, saveChecks, type Account, type Bill, type BillPayment, type MoneyData } from "@/ops/lib/money"
+import { investorOwed } from "@/ops/lib/investors"
 
 export type PlanTarget = { account_id: string; carry: number }
 export type PlanSettings = {
@@ -100,8 +101,9 @@ export function pace(d: MoneyData, plan: PlanSettings) {
   // Replacing what sells, at cost, over the last 4 weeks.
   const recent = machinePnl(d.machines, d.sales, d.terms, addDays(t, -27), t, d.settings.sales_tax_rate, false)
   const stock = recent.reduce((s, r) => s + r.cogs, 0) / 4
-  // Everyday costs (gas, supplies, software) on any account, less the regular bills the plan already lists.
-  const costs = -rows.filter((x) => x.amount < 0 && x.category_id && kind.get(x.category_id) === "expense").reduce((s, x) => s + x.amount, 0) / weeks
+  // Everyday costs (gas, supplies, software) on any account, less refunds and the regular bills the plan already lists.
+  // Restocker pay isn't averaged in: help is only booked when it's needed. What's owed today is set aside on its own.
+  const costs = -rows.filter((x) => x.category_id && kind.get(x.category_id) === "expense").reduce((s, x) => s + x.amount, 0) / weeks
   const perWeek = { weekly: 1, monthly: 12 / 52, quarterly: 4 / 52, yearly: 1 / 52, none: 0 }
   const billed = d.bills.filter((b) => b.active && ["rent", "software", "insurance", "license", "other"].includes(b.kind)).reduce((s, b) => s + (b.amount ?? 0) * perWeek[b.repeat], 0)
   const everyday = Math.max(0, costs - billed)
@@ -141,6 +143,7 @@ export function outgoings(d: MoneyData, end: string): PlanItem[] {
   const p = { key: "", kind: "must" as const }
   const days = (b: Bill) => { const xs: string[] = []; for (let due: string | null = b.next_due, k = 0; due && due <= end && k < 60; k++) { xs.push(due); due = nextDue({ next_due: due, repeat: b.repeat, kind: b.kind }) } return xs }
   const live = d.bills.filter((b) => b.active)
+  for (const x of investorOwed(d)) out.push({ ...p, key: `investors:${x.month}`, what: `Investor payout, ${monthLabel(x.month)}`, amount: x.amount, due: x.due < t ? t : x.due, kind: "setaside" })
   for (const h of d.held) out.push({ ...p, key: `held:${h.key}`, what: `${h.name}, not cleared`, amount: h.amount ?? 0, due: t, kind: "setaside" })
   if (d.teamOwed) out.push({ ...p, key: "team", what: "Restocker pay", amount: d.teamOwed, due: t, kind: "setaside" })
 

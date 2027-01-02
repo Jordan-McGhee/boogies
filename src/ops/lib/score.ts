@@ -26,8 +26,9 @@ export function healthScore(d: MoneyData) {
   // Fixed costs: average monthly business expenses over the last 90 days of the ledger.
   const ledgerDays = d.txns.length ? Math.min(90, daysBetween(d.txns[d.txns.length - 1].posted_on, t) + 1) : 0
   const checks = d.settings.checks as Record<string, unknown>
-  // The owner's own monthly number wins: costs taken out of payouts (HaHa, VTM wireless), restock labor
+  // The owner's own monthly number wins: costs taken out of payouts (HaHa, VTM wireless)
   // and uncategorized lines never show as "expense" in the ledger, so the ledger alone runs low.
+  // Restocker pay is left out on purpose: it's as needed, not a monthly cost.
   const ledgerFixed = ledgerDays >= 28 ? expensesBetween(d.txns, d.cats, addDays(t, -ledgerDays + 1), t).reduce((s, e) => s + e.amount, 0) * 30 / ledgerDays : null
   const setFixed = typeof checks.fixed_monthly === "number" && checks.fixed_monthly > 0 ? checks.fixed_monthly : null
   const fixed = setFixed ?? ledgerFixed
@@ -40,9 +41,9 @@ export function healthScore(d: MoneyData) {
   {
     // Loan payments have to be made every month too, so they count beside the running costs.
     const needed = fixed === null ? null : fixed + loans
-    const months = needed ? (o.free + o.inTransit) / needed : null
-    areas.push({ key: "liquidity", area: "Liquidity", weight: 20, score: months === null || !o.lastSync ? null : o.free + o.inTransit < 0 ? 0 : higher(months, [3, 2, 1, 0.5, 0]),
-      detail: months === null ? "Needs a month of ledger and a bank balance" : `${months.toFixed(1)} months of costs and loan payments on hand (${usd(o.free + o.inTransit)} vs ${usd(needed!)}/mo)`,
+    const months = needed ? o.free / needed : null
+    areas.push({ key: "liquidity", area: "Liquidity", weight: 20, score: months === null || !o.lastSync ? null : o.free < 0 ? 0 : higher(months, [3, 2, 1, 0.5, 0]),
+      detail: months === null ? "Needs a month of ledger and a bank balance" : `${months.toFixed(1)} months of costs and loan payments on hand (${usd(o.free)} vs ${usd(needed!)}/mo)`,
       lever: "Keep free cash above the floor; it grows with every month of positive cash." })
   }
   {

@@ -1,7 +1,7 @@
 // Closing a month: the four steps, what's left in each, and the copy that gets locked.
 import { plural, shortDate, today } from "@/ops/lib/format"
 import { supabase } from "@/ops/lib/supabase"
-import { addMonths, catKind, closeMonth, expensesBetween, listSales, listTxns, machinePnl, monthEnd, termsOn, type MachinePnl, type MoneyData } from "@/ops/lib/money"
+import { addMonths, catKind, closeMonth, costLines, expensesBetween, listSales, listTxns, machinePnl, monthEnd, termsOn, type MachinePnl, type MoneyData } from "@/ops/lib/money"
 import { loadVenue, lockedFor, paysCommission, type Contract } from "@/ops/lib/venue"
 
 /** Business costs for a month: categorized lines, monthly costs that are due but not charged yet
@@ -9,7 +9,8 @@ import { loadVenue, lockedFor, paysCommission, type Contract } from "@/ops/lib/v
 export function pnlCosts(d: MoneyData, from: string, to: string, isCurrent: boolean) {
   const kind = catKind(d.cats)
   const label = new Map(d.cats.map((c) => [c.id, c.label]))
-  const inMonth = d.txns.filter((x) => x.posted_on >= from && x.posted_on <= to && !x.personal)
+  const lines = costLines(d)
+  const inMonth = lines.filter((x) => x.posted_on >= from && x.posted_on <= to && !x.personal)
   const groups = [...new Set(inMonth.filter((x) => x.category_id && kind.get(x.category_id) === "expense").map((x) => x.category_id!))]
     .map((id) => { const lines = inMonth.filter((x) => x.category_id === id); return { id, label: label.get(id) ?? id, lines, total: -lines.reduce((s, x) => s + x.amount, 0) } })
     .sort((a, b) => b.total - a.total)
@@ -18,7 +19,7 @@ export function pnlCosts(d: MoneyData, from: string, to: string, isCurrent: bool
   const loose = inMonth.filter((x) => x.amount < 0 && !x.category_id && !skip.test(x.description))
   const expected: { id: string; label: string; amount: number; why: string }[] = []
   if (isCurrent) {
-    // Monthly costs seen in each of the last 2 months but not yet this month (e.g. the storage unit).
+    // Monthly costs seen in each of the last 2 months but not yet this month (e.g. the storage unit). Restocker pay isn't one: it's as needed.
     const prev = [addMonths(from, -1), addMonths(from, -2)]
     const spent = (id: string, m: string) => -d.txns.filter((x) => x.category_id === id && x.posted_on >= m && x.posted_on <= monthEnd(m) && !x.personal).reduce((s, x) => s + x.amount, 0)
     for (const id of new Set(d.txns.filter((x) => x.category_id && kind.get(x.category_id) === "expense" && x.posted_on >= prev[1]).map((x) => x.category_id!))) {
@@ -99,6 +100,6 @@ export const monthProfit = (x: CloseData) => monthRows(x).reduce((s, r) => s + r
 export async function lockMonth(x: CloseData) {
   await closeMonth(x.month, {
     machines: monthRows(x).map((r) => ({ machine_id: r.machine.id, name: r.machine.name, gross: r.gross, tax: r.tax, net: r.net, cogs: r.cogs, fees: r.fees, commission: r.commission, profit: r.contrib })),
-    expenses: expensesBetween(x.d.txns, x.d.cats, x.month, monthEnd(x.month)), operating_profit: monthProfit(x),
+    expenses: expensesBetween(costLines(x.d), x.d.cats, x.month, monthEnd(x.month)), operating_profit: monthProfit(x),
   })
 }

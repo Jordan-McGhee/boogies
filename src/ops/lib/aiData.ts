@@ -34,7 +34,7 @@ export function moneyBrief(d: MoneyData) {
   const o = overview(d)
   return {
     cash_in_mercury: r2(o.cash), free_cash: r2(o.free), free_cash_floor: o.floor, set_aside: { sales_tax: r2(o.salesTax), commissions: r2(o.commissions), investor_pool: r2(o.investorPool), paid_but_not_cleared: r2(o.held), team_pay_owed: r2(o.teamOwed) },
-    card_balances_owed: r2(o.cardOwed), bills_next_14_days: r2(o.billsSoon), safe_to_spend_after_bills_and_floor: r2(o.safe), in_transit_from_processors: r2(o.inTransit),
+    card_balances_owed: r2(o.cardOwed), bills_next_14_days: r2(o.billsSoon), safe_to_spend_after_bills_and_floor: r2(o.safe),
     due_next_30_days: dueSoon(d.bills, 30).map((b) => ({ bill: b.name, amount: b.amount, due: b.next_due, autopay: b.autopay })),
     weekly_sales: weeklySales(d),
     by_machine: pnlBrief(d),

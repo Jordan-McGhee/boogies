@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom"
-import { BookOpen, CalendarRange, ChartNoAxesCombined, CreditCard, FolderOpen, History, ListChecks, Lock, Percent, ReceiptText, RefreshCw, Upload, type LucideIcon } from "lucide-react"
+import { BookOpen, CalendarRange, ChartNoAxesCombined, CreditCard, FileText, FolderOpen, Handshake, History, ListChecks, Lock, Percent, ReceiptText, RefreshCw, Upload, type LucideIcon } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { LoadError, PageTitle } from "@/ops/Layout"
@@ -61,6 +61,7 @@ const TABS: { to: string; label: string; icon: LucideIcon; end?: boolean; also?:
   { to: "/money/bills", label: "Bills & debt", icon: CreditCard },
   { to: "/money/pnl", label: "P&L", icon: ChartNoAxesCombined },
   { to: "/money/tax", label: "Sales tax", icon: Percent },
+  { to: "/money/investors", label: "Investors", icon: Handshake, sub: [{ to: "/money/investors/report", label: "Monthly report", icon: FileText }] },
   { to: "/money/records", label: "Records", icon: FolderOpen, also: ["/money/drop"], sub: [
     { to: "/money/close", label: "Month close", icon: Lock },
     { to: "/money/records/receipts", label: "All receipts", icon: ReceiptText },
