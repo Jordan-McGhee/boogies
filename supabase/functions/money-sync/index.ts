@@ -4,7 +4,7 @@
 //   { "mode": "sync" }              Mercury balances + transactions, and HaHa sales per
 //                                   machine per day. Optional "days" (default 4, max 120)
 //                                   for how far back to re-read. Five times a day it then sends
-//                                   today's sales total to phones with alerts on.
+//                                   today's sales total to phones with alerts on, and a summary at 11:55 PM.
 //                                   "days": "all" reads full history. Cron does that by itself
 //                                   once per source, while a source has nothing older than 30 days.
 //   { "mode": "vtm", "days": 60 }   VTM only, for the owner: re-reads orders before a venue statement
@@ -531,9 +531,11 @@ const SALES_TIMES = [10, 13, 16, 19, 22];
 /** Runs right after a sync that read both sales sources, so the total is fresh. Each one goes out once. */
 async function salesAlert() {
   const now = new Date(), day = todayEastern();
-  const hour = Number(now.toLocaleString("en-US", { timeZone: TZ, hour: "numeric", hourCycle: "h23" }));
+  const [hour, minute] = now.toLocaleTimeString("en-US", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).split(":").map(Number);
+  // The sync at 11:55 PM (see the ops_night_sync migration) closes out the day.
+  const summary = hour === 23 && minute >= 50;
   // The hour after counts too, so one failed sync only delays the alert.
-  const time = SALES_TIMES.find((t) => hour === t || hour === t + 1);
+  const time = summary ? 24 : SALES_TIMES.find((t) => hour === t || hour === t + 1);
   if (!time) return;
   // Same rules as the widget and the Sales page: what customers paid, tax included, at locations that are open.
   const [vtm, haha, settings] = await Promise.all([
@@ -544,16 +546,18 @@ async function salesAlert() {
   const error = vtm.error ?? haha.error ?? settings.error;
   if (error) throw error;
   const opens = (settings.data?.checks?.live_from ?? {}) as Record<string, string>;
-  const sales = [...vtm.data ?? [], ...haha.data ?? []].filter((s) => !opens[s.machine_id] || opens[s.machine_id] <= day);
-  const total = sales.reduce((a, s) => a + num(s.paid), 0);
+  const isOpen = (s: { machine_id: string }) => !opens[s.machine_id] || opens[s.machine_id] <= day;
+  const bars = (vtm.data ?? []).filter(isOpen), minis = (haha.data ?? []).filter(isOpen);
+  const usd = (list: { paid: unknown }[]) => `$${list.reduce((a, s) => a + num(s.paid), 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const all = [...bars, ...minis], count = `${all.length} sale${all.length === 1 ? "" : "s"}`;
   // Stamp before sending, so an extra sync in the same hour can't send it twice.
   const { data: claimed, error: claimError } = await db.from("ops_alert_log").upsert({ kind: `sales_${time}`, day }, { onConflict: "kind,day", ignoreDuplicates: true }).select("kind");
   if (claimError) throw claimError;
   if (!claimed?.length) return;
   const at = now.toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
   await push(db, (wants) => wants("sales") ? {
-    title: `$${total.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} in sales today`,
-    body: `${sales.length} sale${sales.length === 1 ? "" : "s"} as of ${at}.`, link: "/accounts/sales", tag: "sales",
+    title: summary ? `Today's total: ${usd(all)}` : `${usd(all)} in sales today`,
+    body: summary ? `${count}. Nicotine ${usd(bars)}, mini markets ${usd(minis)}.` : `${count} as of ${at}.`, link: "/accounts/sales", tag: "sales",
   } : null);
 }
 
