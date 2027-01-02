@@ -22,6 +22,7 @@ import { usd } from "@/ops/lib/money"
 import { lastShoppingMiles, linkReceipts, looseReceipts } from "@/ops/lib/shoppingRuns"
 import { callFunction } from "@/ops/lib/supabase"
 import { Popover, PopoverContent, PopoverTrigger } from "@/ops/ui/popover"
+import { byName } from "@/ops/lib/sort"
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/ops/ui/command"
 import { Button } from "@/ops/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/ops/ui/card"
@@ -80,7 +81,7 @@ function ExpiringCard({ machines, selected, items, onChange }: { machines: Machi
       if (!s.product || !s.expires_on || s.expires_on < t) continue
       if (!seen.has(s.product.id)) seen.set(s.product.id, { name: s.product.name, date: s.expires_on, product_id: s.product.id })
     }
-    return [...seen.values()]
+    return [...seen.values()].sort((a, b) => byName(a.name, b.name))
   }, [known.data, t])
 
   const add = (name: string, date: string, product_id: string | null = null) => {

@@ -225,7 +225,7 @@ function ShopDay({ value, onSaved }: { value: number | null; onSaved: () => void
     finally { setBusy(false) }
   }
   return (
-    <FilterMenu label="Shop day" icon={CalendarDays} className={cn(busy && "pointer-events-none opacity-50")} value={value === null ? "" : String(value)} onPick={change}
+    <FilterMenu ordered label="Shop day" icon={CalendarDays} className={cn(busy && "pointer-events-none opacity-50")} value={value === null ? "" : String(value)} onPick={change}
       text={value === null ? "Shop when needed" : `Shop ${DAYS[value]}`} options={[["", "When needed"], ...DAYS.map((d, i) => [String(i), d] as const)]} />
   )
 }

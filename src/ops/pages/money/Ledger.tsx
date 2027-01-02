@@ -93,7 +93,7 @@ export default function Ledger() {
           <div className="flex flex-wrap items-center gap-2">
             <FilterMenu label="Show" active={f !== "all"} value={f} onPick={setF} options={[...SHOW.map(([v, l]) => [v, v === "needs" ? `${l} (${att.size})` : v === "check" ? `${l} (${d.updates.filter((u) => u.txn_id).length})` : l] as const), ["before", BEFORE]]} />
             <FilterMenu label="Account" icon={Landmark} active={!!acct} value={acct} onPick={setAcct} options={[["", "All accounts"], ...d.accounts.map((a) => [a.id, a.name] as const)]} />
-            <FilterMenu label="Month" active={!!month} value={month} onPick={setMonth} options={[["", "All months"], ...months.map((m) => [m, `${monthShort(m + "-01")} ${m.slice(0, 4)}`] as const)]} />
+            <FilterMenu ordered label="Month" active={!!month} value={month} onPick={setMonth} options={[["", "All months"], ...months.map((m) => [m, `${monthShort(m + "-01")} ${m.slice(0, 4)}`] as const)]} />
             <FilterMenu label="Category" active={!!cat} value={cat} onPick={setCatF} options={[["", "All categories"], ["none", "No category"], ...d.cats.map((c) => [c.id, c.label] as const)]} />
             <Input aria-label="Search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} className="h-9 w-40" />
             {!!closed.data?.size && <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground"><Lock className="size-3.5" /> Closed months are locked</span>}

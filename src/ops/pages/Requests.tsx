@@ -18,6 +18,7 @@ import { Spinner } from "@/ops/ui/spinner"
 import { Tabs, TabsList, TabsTrigger } from "@/ops/ui/tabs"
 import { ToggleGroup, ToggleGroupItem } from "@/ops/ui/toggle-group"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ops/ui/collapsible"
+import { byName } from "@/ops/lib/sort"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/ops/ui/dropdown-menu"
 
 const machineName = (r: { machine: Req["machine"] }) => r.machine?.venue ?? "Unknown machine"
@@ -48,7 +49,7 @@ function StatusMenu({ kind, value, ids, what }: { kind: ReqKind; value: string; 
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
         <DropdownMenuLabel className="text-xs uppercase tracking-wider text-muted-foreground">Set status</DropdownMenuLabel>
-        {statusesFor(kind).map((s) => (
+        {[...statusesFor(kind)].sort((a, b) => byName(a.label, b.label)).map((s) => (
           <DropdownMenuItem key={s.value} disabled={s.value === value} onSelect={() => changeStatus(ids, kind, s.value, what)}>
             <span className={cn("size-2.5 rounded-full", s.tone.split(" ")[0])} />{s.label}
           </DropdownMenuItem>

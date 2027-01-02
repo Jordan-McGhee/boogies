@@ -127,7 +127,7 @@ export function EntryDialog({ accounts, accountId, kind: startKind = "key_date",
           {one && kind !== "reminder" && (
             <div className="space-y-1.5">
               <Label htmlFor="entry-trip" className={lab}>Trip</Label>
-              <SelectMenu id="entry-trip" value={trip} onChange={(e) => setTripPick(e.target.value)} className="h-11 w-full">
+              <SelectMenu ordered id="entry-trip" value={trip} onChange={(e) => setTripPick(e.target.value)} className="h-11 w-full">
                 <option value="">{sameDay || trip ? "Not tied to a trip" : `No ${one.name} trip on ${shortDate(day)}`}</option>
                 {near.map((x) => <option key={x.id} value={x.id}>{longDate(x.trip_date)}{x.who ? ` · ${x.who}` : ""}</option>)}
               </SelectMenu>
