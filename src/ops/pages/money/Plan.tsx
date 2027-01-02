@@ -45,11 +45,11 @@ export default function Plan() {
       </div>
 
       <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-2 xl:grid-cols-3">
-        <div className="space-y-5"><Available onRules={() => setEditing(true)} /></div>
+        <Available onRules={() => setEditing(true)} />
         <Pay paydowns={auto.weeks[0].paydowns} />
         <RestockCard r={restock.data} error={restock.error} />
       </div>
-      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-5">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-5">
         <Weeks />
         <Health />
       </div>
@@ -57,6 +57,10 @@ export default function Plan() {
     </div>
   )
 }
+
+/** The top three cards share one height beside each other, and a longer one scrolls under its title. Phones stack them in full. */
+const SAME = "md:h-[35rem] md:pb-0"
+const SCROLL = "md:min-h-0 md:flex-1 md:overflow-y-auto md:pb-6 md:[mask-image:linear-gradient(to_bottom,black_calc(100%-1.5rem),transparent)]"
 
 /** Where every number came from and when, so old data can't pass for new. */
 function Freshness() {
@@ -101,9 +105,9 @@ function Available({ onRules }: { onRules: () => void }) {
   ]
   const clear = async (h: Held) => { try { await markCleared(d, h); await reload() } catch (e) { toast.error("Couldn't save", why(e)) } }
   return (
-    <Card>
+    <Card className={SAME}>
       <CardHeader><CardTitle>Available</CardTitle><CardAction><Button size="sm" variant="ghost" onClick={onRules}><Pencil /> Rules</Button></CardAction></CardHeader>
-      <CardContent className="divide-y">
+      <CardContent className={cn("divide-y", SCROLL)}>
         <Line label="In Mercury" sub={o.lastSync ? `Bank, ${when(o.lastSync)}` : "Press Sync to load it"} amount={usd(o.cash)} />
         <Line label="Not yours yet" amount={`−${usd(o.setAside)}`}>
           <Collapsible>
@@ -151,9 +155,9 @@ function Pay({ paydowns }: { paydowns: PlanItem[] }) {
   }
   const tickPaydown = (x: PlanItem, on: boolean) => act(x.key, () => savePlan(d, { ...plan, paid: on ? [...plan.paid, { key: x.key, account_id: x.account!.id, amount: x.amount, paid_on: today() }] : plan.paid.filter((q) => q.key !== x.key) }), on ? "Counted. The card's balance drops now" : undefined)
   return (
-    <Card>
+    <Card className={SAME}>
       <CardHeader><CardTitle>Pay</CardTitle><CardAction className="text-xs text-muted-foreground">Tick when paid</CardAction></CardHeader>
-      <CardContent>
+      <CardContent className={SCROLL}>
         <div className="divide-y">
           {!mine.length && <p className="pb-3 text-sm text-muted-foreground">Nothing to pay by hand in the next {SOON} days.</p>}
           {mine.map((b) => (
@@ -193,19 +197,19 @@ function RestockCard({ r, error }: { r: Restock | null; error: string | null }) 
   const { d } = useMoney()
   const o = overview(d)
   const t = today()
-  if (!r) return <Card><CardHeader><CardTitle>Restock</CardTitle></CardHeader><CardContent>{error ? <p className="text-sm text-destructive">{error}</p> : <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Working out what sold</p>}</CardContent></Card>
+  if (!r) return <Card className={cn(SAME, "md:max-xl:col-span-2 md:max-xl:h-auto")}><CardHeader><CardTitle>Restock</CardTitle></CardHeader><CardContent>{error ? <p className="text-sm text-destructive">{error}</p> : <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Working out what sold</p>}</CardContent></Card>
   const due = r.minis.filter((v) => isDue(v, t)), next = r.minis.filter((v) => !isDue(v, t))
   const total = due.reduce((s, v) => s + v.cost, 0) + r.nicotineCost
   const after = o.safe - total
   const noPrice = r.nicotine.filter((l) => l.line === null).length
   return (
-    <Card className="md:max-xl:col-span-2">
+    <Card className={cn(SAME, "md:max-xl:col-span-2 md:max-xl:h-auto")}>
       <CardHeader>
         <CardTitle>Restock</CardTitle>
         <CardDescription className={cn(total > 0 && after < 0 && "text-warning")}>{!total ? "Nothing is due. Hold the cash." : after >= 0 ? `Only what sold since the last refill. Leaves ${usd(after)} safe to spend.` : o.safe > 0 ? `That's ${usd(-after)} more than is safe. Buy the fastest sellers first.` : "Nothing is safe to spend right now. Use what's in storage first."}</CardDescription>
         {total > 0 && <CardAction className={big}>Up to {usd(total)}</CardAction>}
       </CardHeader>
-      <CardContent className="divide-y">
+      <CardContent className={cn("divide-y", SCROLL)}>
         {due.map((v) => <Line key={v.id} label={v.name} sub={`${daysBetween(v.due!, t) > 0 ? `Due ${shortDate(v.due!)}` : "Due today"}. ${usual(v)}`} amount={usd(v.cost)} />)}
         {r.nicotine.length > 0 && <Line label="Nicotine, under par" sub={r.nicotine.map((l) => `${l.name}, ${l.packs} ${l.packLabel}`).join("; ") + (noPrice ? `. ${noPrice} with no price yet` : "")} amount={usd(r.nicotineCost)} />}
         <div className="space-y-1.5 pt-3 text-xs text-muted-foreground">
