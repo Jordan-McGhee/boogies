@@ -126,8 +126,8 @@ export function ReceiptSheet({ r, onClose, onSaved, products }: { r: Receipt | n
   if (!r) return <Sheet open={false} />
   const amt = r.total ?? 0
   // Charges near this receipt for the picker: unmatched money-out lines within ±10 days.
-  const near = d.txns.filter((t) => t.amount < 0 && (!t.receipt_id || t.receipt_id === r.id) && (!r.receipt_date || Math.abs(new Date(t.posted_on).getTime() - new Date(r.receipt_date).getTime()) <= 10 * 864e5))
-    .sort((a, b) => Math.abs(Math.abs(a.amount) - amt) - Math.abs(Math.abs(b.amount) - amt)).slice(0, 15)
+  const near = d.txns.filter((t) => t.receipt_id === r.id || (t.amount < 0 && !t.receipt_id && (!r.receipt_date || Math.abs(new Date(t.posted_on).getTime() - new Date(r.receipt_date).getTime()) <= 10 * 864e5)))
+    .sort((a, b) => Number(b.receipt_id === r.id) - Number(a.receipt_id === r.id) || Math.abs(Math.abs(a.amount) - amt) - Math.abs(Math.abs(b.amount) - amt)).slice(0, 15)
   const personal = lines.filter((l) => l.type === "personal").reduce((s, l) => s + Number(l.amount || 0), 0)
   const stockCount = lines.filter((l) => l.type === "stock").length
   const acct = (id: string) => d.accounts.find((a) => a.id === id)?.name ?? ""
@@ -191,6 +191,7 @@ export function ReceiptSheet({ r, onClose, onSaved, products }: { r: Receipt | n
               <p className="text-2xs font-bold uppercase tracking-widest text-muted-foreground">Matching charge</p>
               <SelectMenu aria-label="Matching charge" className="w-full" value={txn ?? ""} onChange={(e) => setTxn(e.target.value || null)}>
                 <option value="">Not in the ledger yet</option>
+                {txn && !near.some((t) => t.id === txn) && <option value={txn}>The line it's on now</option>}
                 {near.map((t) => <option key={t.id} value={t.id}>{shortDate(t.posted_on)} · {usd(t.amount, true)} · {t.description.slice(0, 34)} · {acct(t.account_id)}</option>)}
               </SelectMenu>
               {!txn && <p className="text-xs text-muted-foreground">Card charges show up after you drop a screenshot of that card. You can link it then.</p>}

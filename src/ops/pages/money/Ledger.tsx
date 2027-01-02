@@ -8,7 +8,7 @@ import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { plural, shortDate, today, tsDay } from "@/ops/lib/format"
 import { p } from "@/ops/lib/paths"
-import { addTxn, BOOKS_START, catKind, closedMonths, listOld, listTxns, monthShort, needsAttention, updateTxn, usd, type Txn } from "@/ops/lib/money"
+import { addTxn, BOOKS_START, catKind, closedMonths, listOld, listTxns, monthShort, needsAttention, updateTxn, usd, type Receipt, type Txn } from "@/ops/lib/money"
 import { useData } from "@/ops/lib/api"
 import { Badge } from "@/ops/ui/badge"
 import { Button } from "@/ops/ui/button"
@@ -21,6 +21,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { FilterMenu } from "@/ops/components/Filters"
 import { ToggleGroup, ToggleGroupItem } from "@/ops/ui/toggle-group"
 import { CatSelect } from "./parts"
+import { LineReceipt, LineReceiptPanels } from "./LineReceipt"
 import { useMoney } from "@/ops/lib/moneyUi"
 
 const SHOW = [["all", "Everything"], ["needs", "Needs you"], ["check", "To check"], ["in", "Money in"], ["out", "Money out"]] as const
@@ -35,6 +36,8 @@ export default function Ledger() {
   const [month, setMonth] = useState("")
   const [cat, setCatF] = useState("")
   const [q, setQ] = useState("")
+  const [line, setLine] = useState<Txn | null>(null)
+  const [receipt, setReceipt] = useState<Receipt | null>(null)
   const closed = useData(closedMonths)
   // Lines from before the books start load only when they're asked for.
   const old = useData(() => (f === "before" ? listOld() : Promise.resolve(null)), [f, d])
@@ -107,18 +110,19 @@ export default function Ledger() {
                     const cats = locked ? <Badge className="bg-muted font-normal text-foreground"><Lock className="size-3" /> {d.cats.find((c) => c.id === t.category_id)?.label ?? "No category"}</Badge>
                       : <CatSelect cats={d.cats} value={t.category_id} onChange={(v) => setCat(t, v)} className={cn("h-8 max-w-52 text-xs", !t.category_id && "border-warning text-warning")} />
                     const miss = att.has(t.id) && !!t.category_id
+                    const rec = <LineReceipt t={t} locked={locked} missing={miss} onAdd={() => setLine(t)} onOpen={setReceipt} />
                     return (
                       <TableRow key={t.id} className={cn(t.personal && "opacity-60")}>
                         <TableCell className="whitespace-nowrap align-top text-muted-foreground md:align-middle">{shortDate(t.posted_on)}</TableCell>
                         <TableCell className="max-w-44 md:max-w-64">
                           <p className="flex items-center gap-2 font-medium"><span className="truncate" title={t.description}>{t.counterparty || t.description}</span>{check.has(t.id) && <Link to={p("/money/check")} className="shrink-0 rounded border border-warning px-1 text-2xs font-semibold text-warning">To check</Link>}</p>
-                          <p className="truncate text-2xs text-muted-foreground"><span className="lg:hidden">{acctName(t.account_id)}, {source(t)}</span>{t.pending && <span className="max-lg:before:content-['._']">Pending</span>}{t.notes && <span className="max-lg:before:content-['._']">{t.notes}</span>}{miss && <span className="text-warning lg:hidden">. No receipt</span>}</p>
-                          <div className="mt-1.5 md:hidden">{cats}</div>
+                          <p className="truncate text-2xs text-muted-foreground"><span className="lg:hidden">{acctName(t.account_id)}, {source(t)}</span>{t.pending && <span className="max-lg:before:content-['._']">Pending</span>}{t.notes && <span className="max-lg:before:content-['._']">{t.notes}</span>}</p>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 lg:hidden"><div className="md:hidden">{cats}</div>{rec}</div>
                         </TableCell>
                         <TableCell className="hidden whitespace-nowrap lg:table-cell">{acctName(t.account_id)}</TableCell>
                         <TableCell className="hidden md:table-cell">{cats}</TableCell>
                         <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">{source(t)}</TableCell>
-                        <TableCell className="hidden lg:table-cell">{t.receipt_id ? "Yes" : miss ? <span className="text-warning">Missing</span> : ""}</TableCell>
+                        <TableCell className="hidden lg:table-cell">{rec}</TableCell>
                         <TableCell className={cn("whitespace-nowrap text-right align-top tabular-nums md:align-middle", t.amount > 0 && "text-success")}>{t.amount > 0 ? "+" : ""}{usd(t.amount, true)}</TableCell>
                       </TableRow>
                     )
@@ -131,6 +135,7 @@ export default function Ledger() {
           <p className="text-xs text-muted-foreground">Card payments from Mercury are transfers, not costs, so nothing counts twice. "Owner draw / personal" keeps a line out of business costs. Lines marked "To check" count until you fix them or take them out.</p>
         </CardContent>
       </Card>
+      <LineReceiptPanels line={line} receipt={receipt} onLine={setLine} onReceipt={setReceipt} />
     </div>
   )
 }

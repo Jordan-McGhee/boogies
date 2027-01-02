@@ -172,9 +172,9 @@ ${products.slice(0, 400).join("\n") || "(none)"}`;
   const sub = (out.lines ?? []).reduce((s: number, l: { amount: number }) => s + num(l.amount), 0);
   const personalWithTax = sub > 0 && out.tax ? personal * (1 + num(out.tax) / sub) : personal;
 
-  // Suggest the ledger line: same amount within $1, within 5 days, no receipt yet.
-  let txn_id: string | null = null;
-  if (out.total && out.receipt_date) {
+  // Added from a ledger line: it stays on that line. Otherwise suggest one: same amount within $1, within 5 days, no receipt yet.
+  let txn_id: string | null = r.txn_id ?? null;
+  if (!txn_id && out.total && out.receipt_date) {
     const { data: cands } = await admin.from("ops_money_txns").select("id, amount, posted_on, account_id, ops_money_accounts(last4)")
       .is("receipt_id", null).gte("posted_on", addDays(out.receipt_date, -2)).lte("posted_on", addDays(out.receipt_date, 6))
       .gte("amount", -(num(out.total) + 1)).lte("amount", -(num(out.total) - 1));
@@ -190,7 +190,8 @@ ${products.slice(0, 400).join("\n") || "(none)"}`;
   const { error: upErr } = await admin.from("ops_money_receipts").update({
     vendor: out.vendor, receipt_date: out.receipt_date, total: out.total, tax: out.tax,
     card_last4: out.card_last4 && /^\d{4}$/.test(out.card_last4) ? out.card_last4 : null,
-    category_id: allPersonal ? "owner_draw" : out.category_id, lines: out.lines,
+    // On a ledger line, the category the owner already picked there wins.
+    category_id: allPersonal ? "owner_draw" : (r.txn_id && r.category_id) || out.category_id, lines: out.lines,
     personal_amount: Math.round(personalWithTax * 100) / 100, txn_id, status: "review", error: null,
   }).eq("id", id);
   if (upErr) throw upErr;
