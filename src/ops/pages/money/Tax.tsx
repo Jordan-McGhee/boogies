@@ -3,7 +3,7 @@
 // is counted as paying month M. Collected = machine sales tax (VTM rows without tax are estimated
 // from the sales tax rate, same as the P&L). Paid = Mercury lines in a tax category.
 import { useState } from "react"
-import { AlertTriangle, CircleCheck } from "lucide-react"
+import { AlertTriangle, ChevronRight, CircleCheck } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { supabase } from "@/ops/lib/supabase"
@@ -12,6 +12,7 @@ import { useData } from "@/ops/lib/api"
 import { addMonths, listSales, monthLabel, monthStart, saveChecks, usd } from "@/ops/lib/money"
 import { useMoney } from "@/ops/lib/moneyUi"
 import { Tile } from "@/ops/pages/money/parts"
+import { TaxDetail, type TaxDay, type TaxPay } from "@/ops/pages/money/TaxDetail"
 import { TextLink } from "@/ops/components/TextLink"
 import { Badge } from "@/ops/ui/badge"
 import { Button } from "@/ops/ui/button"
@@ -21,7 +22,6 @@ import { Skeleton } from "@/ops/ui/skeleton"
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/ops/ui/table"
 
 type Elsewhere = Record<string, { amount: number; note: string }>
-type Pay = { posted_on: string; amount: number; description: string; fee: boolean }
 
 async function loadTax(taxCats: string[], rate: number) {
   const [sales, pays] = await Promise.all([
@@ -30,17 +30,19 @@ async function loadTax(taxCats: string[], rate: number) {
   ])
   if (sales.error) throw sales.error
   if (pays.error) throw pays.error
+  const days: TaxDay[] = []
   const months = new Map<string, { mini: number; nic: number }>()
   for (const r of sales.data ?? []) {
     const m = monthStart(r.day)
     const gross = Number(r.gross) || 0
     const tax = Number(r.tax) || (r.source === "vtm" ? gross - gross / (1 + rate) : 0)
+    days.push({ machine_id: r.machine_id, day: r.day, source: r.source, gross, tax, guess: !Number(r.tax) && tax > 0 })
     const row = months.get(m) ?? { mini: 0, nic: 0 }
     if (r.source === "vtm") row.nic += tax; else row.mini += tax
     months.set(m, row)
   }
-  const payments: Pay[] = (pays.data ?? []).map((x) => ({ posted_on: x.posted_on, amount: -Number(x.amount), description: x.description, fee: /fee/i.test(x.description) }))
-  return { months, payments }
+  const payments: TaxPay[] = (pays.data ?? []).map((x) => ({ posted_on: x.posted_on, amount: -Number(x.amount), description: x.description, fee: /fee/i.test(x.description) }))
+  return { months, payments, days }
 }
 
 export default function Tax() {
@@ -50,12 +52,14 @@ export default function Tax() {
   const data = useData(() => loadTax(taxCats, d.settings.sales_tax_rate), [taxCats.join(), d.settings.sales_tax_rate])
   const elsewhere = (d.settings.checks.tax_paid_elsewhere ?? {}) as Elsewhere
   const [editing, setEditing] = useState<string | null>(null)
+  /** The month open in the side panel, or "all". */
+  const [open, setOpen] = useState<string | null>(null)
   const taxBill = d.bills.filter((b) => b.active && b.kind === "tax").sort((a, b) => a.next_due.localeCompare(b.next_due))[0]
 
   if (data.error) return <p className="text-sm text-destructive">Couldn't load tax: {data.error}</p>
   if (!data.data) return <div className="space-y-3"><Skeleton className="h-24 w-full" /><Skeleton className="h-96 w-full" /></div>
 
-  const { months, payments } = data.data
+  const { months, payments, days } = data.data
   const keys = [...months.keys()].sort().reverse()
   const rows = keys.map((m) => {
     const c = months.get(m)!
@@ -68,7 +72,7 @@ export default function Tax() {
     const open = m === monthStart(t) || (paid === 0 && due >= t)
     const status: "paid" | "open" | "missing" | "short" =
       open && paid === 0 ? "open" : paid === 0 ? "missing" : collected - paid > Math.max(5, collected * 0.05) ? "short" : "paid"
-    return { m, ...c, collected, paid, fees, ps, due, status: status as "paid" | "open" | "missing" | "short" | "late", coveredBy: null as string | null }
+    return { m, ...c, collected, paid, fees, ps, due, status: status as "paid" | "open" | "missing" | "short" | "late", coveredBy: null as string | null, covers: [] as { m: string; amount: number }[] }
   })
   // Months paid together: a payment well over the month it follows pays for older months with nothing paid,
   // oldest first (Feb-May 2026 were paid together in June after an account issue, not late). What's left is shown as extra.
@@ -81,10 +85,12 @@ export default function Tax() {
       o.status = "late"
       o.coveredBy = r.ps[0]?.posted_on ?? null
       o.paid = o.collected
+      r.covers.unshift({ m: o.m, amount: o.collected })
       r.paid -= o.collected
       extra -= o.collected
     }
   }
+  const opened = rows.find((x) => x.m === open)
   const year = t.slice(0, 4)
   const ytd = rows.filter((r) => r.m.startsWith(year))
   const collectedYtd = ytd.reduce((s, r) => s + r.collected, 0)
@@ -128,7 +134,7 @@ export default function Tax() {
         <CardHeader>
           <CardTitle>By month</CardTitle>
           <CardDescription>
-            Each month is filed and paid by the 20th of the next month. "Paid" is what left Mercury in a tax category that next month. Collected comes from HaHa and VTM, so a small gap from your ST-3 is normal; a big one is worth a look on the <TextLink to="/money/ledger">Ledger</TextLink>.
+            Tap a month to see it by machine. Each month is filed and paid by the 20th of the next month. "Paid" is what left Mercury in a tax category that next month. Collected comes from HaHa and VTM, so a small gap from your ST-3 is normal; a big one is worth a look on the <TextLink to="/money/ledger">Ledger</TextLink>.
            <b className={cn(Math.abs(balance) < 25 ? "text-success" : balance < 0 ? "text-warning" : "text-foreground")}>Across every filed month you've paid {usd(Math.abs(balance))} {balance >= 0 ? "more" : "less"} than collected.</b></CardDescription>
         </CardHeader>
         <CardContent className="px-0 md:px-6">
@@ -146,8 +152,8 @@ export default function Tax() {
             </TableHeader>
             <TableBody>
               {rows.map((r) => (
-                <TableRow key={r.m} className="align-top">
-                  <TableCell className="font-medium">{monthLabel(r.m)}</TableCell>
+                <TableRow key={r.m} className="cursor-pointer align-top" onClick={(e) => { if (!(e.target as HTMLElement).closest("button, input")) setOpen(r.m) }}>
+                  <TableCell className="font-medium"><Opener onOpen={() => setOpen(r.m)}>{monthLabel(r.m)}</Opener></TableCell>
                   <TableCell className="text-right tabular-nums text-muted-foreground">{r.mini ? usd(r.mini) : "—"}</TableCell>
                   <TableCell className="text-right tabular-nums text-muted-foreground">{r.nic ? usd(r.nic) : "—"}</TableCell>
                   <TableCell className="text-right tabular-nums">{usd(r.collected)}</TableCell>
@@ -176,7 +182,7 @@ export default function Tax() {
             </TableBody>
             <TableFooter>
               <TableRow>
-                <TableCell>All time</TableCell>
+                <TableCell><Opener onOpen={() => setOpen("all")}>All time</Opener></TableCell>
                 <TableCell className="text-right tabular-nums">{usd(rows.reduce((s, r) => s + r.mini, 0))}</TableCell>
                 <TableCell className="text-right tabular-nums">{usd(rows.reduce((s, r) => s + r.nic, 0))}</TableCell>
                 <TableCell className="text-right tabular-nums">{usd(rows.reduce((s, r) => s + r.collected, 0))}</TableCell>
@@ -187,8 +193,13 @@ export default function Tax() {
           </Table>
         </CardContent>
       </Card>
+      {open && <TaxDetail month={opened ? { ...opened, elsewhere: elsewhere[opened.m] } : null} days={opened ? days.filter((x) => monthStart(x.day) === opened.m) : days} machines={d.machines} onClose={() => setOpen(null)} />}
     </div>
   )
+}
+
+function Opener({ onOpen, children }: { onOpen: () => void; children: React.ReactNode }) {
+  return <button type="button" onClick={onOpen} className="flex items-center gap-1 text-left font-sans text-sm font-semibold normal-case tracking-normal underline decoration-primary underline-offset-4">{children}<ChevronRight className="size-4 shrink-0 text-primary" /></button>
 }
 
 function ElsewhereForm({ init, onSave, onCancel }: { init?: { amount: number; note: string }; onSave: (amount: number | null, note: string) => void; onCancel: () => void }) {

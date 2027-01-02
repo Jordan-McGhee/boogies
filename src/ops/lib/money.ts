@@ -430,6 +430,23 @@ export async function upload(folder: string, file: File): Promise<string> {
   return path
 }
 
+/** Puts a receipt on a ledger line right away. Reading it comes after, so a bad photo still stays attached. */
+export async function attachReceipt(t: Txn, file: File): Promise<string> {
+  const path = await upload("receipts", file)
+  const { data, error } = await supabase.from("ops_money_receipts").insert({ storage_path: path, media_type: file.type || null, file_name: file.name.slice(0, 200), via: "upload", status: "reading", txn_id: t.id, category_id: t.category_id }).select("id").single()
+  if (error) { await supabase.storage.from(MONEY_BUCKET).remove([path]).catch(() => null); throw error }
+  const { error: e2 } = await supabase.from("ops_money_txns").update({ receipt_id: data.id }).eq("id", t.id)
+  if (e2) { await supabase.from("ops_money_receipts").delete().eq("id", data.id); await supabase.storage.from(MONEY_BUCKET).remove([path]).catch(() => null); throw e2 }
+  return data.id as string
+}
+/** Links a receipt that's already in the books to a ledger line. */
+export async function linkReceipt(t: Txn, r: Receipt) {
+  const { error } = await supabase.from("ops_money_txns").update({ receipt_id: r.id, ...(!t.category_id && r.category_id ? { category_id: r.category_id, personal: r.category_id === "owner_draw" } : {}) }).eq("id", t.id)
+  if (error) throw error
+  const { error: e2 } = await supabase.from("ops_money_receipts").update({ txn_id: t.id }).eq("id", r.id)
+  if (e2) throw e2
+}
+
 export const rereadReceipt = (id: string, products: Product[]) =>
   callFunction("money-ai", { mode: "receipt", id, products: products.map((p) => p.name) })
 
@@ -447,6 +464,11 @@ export async function confirmReceipt(r: Receipt, opts: { txn_id: string | null; 
   const sub = opts.lines.reduce((s, l) => s + n(l.amount), 0)
   const personalWithTax = Math.round((sub > 0 && r.tax ? personal * (1 + n(r.tax) / sub) : personal) * 100) / 100
   const allPersonal = sub > 0 && personal >= sub - 0.01
+  // Moved to another line, or off one: the old line lets go of it.
+  if (r.txn_id && r.txn_id !== opts.txn_id) {
+    const { error } = await supabase.from("ops_money_txns").update({ receipt_id: null }).eq("receipt_id", r.id)
+    if (error) throw error
+  }
   if (opts.txn_id) {
     const { error } = await supabase.from("ops_money_txns").update({
       receipt_id: r.id, category_id: allPersonal ? "owner_draw" : opts.category_id, personal: allPersonal,
