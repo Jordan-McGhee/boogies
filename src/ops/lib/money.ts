@@ -5,6 +5,7 @@ import { addDays, daysBetween, longDate, shortDate, today, when } from "@/ops/li
 import { listMachines, listProducts, type Machine, type Product } from "@/ops/lib/api"
 import { nextDue as dueAfter } from "../../../supabase/functions/_shared/due.ts"
 import { cardBillFor } from "../../../supabase/functions/money-ai/filing.ts"
+import { investorOwed, readInvestors } from "@/ops/lib/investors"
 export { cardBillFor }
 
 export const MONEY_BUCKET = "ops-money"
@@ -176,7 +177,7 @@ export type MachineTotals = Omit<MachinePnl, "margin"> & { margin: number | null
 export function machinePnlRange(machines: Machine[], sales: SalesDay[], terms: Map<string, Terms>, months: string[], today: string, taxRate: number): MachineTotals[] {
   const cur = monthStart(today)
   const by = new Map<string, MachineTotals>()
-  for (const m of machines) by.set(m.id, { machine: m, gross: 0, tax: 0, net: 0, cogs: 0, fees: 0, commission: 0, contrib: 0, margin: null, cogsMissing: 0, hasSales: false, live: false, liveFrom: null })
+  for (const m of machines) by.set(m.id, { machine: m, gross: 0, tax: 0, net: 0, cogs: 0, fees: 0, cardFees: 0, commission: 0, contrib: 0, margin: null, cogsMissing: 0, hasSales: false, live: false, liveFrom: null })
   for (const month of months) {
     const to = month === cur ? today : monthEnd(month)
     for (const r of machinePnl(machines, sales, terms, month, to, taxRate, month !== cur)) {
@@ -185,7 +186,7 @@ export function machinePnlRange(machines: Machine[], sales: SalesDay[], terms: M
       if (!r.live) continue
       t.live = true
       t.hasSales ||= r.hasSales
-      for (const k of ["gross", "tax", "net", "cogs", "fees", "commission", "contrib", "cogsMissing"] as const) t[k] += r[k]
+      for (const k of ["gross", "tax", "net", "cogs", "fees", "cardFees", "commission", "contrib", "cogsMissing"] as const) t[k] += r[k]
     }
   }
   return [...by.values()].map((t) => ({ ...t, margin: t.net > 0 ? t.contrib / t.net : null }))
@@ -287,6 +288,8 @@ export async function loadMoney() {
     const t = terms.get(id)
     terms.set(id, { ...(t ?? { machine_id: id, commission: "none", pct: 0, monthly_min: 0, processing_pct: 0, per_order_fee: 0, monthly_fee: 0, equipment_cost: null, notes: null }), live_from: day })
   }
+  const investors = readInvestors(settings)
+  if (investors) for (let i = bills.length - 1; i >= 0; i--) if (bills[i].kind === "investor") bills.splice(i, 1)
   await amountsFromSales({ bills, machines, sales, terms, deals, rate: settings.sales_tax_rate })
   const marked = await autoPayFromCharges(bills, txns, accounts, updates)
   if (marked.length) {
@@ -296,7 +299,7 @@ export async function loadMoney() {
     await saveChecks(settings.checks).catch(() => null)
   }
   const held = heldPayments({ payments, txns, accounts, checks: settings.checks })
-  return { accounts, txns, sales, bills, terms, settings, machines, receipts, statements, cats, updates: updates ?? [], filesReady: updates !== null, payments, deals, held, ...await teamPay() }
+  return { accounts, txns, sales, bills, terms, settings, machines, receipts, statements, cats, updates: updates ?? [], filesReady: updates !== null, payments, deals, held, investors, ...await teamPay() }
 }
 
 /** The month a bill on `due` pays for: sales tax and commissions are paid the month after. */
@@ -625,7 +628,7 @@ export async function saveBill(b: Partial<Bill> & { name: string; next_due: stri
 // ───────────── Sums ─────────────
 
 export type MachinePnl = {
-  machine: Machine; gross: number; tax: number; net: number; cogs: number; fees: number; commission: number; contrib: number
+  machine: Machine; gross: number; tax: number; net: number; cogs: number; fees: number; /** The part of fees charged on each sale. */ cardFees: number; commission: number; contrib: number
   margin: number | null; cogsMissing: number; hasSales: boolean
   /** False when the machine hadn't made a real sale by the end of the period: shown greyed, left out of totals. */
   live: boolean; liveFrom: string | null
@@ -675,7 +678,7 @@ export function machinePnl(machines: Machine[], sales: SalesDay[], terms: Map<st
     if (t?.commission === "pct_profit_min") commission = Math.max(t.pct * venueProfit, t.monthly_min * share)
     const contrib = profit - commission
     return {
-      machine: m, gross, tax, net, cogs, fees, commission, contrib, margin: net > 0 ? contrib / net : null,
+      machine: m, gross, tax, net, cogs, fees, cardFees, commission, contrib, margin: net > 0 ? contrib / net : null,
       cogsMissing: rows.reduce((s, r) => s + r.cogs_missing_units, 0), hasSales: rows.length > 0, live, liveFrom,
     }
   })
@@ -732,7 +735,8 @@ export function overview(d: MoneyData) {
   const commDue = commBills.filter((b) => coveredMonth(b.next_due) < monthStart(t))
   const commSoFar = machinePnl(d.machines, d.sales, d.terms, monthStart(t), t, d.settings.sales_tax_rate, false).reduce((s, r) => s + r.commission, 0)
   const commissions = commDue.reduce((s, b) => s + (b.amount ?? 0), 0) + commSoFar
-  const investorPool = d.bills.filter((b) => b.active && b.kind === "investor" && b.next_due <= addDays(t, 31)).reduce((s, b) => s + (b.amount ?? 0), 0)
+  // With the Investors tab set up, this is what the reports say is owed. Before that, the typed bill.
+  const investorPool = d.investors ? investorOwed(d).reduce((s, x) => s + x.amount, 0) : d.bills.filter((b) => b.active && b.kind === "investor" && b.next_due <= addDays(t, 31)).reduce((s, b) => s + (b.amount ?? 0), 0)
   const teamOwed = d.teamOwed ?? 0
   const held = d.held.reduce((s, h) => s + (h.amount ?? 0), 0)
   const setAside = salesTax + commissions + investorPool + teamOwed + held

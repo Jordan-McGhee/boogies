@@ -30,6 +30,8 @@ const MoneyLedger = lazy(() => import("@/ops/pages/money/Ledger"))
 const MoneyBills = lazy(() => import("@/ops/pages/money/Bills"))
 const MoneyPnl = lazy(() => import("@/ops/pages/money/Pnl"))
 const MoneyTax = lazy(() => import("@/ops/pages/money/Tax"))
+const MoneyInvestors = lazy(() => import("@/ops/pages/money/Investors"))
+const MoneyInvestorReport = lazy(() => import("@/ops/pages/money/InvestorReport"))
 const MoneyDrop = lazy(() => import("@/ops/pages/money/Drop"))
 const MoneyCheck = lazy(() => import("@/ops/pages/money/Check"))
 const MoneyRecords = lazy(() => import("@/ops/pages/money/Records"))
@@ -81,6 +83,8 @@ function Gate() {
             <Route path="bills" element={<MoneyBills />} />
             <Route path="pnl" element={<MoneyPnl />} />
             <Route path="tax" element={<MoneyTax />} />
+            <Route path="investors" element={<MoneyInvestors />} />
+            <Route path="investors/report" element={<MoneyInvestorReport />} />
             <Route path="records" element={<MoneyRecords />} />
             <Route path="records/receipts" element={<MoneyReceipts />} />
             <Route path="drop" element={<MoneyDrop />} />

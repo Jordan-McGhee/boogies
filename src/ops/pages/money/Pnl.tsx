@@ -1,3 +1,4 @@
+import { investorPayout } from "@/ops/lib/investors"
 import { useState } from "react"
 import { Link } from "react-router-dom"
 import { p } from "@/ops/lib/paths"
@@ -61,6 +62,9 @@ export default function Pnl() {
   const periodMonths = all ? allMonths : [month]
   const obligations = d.bills.filter((b) => b.active && b.repeat === "monthly" && (b.kind === "loan" || b.kind === "investor") && b.amount)
     .map((b) => ({ ...b, n: periodMonths.filter((m) => startOf(b) <= m.slice(0, 7)).length })).filter((b) => b.n > 0)
+    .map((b) => ({ id: b.id, name: b.amount_is_estimate ? `${b.name} (estimate)` : b.name, amount: b.amount, n: b.n }))
+  const payout = periodMonths.reduce((s, m) => s + investorPayout(d, m), 0)
+  if (payout > 0) obligations.push({ id: "investors", name: "Investor payouts", amount: payout, n: 1 })
   const owedOut = obligations.reduce((s, b) => s + (b.amount ?? 0) * b.n, 0)
   const ranked = [...liveRows].filter((r) => r.hasSales).sort((a, b) => b.contrib - a.contrib)
   const max = Math.max(1, ...ranked.map((r) => Math.abs(r.contrib)))
@@ -146,7 +150,7 @@ export default function Pnl() {
             <div className="flex justify-between border-t pt-2 font-semibold"><span>Operating profit</span><span>{usd(sum("contrib") - fixed)}</span></div>
             {obligations.length > 0 && <>
               <p className="pt-3 font-heading text-[0.75rem] font-semibold uppercase tracking-wider text-muted-foreground">Below the line: monthly schedule</p>
-              {obligations.map((b) => <div key={b.id} className="flex justify-between text-muted-foreground"><span>{b.name}{b.amount_is_estimate ? " (estimate)" : ""}{b.n > 1 ? ` × ${b.n} months` : ""}</span><span>−{usd((b.amount ?? 0) * b.n)}</span></div>)}
+              {obligations.map((b) => <div key={b.id} className="flex justify-between text-muted-foreground"><span>{b.name}{b.n > 1 ? ` × ${b.n} months` : ""}</span><span>−{usd((b.amount ?? 0) * b.n)}</span></div>)}
               <div className="flex justify-between border-t pt-2 font-semibold"><span>Left for you after payments</span><span className={cn(sum("contrib") - fixed - owedOut < 0 && "text-destructive")}>{usd(sum("contrib") - fixed - owedOut)}</span></div>
             </>}
             <p className="pt-2 text-xs text-muted-foreground">Stock purchases aren't counted again here: goods are costed per item sold. Machine payments pay down what you owe on equipment and investor payouts are their share of profit, so neither is a cost in operating profit. They come out below the line so you can see what's really left. Card payments and owner money stay on Bills & debt and the ledger.</p>

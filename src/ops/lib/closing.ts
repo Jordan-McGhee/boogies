@@ -19,10 +19,10 @@ export function pnlCosts(d: MoneyData, from: string, to: string, isCurrent: bool
   const loose = inMonth.filter((x) => x.amount < 0 && !x.category_id && !skip.test(x.description))
   const expected: { id: string; label: string; amount: number; why: string }[] = []
   if (isCurrent) {
-    // Monthly costs seen in each of the last 2 months but not yet this month (e.g. the storage unit).
+    // Monthly costs seen in each of the last 2 months but not yet this month (e.g. the storage unit). Restocker pay isn't one: it's as needed.
     const prev = [addMonths(from, -1), addMonths(from, -2)]
-    const spent = (id: string, m: string) => -lines.filter((x) => x.category_id === id && x.posted_on >= m && x.posted_on <= monthEnd(m) && !x.personal).reduce((s, x) => s + x.amount, 0)
-    for (const id of new Set(lines.filter((x) => x.category_id && kind.get(x.category_id) === "expense" && x.posted_on >= prev[1]).map((x) => x.category_id!))) {
+    const spent = (id: string, m: string) => -d.txns.filter((x) => x.category_id === id && x.posted_on >= m && x.posted_on <= monthEnd(m) && !x.personal).reduce((s, x) => s + x.amount, 0)
+    for (const id of new Set(d.txns.filter((x) => x.category_id && kind.get(x.category_id) === "expense" && x.posted_on >= prev[1]).map((x) => x.category_id!))) {
       if (groups.some((g) => g.id === id) || !prev.every((m) => spent(id, m) > 0)) continue
       expected.push({ id, label: label.get(id) ?? id, amount: (spent(id, prev[0]) + spent(id, prev[1])) / 2, why: "charged every month, not yet this month" })
     }

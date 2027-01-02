@@ -2,7 +2,7 @@
 // "Boogie's financial health" dashboard, worked out from the live books.
 // An area with too little data is left out and the rest are scaled to 100.
 import { addDays, daysBetween, today } from "@/ops/lib/format"
-import { costLines, expensesBetween, machinePnl, overview, usd, type MoneyData } from "@/ops/lib/money"
+import { expensesBetween, machinePnl, overview, usd, type MoneyData } from "@/ops/lib/money"
 
 export type Area = { key: string; area: string; weight: number; score: number | null; detail: string; lever: string }
 export const BANDS: [number, string][] = [[80, "Strong"], [65, "Stable"], [50, "Fragile"], [35, "At risk"], [0, "Critical"]]
@@ -28,7 +28,8 @@ export function healthScore(d: MoneyData) {
   const checks = d.settings.checks as Record<string, unknown>
   // The owner's own monthly number wins: costs taken out of payouts (HaHa, VTM wireless)
   // and uncategorized lines never show as "expense" in the ledger, so the ledger alone runs low.
-  const ledgerFixed = ledgerDays >= 28 ? expensesBetween(costLines(d), d.cats, addDays(t, -ledgerDays + 1), t).reduce((s, e) => s + e.amount, 0) * 30 / ledgerDays : null
+  // Restocker pay is left out on purpose: it's as needed, not a monthly cost.
+  const ledgerFixed = ledgerDays >= 28 ? expensesBetween(d.txns, d.cats, addDays(t, -ledgerDays + 1), t).reduce((s, e) => s + e.amount, 0) * 30 / ledgerDays : null
   const setFixed = typeof checks.fixed_monthly === "number" && checks.fixed_monthly > 0 ? checks.fixed_monthly : null
   const fixed = setFixed ?? ledgerFixed
   const uncategorized = d.txns.filter((x) => x.posted_on >= addDays(t, -89) && x.amount < 0 && !x.personal && !x.category_id).length
