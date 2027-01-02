@@ -298,8 +298,8 @@ export async function loadMoney() {
     settings.checks = { ...settings.checks, auto_paid: [...marked, ...prev].slice(0, 20) }
     await saveChecks(settings.checks).catch(() => null)
   }
-  const held = heldPayments({ payments, txns, accounts, checks: settings.checks })
-  return { accounts, txns, sales, bills, terms, settings, machines, receipts, statements, cats, updates: updates ?? [], filesReady: updates !== null, payments, deals, held, investors, ...await teamPay() }
+  const { held, landed } = heldPayments({ payments, txns, accounts, checks: settings.checks })
+  return { accounts, txns, sales, bills, terms, settings, machines, receipts, statements, cats, updates: updates ?? [], filesReady: updates !== null, payments, deals, held, landed, investors, ...await teamPay() }
 }
 
 /** The month a bill on `due` pays for: sales tax and commissions are paid the month after. */
@@ -386,24 +386,32 @@ async function autoPayFromCharges(bills: Bill[], txns: Txn[], accounts: Account[
 
 export type Held = BillPayment & { name: string; key: string }
 /** Bills marked paid that the bank hasn't shown yet, like a mailed check. The money is spent, so it stays held until it clears. */
-function heldPayments(x: { payments: BillPayment[]; txns: Txn[]; accounts: Account[]; checks: Record<string, unknown> }): Held[] {
+function heldPayments(x: { payments: BillPayment[]; txns: Txn[]; accounts: Account[]; checks: Record<string, unknown> }): { held: Held[]; landed: Record<string, string> } {
   const cleared = new Set(Array.isArray(x.checks.cleared) ? (x.checks.cleared as string[]) : [])
   const bank = new Set(x.accounts.filter((a) => a.kind === "bank" && !a.is_personal).map((a) => a.id))
   const used = new Set<string>()
   const out: Held[] = []
+  // When each payment showed up in the bank or on its card.
+  const landed: Record<string, string> = {}
   for (const p of x.payments) {
     const b = p.bill
     const key = `${p.bill_id}:${p.due_on}`
+    if (p.txn_id) landed[key] = x.txns.find((t) => t.id === p.txn_id)?.posted_on ?? p.paid_on
+    else if (b && p.amount && b.account_id && !bank.has(b.account_id)) {
+      const amt = p.amount
+      const hit = x.txns.find((t) => !used.has(t.id) && t.account_id === b.account_id && t.amount < 0 && t.posted_on >= addDays(p.due_on, -12) && t.posted_on <= addDays(p.due_on, 3) && Math.abs(-t.amount - amt) <= Math.max(1, amt * 0.03))
+      if (hit) { used.add(hit.id); landed[key] = hit.posted_on }
+    }
     if (!b || !p.amount || p.txn_id || cleared.has(key) || !b.account_id || !bank.has(b.account_id)) continue
     const amt = p.amount
     const hit = x.txns.find((t) => !used.has(t.id) && bank.has(t.account_id) && t.amount < 0 && t.posted_on >= addDays(p.paid_on, -12)
       && (Math.abs(-t.amount - amt) < 0.01
         // Autopays and tax payments post for a slightly different amount, or in two parts.
         || (Math.abs(daysBetween(p.paid_on, t.posted_on)) <= 5 && (isCardPayment(b, t) || (b.kind === "tax" && t.category_id === "sales_tax") || (b.autopay && Math.abs(-t.amount - amt) <= amt * 0.03)))))
-    if (hit) { used.add(hit.id); continue }
+    if (hit) { used.add(hit.id); landed[key] = hit.posted_on; continue }
     out.push({ ...p, name: b.name, key })
   }
-  return out
+  return { held: out, landed }
 }
 export async function markCleared(d: MoneyData, h: Held) {
   const now = Array.isArray(d.settings.checks.cleared) ? (d.settings.checks.cleared as string[]) : []

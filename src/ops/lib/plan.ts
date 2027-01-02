@@ -9,7 +9,7 @@
 // Settings live in ops_money_settings.checks.plan (no extra table).
 import { supabase } from "@/ops/lib/supabase"
 import { addDays, daysBetween, today } from "@/ops/lib/format"
-import { cardBillFor, catKind, DEFAULT_STEPS, floorOn, machinePnl, monthEnd, monthLabel, monthStart, nextDue, onCard, overview, saveChecks, type Account, type Bill, type BillPayment, type MoneyData } from "@/ops/lib/money"
+import { cardBillFor, catKind, DEFAULT_STEPS, floorOn, getSettings, machinePnl, monthEnd, monthLabel, monthStart, nextDue, onCard, overview, saveChecks, type Account, type Bill, type BillPayment, type MoneyData } from "@/ops/lib/money"
 import { investorOwed } from "@/ops/lib/investors"
 
 export type PlanTarget = { account_id: string; carry: number }
@@ -61,7 +61,11 @@ export async function savePlan(d: MoneyData, plan: PlanSettings, floor?: number)
 }
 
 export async function undoBillPayment(p: BillPayment) {
-  await supabase.from("ops_money_bill_payments").delete().eq("bill_id", p.bill_id).eq("due_on", p.due_on)
+  const { error: e1 } = await supabase.from("ops_money_bill_payments").delete().eq("bill_id", p.bill_id).eq("due_on", p.due_on)
+  if (e1) throw e1
+  // Ticked again later, it has to be held again.
+  const { checks } = await getSettings(), key = `${p.bill_id}:${p.due_on}`
+  if (Array.isArray(checks.cleared) && checks.cleared.includes(key)) await saveChecks({ ...checks, cleared: checks.cleared.filter((k) => k !== key) })
   const { error } = await supabase.from("ops_money_bills").update({ next_due: p.due_on, active: true }).eq("id", p.bill_id)
   if (error) throw error
 }
