@@ -20,7 +20,7 @@ import { dueReminders, reminderTitle } from "@/ops/lib/accounts"
 import { statementsToDo } from "@/ops/lib/venue"
 import { useRequests, type ReqKind } from "@/ops/lib/requests"
 import { TextLink } from "@/ops/components/TextLink"
-import { MoneyTiles, NeedIconView } from "@/ops/pages/money/Overview"
+import { MoneyTiles, NeedIconView } from "@/ops/pages/money/widgets"
 import { ToDo, type AutoItem } from "@/ops/pages/home/ToDo"
 import { cn } from "@/lib/utils"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/ops/ui/card"
@@ -198,7 +198,7 @@ export default function HomeDashboard({ machines, notices, left, right }: { mach
     <div className="mb-6 space-y-6">
       {ai.panel}
       {d && <MondayDigest d={d} ready={ready} brief={brief} />}
-      {d && <MoneyTiles d={d} compact />}
+      {d && <MoneyTiles d={d} />}
       {money.data === null && !money.loading && !money.error && (
         <p className="flex items-center gap-2 rounded-lg border border-border bg-card px-4 py-3 text-sm text-muted-foreground">
           <AlertTriangle className="size-4 text-warning" /> Money isn't set up yet. Run the Money SQL, then the cash and bills strip shows here.

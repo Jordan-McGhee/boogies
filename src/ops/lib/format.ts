@@ -28,6 +28,9 @@ export const when = (ts: string) => {
   return `${shortDate(day)}, ${time}`
 }
 
+/** Hours since a timestamp. */
+export const hoursSince = (ts: string) => (Date.now() - new Date(ts).getTime()) / 36e5
+
 export const RATE_HOUR = 20
 export const RATE_MILE = 0.7
 export const owedFor = (hours: number, miles: number) => Math.round((hours * RATE_HOUR + miles * RATE_MILE) * 100) / 100

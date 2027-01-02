@@ -34,11 +34,15 @@ export function healthScore(d: MoneyData) {
   const uncategorized = d.txns.filter((x) => x.posted_on >= addDays(t, -89) && x.amount < 0 && !x.personal && !x.category_id).length
   const gen = fixed !== null && haveSales ? contrib - fixed : null
 
+  const loans = d.bills.filter((b) => b.active && b.kind === "loan" && b.amount).reduce((s, b) => s + monthly(b.amount!, b.repeat), 0)
+
   const areas: Area[] = []
   {
-    const months = fixed ? (o.free + o.inTransit) / fixed : null
+    // Loan payments have to be made every month too, so they count beside the running costs.
+    const needed = fixed === null ? null : fixed + loans
+    const months = needed ? (o.free + o.inTransit) / needed : null
     areas.push({ key: "liquidity", area: "Liquidity", weight: 20, score: months === null || !o.lastSync ? null : o.free + o.inTransit < 0 ? 0 : higher(months, [3, 2, 1, 0.5, 0]),
-      detail: months === null ? "Needs a month of ledger and a bank balance" : `${months.toFixed(1)} months of fixed costs on hand (${usd(o.free + o.inTransit)} vs ${usd(fixed!)}/mo)`,
+      detail: months === null ? "Needs a month of ledger and a bank balance" : `${months.toFixed(1)} months of costs and loan payments on hand (${usd(o.free + o.inTransit)} vs ${usd(needed!)}/mo)`,
       lever: "Keep free cash above the floor; it grows with every month of positive cash." })
   }
   {
@@ -62,17 +66,18 @@ export function healthScore(d: MoneyData) {
       lever: "Pay cards down before their 0% ends." })
   }
   {
-    const loans = d.bills.filter((b) => b.kind === "loan" && b.amount).reduce((s, b) => s + monthly(b.amount!, b.repeat), 0)
     const r = gen !== null && gen > 0 ? loans / gen : null
     areas.push({ key: "commit", area: "New commitments", weight: 15, score: gen === null ? null : gen <= 0 ? (loans ? 0 : 5) : lower(r!, [0.25, 0.5, 0.75, 1, 1.5]),
       detail: gen === null ? "Needs 30 days of cash" : `${usd(loans)}/mo of loan payments vs ${usd(Math.max(0, gen))}/mo of cash made`,
       lever: "Prove a placement sells before financing the next one." })
   }
   {
-    const cost = [...d.terms.values()].reduce((s, x) => s + (x.equipment_cost ?? 0), 0)
+    // Part of the equipment would make payback look faster than it is, so every live machine needs its cost.
+    const running = pnl.filter((r) => r.live).map((r) => d.terms.get(r.machine.id)?.equipment_cost ?? 0)
+    const cost = running.length && running.every((c) => c > 0) ? running.reduce((s, c) => s + c, 0) : 0
     const mo = cost && contrib > 0 ? cost / contrib : null
     areas.push({ key: "payback", area: "Capital payback", weight: 10, score: !cost || !haveSales ? null : contrib <= 0 ? 0 : lower(mo!, [6, 9, 12, 18, 24]),
-      detail: !cost ? "Add equipment cost per machine (P&L → Machine terms)" : contrib <= 0 ? "Machines aren't making money this month" : `${mo!.toFixed(1)} months to earn back ${usd(cost)} of equipment`,
+      detail: !cost ? "Left out until every machine has its cost (P&L, Machine terms)" : contrib <= 0 ? "Machines aren't making money this month" : `${mo!.toFixed(1)} months to earn back ${usd(cost)} of equipment`,
       lever: "Grow sales at the machines you already own." })
   }
   {
@@ -101,10 +106,13 @@ export function booksChecks(d: MoneyData) {
   const counted = typeof checks.inventory_counted_on === "string" ? checks.inventory_counted_on : null
   const overdueTax = d.bills.some((b) => b.kind === "tax" && b.next_due < t)
   const overdueLicense = d.bills.some((b) => b.kind === "license" && b.next_due < t)
+  const open = d.txns.filter((x) => x.posted_on >= addDays(t, -60) && !x.pending && !x.personal && !x.category_id).length
   return [
     { key: "tax", label: "Sales tax paid on time", passed: !overdueTax && checks.sales_tax_squared !== false, fix: overdueTax ? "File the overdue sales tax return" : "Square past sales tax returns, then tick it off" },
     { key: "inventory", label: "Inventory counted in the last 30 days", passed: !!counted && daysBetween(counted, t) <= 30, fix: "Count stock and tick it off here" },
     { key: "autopay", label: "Every card on autopay", passed: checks.autopay === true, fix: "Turn on autopay for every card, then tick it off" },
+    { key: "updates", label: "Ledger updates checked off", passed: d.updates.length === 0 && !d.statements.some((s) => s.status === "review"), fix: d.updates.length ? `${d.updates.length} still to check` : "A file isn't in the books yet" },
+    { key: "categories", label: "Every line has a category", passed: open === 0, fix: `${open} from the last 60 days need one` },
     { key: "licenses", label: "Licenses current", passed: !overdueLicense, fix: "Renew the overdue license" },
   ]
 }

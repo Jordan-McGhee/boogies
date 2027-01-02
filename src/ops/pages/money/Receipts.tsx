@@ -1,16 +1,16 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { SelectMenu } from "@/ops/components/SelectMenu"
 import { AiTag } from "@/ops/components/Ai"
 import { Input } from "@/ops/ui/input"
 import { Pager } from "@/ops/components/Paged"
 import { PAGE_SIZE, usePaged } from "@/ops/lib/paged"
 import { Link } from "react-router-dom"
-import { Package, ShoppingCart, Trash2, Upload } from "lucide-react"
+import { Package, ShoppingCart, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { useData } from "@/ops/lib/api"
 import { addDays, shortDate, today } from "@/ops/lib/format"
-import { addReceipts, confirmReceipt, deleteReceipt, listProducts, receiptUrl, rereadReceipt, usd, type Receipt, type ReceiptLine } from "@/ops/lib/money"
+import { confirmReceipt, deleteReceipt, listProducts, receiptUrl, rereadReceipt, usd, type Receipt, type ReceiptLine } from "@/ops/lib/money"
 import { Badge } from "@/ops/ui/badge"
 import { Button } from "@/ops/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/ops/ui/card"
@@ -22,7 +22,7 @@ import { CatSelect } from "./parts"
 import { useMoney } from "@/ops/lib/moneyUi"
 import { useMember } from "@/ops/lib/auth"
 import { p } from "@/ops/lib/paths"
-import { PHOTOS_PDF, useFileDrop } from "@/ops/lib/fileDrop"
+import { TextLink } from "@/ops/components/TextLink"
 import { lastShoppingMiles, logShoppingRun, shoppingRunOn } from "@/ops/lib/shoppingRuns"
 
 const STATUS: Record<Receipt["status"], [string, string]> = {
@@ -42,8 +42,6 @@ export default function Receipts() {
   const products = useData(listProducts)
   const [filter, setFilter] = useState("open")
   const [open, setOpen] = useState<Receipt | null>(null)
-  const [busy, setBusy] = useState(false)
-  const input = useRef<HTMLInputElement>(null)
   const reading = d.receipts.some((r) => r.status === "reading")
 
   // While anything is being read, check back every few seconds.
@@ -53,16 +51,6 @@ export default function Receipts() {
     return () => clearInterval(id)
   }, [reading, reload])
 
-  const add = async (files: File[]) => {
-    if (!files.length) return
-    setBusy(true)
-    try { await addReceipts(files, "upload", products.data ?? await listProducts()); toast.success(`${files.length} added`, { description: "Reading now." }); await reload() }
-    catch (e) { toast.error("Couldn't upload", { description: e instanceof Error ? e.message : String(e) }) }
-    finally { setBusy(false) }
-  }
-
-  const { over, bind } = useFileDrop({ accept: PHOTOS_PDF, onFiles: add, disabled: busy })
-
   const [q, setQ] = useState("")
   const list = d.receipts.filter((r) => (filter === "all" || (filter === "open" ? ["reading", "review", "error"].includes(r.status) : ["done", "personal"].includes(r.status)))
     && (!q.trim() || `${r.vendor ?? ""} ${(r.lines ?? []).map((l) => l.name).join(" ")}`.toLowerCase().includes(q.trim().toLowerCase())))
@@ -71,26 +59,9 @@ export default function Receipts() {
   const month = d.receipts.filter((r) => (r.receipt_date ?? r.created_at).slice(0, 7) === new Date().toISOString().slice(0, 7))
 
   return (
-    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
-      <div className="space-y-4">
-        <input ref={input} type="file" accept={PHOTOS_PDF} multiple className="hidden" onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; void add(f) }} />
-        <button type="button" onClick={() => input.current?.click()}
-          {...bind}
-          className={cn("flex w-full flex-col items-center gap-2 rounded-xl border-2 border-dashed border-primary/40 bg-card px-4 py-8 text-center normal-case tracking-normal hover:bg-secondary/40", over && "border-primary bg-primary/10")}>
-          {busy ? <Spinner className="size-7 text-primary" /> : <Upload className="size-7 text-primary" />}
-          <span className="font-heading text-lg font-bold uppercase tracking-wider">Drop receipts here</span>
-          <span className="text-xs text-muted-foreground">Photos or PDFs, as many as you like. No tagging needed.</span>
-        </button>
-        <Card className="gap-2 py-4"><CardContent className="space-y-1 px-4 text-xs text-muted-foreground">
-          <p className="text-sm font-semibold text-foreground">What happens to each one</p>
-          <p className="flex items-center gap-2"><AiTag /> AI reads the store, date, total, tax, card and every line.</p>
-          <p>Personal lines are split off so they never count as business costs.</p>
-          <p>It finds the matching bank or card charge (same amount within $1, within a few days).</p>
-          <p>Stock lines can go straight to Stock, with shelf-life dates like Log stock.</p>
-        </CardContent></Card>
-      </div>
-
-      <Card className="lg:col-span-2">
+    <div className="space-y-4">
+      <TextLink to="/money/records">Back to Records</TextLink>
+      <Card>
         <CardHeader>
           <CardTitle>Receipts</CardTitle>
           <CardDescription>This month · {month.length} receipts · {usd(month.reduce((s, r) => s + (r.total ?? 0), 0), true)}</CardDescription>
@@ -126,7 +97,7 @@ export default function Receipts() {
   )
 }
 
-function ReceiptSheet({ r, onClose, onSaved, products }: { r: Receipt | null; onClose: () => void; onSaved: () => Promise<void>; products: Awaited<ReturnType<typeof listProducts>> }) {
+export function ReceiptSheet({ r, onClose, onSaved, products }: { r: Receipt | null; onClose: () => void; onSaved: () => Promise<void>; products: Awaited<ReturnType<typeof listProducts>> }) {
   const { d } = useMoney()
   const [lines, setLines] = useState<ReceiptLine[]>([])
   const [cat, setCat] = useState<string | null>(null)
@@ -222,7 +193,7 @@ function ReceiptSheet({ r, onClose, onSaved, products }: { r: Receipt | null; on
                 <option value="">Not in the ledger yet</option>
                 {near.map((t) => <option key={t.id} value={t.id}>{shortDate(t.posted_on)} · {usd(t.amount, true)} · {t.description.slice(0, 34)} · {acct(t.account_id)}</option>)}
               </SelectMenu>
-              {!txn && <p className="text-xs text-muted-foreground">Card charges show up after you upload that card's statement. You can link it then.</p>}
+              {!txn && <p className="text-xs text-muted-foreground">Card charges show up after you drop a screenshot of that card. You can link it then.</p>}
             </div>
             {lines.length > 0 && (
               <div>

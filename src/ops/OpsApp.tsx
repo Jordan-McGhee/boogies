@@ -25,13 +25,15 @@ const StatementBuilder = lazy(() => import("@/ops/pages/accounts/StatementBuilde
 const Requests = lazy(() => import("@/ops/pages/Requests"))
 const ParLevels = lazy(() => import("@/ops/pages/ParLevels"))
 const MoneyShell = lazy(() => import("@/ops/pages/money/parts"))
-const MoneyOverview = lazy(() => import("@/ops/pages/money/Overview"))
 const MoneyReceipts = lazy(() => import("@/ops/pages/money/Receipts"))
 const MoneyLedger = lazy(() => import("@/ops/pages/money/Ledger"))
 const MoneyBills = lazy(() => import("@/ops/pages/money/Bills"))
 const MoneyPnl = lazy(() => import("@/ops/pages/money/Pnl"))
 const MoneyTax = lazy(() => import("@/ops/pages/money/Tax"))
-const MoneyStatements = lazy(() => import("@/ops/pages/money/Statements"))
+const MoneyDrop = lazy(() => import("@/ops/pages/money/Drop"))
+const MoneyCheck = lazy(() => import("@/ops/pages/money/Check"))
+const MoneyRecords = lazy(() => import("@/ops/pages/money/Records"))
+const MoneyClose = lazy(() => import("@/ops/pages/money/Close"))
 const MoneyPlan = lazy(() => import("@/ops/pages/money/Plan"))
 const Completed = lazy(() => import("@/ops/pages/Completed"))
 const Connect = lazy(() => import("@/ops/pages/Connect"))
@@ -74,14 +76,20 @@ function Gate() {
           <Route path="accounts/:id" element={ownerOnly(<AccountPage />)} />
           <Route path="requests" element={ownerOnly(<Requests />)} />
           <Route path="money" element={ownerOnly(<MoneyShell />)}>
-            <Route index element={<MoneyOverview />} />
-            <Route path="plan" element={<MoneyPlan />} />
-            <Route path="receipts" element={<MoneyReceipts />} />
+            <Route index element={<MoneyPlan />} />
             <Route path="ledger" element={<MoneyLedger />} />
             <Route path="bills" element={<MoneyBills />} />
             <Route path="pnl" element={<MoneyPnl />} />
             <Route path="tax" element={<MoneyTax />} />
-            <Route path="statements" element={<MoneyStatements />} />
+            <Route path="records" element={<MoneyRecords />} />
+            <Route path="records/receipts" element={<MoneyReceipts />} />
+            <Route path="drop" element={<MoneyDrop />} />
+            <Route path="check" element={<MoneyCheck />} />
+            <Route path="close" element={<MoneyClose />} />
+            {/* Old addresses, still in emails and bookmarks. */}
+            <Route path="plan" element={<Navigate to={p("/money")} replace />} />
+            <Route path="receipts" element={<Navigate to={p("/money/records/receipts")} replace />} />
+            <Route path="statements" element={<Navigate to={p("/money/records")} replace />} />
           </Route>
         </Route>
         <Route path="*" element={<Navigate to={home} replace />} />

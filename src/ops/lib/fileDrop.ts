@@ -5,8 +5,10 @@ export const PHOTOS = "image/*"
 export const PHOTOS_PDF = "image/*,application/pdf"
 export const STATEMENTS = "application/pdf,text/csv,.csv,image/*"
 export const CONTRACTS = "application/pdf,image/jpeg,image/png,image/webp,image/heic"
+/** Anything for the books. Spreadsheets are let in so the page can say what to do with them. */
+export const ANY_FILE = "image/*,application/pdf,text/csv,.csv,.xlsx,.xls"
 
-const KIND: Record<string, string> = { [PHOTOS]: "Use photos.", [PHOTOS_PDF]: "Use a PDF or a photo.", [STATEMENTS]: "Use a PDF, a CSV or a photo.", [CONTRACTS]: "Use a PDF or a photo." }
+const KIND: Record<string, string> = { [PHOTOS]: "Use photos.", [PHOTOS_PDF]: "Use a PDF or a photo.", [STATEMENTS]: "Use a PDF, a CSV or a photo.", [CONTRACTS]: "Use a PDF or a photo.", [ANY_FILE]: "Use a screenshot, a PDF, a CSV or a photo." }
 
 /** Same test the file window does for `accept`. Some computers give iPhone photos no type, so those go by name. */
 function matches(f: File, accept: string) {

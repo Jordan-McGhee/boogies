@@ -1,4 +1,5 @@
-// Ask Boogie: owner-only floating helper that fixes the app's data from plain words.
+// Ask Boogie: owner-only floating helper that answers money and restock questions from the same
+// numbers the Plan page shows, and fixes the app's data from plain words.
 // Boogie proposes field changes; nothing is written until the owner taps APPLY, and every
 // APPLY lands in ops_ai_changes (the change log) with an UNDO. Mockup approved 2026-12-27.
 import { useEffect, useRef, useState } from "react"
@@ -7,6 +8,7 @@ import { ArrowUp, Check, ChevronLeft, History, RotateCw, Undo2, X } from "lucide
 import { cn } from "@/lib/utils"
 import { callFunction, supabase } from "@/ops/lib/supabase"
 import { addDays, fullDate, shortDate, today, when } from "@/ops/lib/format"
+import { ASK_EVENT } from "@/ops/lib/askBoogie"
 import { useMember } from "@/ops/lib/auth"
 import { p } from "@/ops/lib/paths"
 import { Button } from "@/ops/ui/button"
@@ -15,16 +17,25 @@ import boogie from "@/ops/assets/boogie-full.webp"
 
 type Proposed = { op: string; table: string; id: string; field: string; value: unknown; date: string | null; why: string }
 type Change = { op: string; table: string; id: string; field: string; label: string; before: unknown; after: unknown }
+type Sums = { lines: { label: string; amount: number }[]; total: number }
 type Msg =
   | { from: "jordan"; text: string }
-  | { from: "boogie"; text: string; asked?: string; proposed?: Proposed[]; changes?: Change[]; skipped?: string[]
+  | { from: "boogie"; text: string; asked?: string; proposed?: Proposed[]; changes?: Change[]; skipped?: string[]; sums?: Sums | null
       state?: "open" | "applying" | "applied" | "cancelled" | "undoing" | "undone"; logId?: string; error?: string }
 type LogRow = { id: string; created_at: string; page: string | null; asked: string; changes: Change[]; undone_at: string | null; undo_note: string | null }
 type Topic = { title: string; sub: string; ask: string }
 
 // Dim rays behind Boogie, centred on his disco ball (brand rule). Jordan 2026-12-27: 20% always.
+const dollarsCents = (v: number) => `${v < 0 ? "−" : ""}$${Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const RAYS = "repeating-conic-gradient(from 0deg at 45% 38%, rgba(250,212,88,.07) 0deg 7deg, rgba(0,0,0,0) 7deg 18deg), #161616"
 
+const QUESTIONS = [
+  "How much can I spend today?",
+  "What should I restock right now?",
+  "Can I pay extra on a card this week?",
+  "Which week ahead is the tightest?",
+  "What happens if I spend $500 on stock?",
+]
 const COMMON = [
   "A bill was already paid",
   "Change a bill's due date or amount",
@@ -32,6 +43,13 @@ const COMMON = [
   "Update a card balance",
   "Recategorize a ledger line",
 ]
+
+// Working the numbers out takes a few reads, so a back-and-forth reuses them for 5 minutes.
+let facts: { at: number; data: Promise<unknown> } | null = null
+function moneyFacts() {
+  if (!facts || Date.now() - facts.at > 5 * 60_000) facts = { at: Date.now(), data: import("@/ops/lib/aiData").then((m) => m.possibleFacts()).catch(() => { facts = null; return null }) }
+  return facts.data
+}
 
 /** Things worth fixing on the page Jordan is on, from the data itself (no AI). */
 async function spotted(path: string): Promise<Topic[]> {
@@ -84,6 +102,15 @@ function AskBoogieInner() {
     return () => window.removeEventListener("keydown", esc)
   }, [open])
 
+  // Opened from a page, sometimes with a question already in it.
+  const sendRef = useRef(send)
+  useEffect(() => { sendRef.current = send })
+  useEffect(() => {
+    const on = (e: Event) => { const q = (e as CustomEvent<string>).detail; setOpen(true); if (q) void sendRef.current(q); else setView((v) => (v === "log" ? "topics" : v)) }
+    window.addEventListener(ASK_EVENT, on)
+    return () => window.removeEventListener(ASK_EVENT, on)
+  }, [])
+
   async function loadLog() {
     const { data } = await supabase.from("ops_ai_changes").select("id, created_at, page, asked, changes, undone_at, undo_note").order("created_at", { ascending: false }).limit(20)
     setLog((data ?? []) as LogRow[])
@@ -99,8 +126,8 @@ function AskBoogieInner() {
     setMsgs((all) => [...all, { from: "jordan", text: message }])
     setBusy(true)
     try {
-      const r = await callFunction<{ reply: string; proposed: Proposed[]; changes: Change[]; skipped: string[] }>("ops-ai", { mode: "assist", page: pathname, message, history, today: today() })
-      setMsgs((all) => [...all, { from: "boogie", text: r.reply, asked: message, proposed: r.proposed, changes: r.changes, skipped: r.skipped, state: r.changes.length ? "open" : undefined }])
+      const r = await callFunction<{ reply: string; sums?: Sums | null; proposed: Proposed[]; changes: Change[]; skipped: string[] }>("ops-ai", { mode: "assist", page: pathname, message, history, today: today(), facts: await moneyFacts() })
+      setMsgs((all) => [...all, { from: "boogie", text: r.reply, sums: r.sums, asked: message, proposed: r.proposed, changes: r.changes, skipped: r.skipped, state: r.changes.length ? "open" : undefined }])
     } catch (e) {
       setMsgs((all) => [...all, { from: "boogie", text: "", error: e instanceof Error ? e.message : String(e) }])
     } finally { setBusy(false) }
@@ -112,6 +139,7 @@ function AskBoogieInner() {
     patch(i, { state: "applying", error: undefined })
     try {
       const r = await callFunction<{ id: string; changes: Change[]; skipped: string[] }>("ops-ai", { mode: "assist_apply", page: pathname, asked: m.asked ?? "", reply: m.text, proposed: m.proposed, today: today() })
+      facts = null
       patch(i, { state: "applied", logId: r.id, changes: r.changes, skipped: r.skipped })
       setLog(null)
     } catch (e) { patch(i, { state: "open", error: e instanceof Error ? e.message : String(e) }) }
@@ -123,6 +151,7 @@ function AskBoogieInner() {
     patch(i, { state: "undoing", error: undefined })
     try {
       const r = await callFunction<{ undone: number; skipped: string[] }>("ops-ai", { mode: "assist_undo", id: m.logId })
+      facts = null
       patch(i, { state: "undone", skipped: r.skipped })
     } catch (e) { patch(i, { state: "applied", error: e instanceof Error ? e.message : String(e) }) }
   }
@@ -146,7 +175,7 @@ function AskBoogieInner() {
             <Avatar />
             <div className="min-w-0 flex-1">
               <h2 className="font-heading text-lg font-bold uppercase leading-tight tracking-wider text-primary">{view === "log" ? "Change log" : "Ask Boogie"}</h2>
-              <p className="truncate text-xs text-muted-foreground">Fixes your data. Nothing changes until you tap Apply.</p>
+              <p className="truncate text-xs text-muted-foreground">Ask about money, or fix something.</p>
             </div>
             <button type="button" onClick={() => setOpen(false)} aria-label="Close Ask Boogie" className="flex size-11 items-center justify-center rounded-md text-muted-foreground hover:bg-white/5 hover:text-foreground md:size-8"><X className="size-5 md:size-4" /></button>
           </header>
@@ -154,6 +183,12 @@ function AskBoogieInner() {
           <div className="flex-1 overflow-y-auto px-4 py-4 text-sm">
             {view === "topics" && (
               <div className="space-y-5">
+                <div>
+                  <h3 className="mb-2 font-heading text-[0.8125rem] font-semibold uppercase tracking-wider text-muted-foreground">What's possible</h3>
+                  <div className="flex flex-wrap gap-2">
+                    {QUESTIONS.map((c) => <button key={c} type="button" onClick={() => send(c)} className="rounded-md border border-border px-3 py-1.5 text-left text-xs font-semibold hover:border-primary hover:text-primary">{c}</button>)}
+                  </div>
+                </div>
                 {topics === null && <p className="flex items-center gap-2 text-muted-foreground"><Spinner /> Looking at this page…</p>}
                 {topics && topics.length > 0 && (
                   <div>
@@ -181,24 +216,30 @@ function AskBoogieInner() {
                   {msgs.length > 0 && <button type="button" onClick={() => setView("chat")} className="text-primary underline underline-offset-2">Back to this chat</button>}
                   <button type="button" onClick={() => setView("log")} className="flex items-center gap-1 text-primary underline underline-offset-2"><History className="size-3.5" />Change log</button>
                 </div>
-                <p className="text-xs leading-relaxed text-muted-foreground">Boogie can fix bills, ledger categories, receipts, trip miles and hours, and balances. It can't move money, delete anything, or change venue or investor terms.</p>
+                <p className="text-xs leading-relaxed text-muted-foreground">Answers use the same numbers as your Plan page. Boogie can also fix bills, ledger categories, receipts, trip miles and hours, and balances. Nothing changes until you tap Apply. It can't move money, delete anything, or change venue or investor terms.</p>
               </div>
             )}
 
             {view === "chat" && (
               <div className="space-y-3">
-                {msgs.length === 0 && <p className="text-muted-foreground">Tell me what's wrong, like "Extra Space already charged on the 26th".</p>}
+                {msgs.length === 0 && <p className="text-muted-foreground">Ask what you can afford, or tell me what's wrong, like "Extra Space already charged on the 26th".</p>}
                 {msgs.map((m, i) => m.from === "jordan" ? (
                   <p key={i} className="ml-auto w-fit max-w-[85%] whitespace-pre-wrap rounded-xl rounded-br-sm bg-gold px-3 py-2 text-[#121212]">{m.text}</p>
                 ) : (
                   <div key={i} className="max-w-[92%] space-y-2">
                     {m.text && <p className="whitespace-pre-wrap rounded-xl rounded-bl-sm bg-card px-3 py-2">{m.text}</p>}
+                    {m.sums && (
+                      <div className="rounded-xl border border-border bg-card px-3 py-2 text-[0.8125rem]">
+                        {m.sums.lines.map((l, k) => <div key={k} className="flex justify-between gap-3 py-0.5"><span>{l.label}</span><span className="tabular-nums">{dollarsCents(l.amount)}</span></div>)}
+                        <div className="mt-1 flex justify-between gap-3 border-t border-border pt-1 font-bold"><span>Total</span><span className="tabular-nums">{dollarsCents(m.sums.total)}</span></div>
+                      </div>
+                    )}
                     {m.changes && m.changes.length > 0 && <ChangeCard m={m} onApply={() => applyAt(i)} onCancel={() => patch(i, { state: "cancelled" })} onUndo={() => undoAt(i)} />}
                     {m.skipped && m.skipped.length > 0 && <p className="px-1 text-xs text-muted-foreground">Left out: {m.skipped.join("; ")}.</p>}
                     {m.error && <p className="px-1 text-xs text-destructive">{m.error}</p>}
                   </div>
                 ))}
-                {busy && <p className="flex items-center gap-2 text-muted-foreground"><Spinner /> Boogie is checking the records…</p>}
+                {busy && <p className="flex items-center gap-2 text-muted-foreground"><Spinner /> Boogie is checking the numbers…</p>}
                 <div ref={end} />
               </div>
             )}
@@ -226,7 +267,7 @@ function AskBoogieInner() {
 
           {view !== "log" && (
             <form onSubmit={(e) => { e.preventDefault(); send(text) }} className="flex items-end gap-2 border-t border-border p-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] md:pb-3">
-              <textarea ref={input} value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder="Type a fix…"
+              <textarea ref={input} value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder="Ask or type a fix…"
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(text) } }}
                 className="max-h-32 min-h-10 flex-1 resize-none rounded-lg border border-border bg-[#1c1c1c] px-3 py-2 text-base outline-none focus:border-primary md:text-sm" />
               <button type="submit" disabled={busy || !text.trim()} aria-label="Send" className="bg-gold flex size-10 shrink-0 items-center justify-center rounded-full text-[#121212] disabled:opacity-40"><ArrowUp className="size-5" /></button>

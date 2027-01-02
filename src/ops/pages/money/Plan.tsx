@@ -1,250 +1,291 @@
+// Plan: what's available, what to pay, what to restock, and the next 8 weeks. The first Money page.
 import { useMemo, useState } from "react"
-import { ArrowDown, ArrowUp, AlertTriangle, CircleCheck, Info, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react"
+import { Link } from "react-router-dom"
+import { ChevronDown, MessageSquare, Pencil, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { useData } from "@/ops/lib/api"
-import { addDays, longDate, shortDate, today } from "@/ops/lib/format"
-import { payBill, usd, type MoneyData } from "@/ops/lib/money"
-import { useMoney } from "@/ops/lib/moneyUi"
-import { buildPlan, candidates, promoPace, readPlan, recentBillPayments, savePlan, undoBillPayment, type PlanItem, type PlanSettings } from "@/ops/lib/plan"
-import { DatePicker } from "@/ops/components/DatePicker"
-import { LoadError } from "@/ops/Layout"
-import { Badge } from "@/ops/ui/badge"
+import { askBoogie } from "@/ops/lib/askBoogie"
+import { addDays, daysBetween, hoursSince, plural, shortDate, today, when } from "@/ops/lib/format"
+import { markCleared, overview, payBill, undoPayBill, usd, type Bill, type Held } from "@/ops/lib/money"
+import { tone, useMoney } from "@/ops/lib/moneyUi"
+import { p } from "@/ops/lib/paths"
+import { buildPlan, readPlan, savePlan, undoBillPayment, type PlanItem } from "@/ops/lib/plan"
+import { isDue, loadRestock, type Restock, type Visit } from "@/ops/lib/restock"
+import { healthScore } from "@/ops/lib/score"
+import { TextLink } from "@/ops/components/TextLink"
 import { Button } from "@/ops/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/ops/ui/card"
 import { Checkbox } from "@/ops/ui/checkbox"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/ops/ui/dialog"
-import { Input } from "@/ops/ui/input"
-import { Label } from "@/ops/ui/label"
-import { Skeleton } from "@/ops/ui/skeleton"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/ops/ui/collapsible"
 import { Spinner } from "@/ops/ui/spinner"
-import { ToggleGroup, ToggleGroupItem } from "@/ops/ui/toggle-group"
+import { Bar } from "./parts"
+import { RulesDialog } from "./Rules"
+import { BooksChecklist, FixedCosts } from "./widgets"
 
-const HINT: Record<PlanItem["kind"], string> = {
-  must: "Must pay · never cut",
-  setaside: "Already set aside · doesn't touch free cash",
-  card: "Charged to a card · shows up on that card's bill",
-  paydown: "Safe amount: keeps free cash at your floor now and in every week ahead",
-}
+const why = (e: unknown) => ({ description: e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e) })
+const big = "font-heading text-xl font-bold tabular-nums"
 
 export default function Plan() {
   const { d, reload } = useMoney()
-  const pays = useData(recentBillPayments, [d])
-  const [low, setLow] = useState(false)
+  const restock = useData(() => loadRestock(d), [d])
   const [editing, setEditing] = useState(false)
-  const [busy, setBusy] = useState<string | null>(null)
   const plan = useMemo(() => readPlan(d), [d])
-  const res = useMemo(() => pays.data ? buildPlan(d, plan, pays.data, low ? 0.8 : 1) : null, [d, plan, pays.data, low])
-
-  if (pays.error) return <LoadError message={pays.error} retry={pays.reload} />
-  if (!res) return <div className="grid grid-cols-1 gap-4 lg:grid-cols-5"><Skeleton className="shimmer h-80 rounded-xl lg:col-span-3" /><Skeleton className="shimmer h-80 rounded-xl lg:col-span-2" /></div>
-
-  const now = res.weeks[0]
-  const thisWeek = [...now.items, ...now.paydowns].sort((a, b) => Number(!!a.paid) - Number(!!b.paid) || a.due.localeCompare(b.due))
-  const worst = res.weeks.reduce((a, w) => (w.freeAfter - w.floor < a.freeAfter - a.floor ? w : a), res.weeks[0])
-  const last = res.weeks[res.weeks.length - 1]
-  const acct = new Map(d.accounts.map((a) => [a.id, a]))
-
-  const tick = async (x: PlanItem, on: boolean) => {
-    setBusy(x.key)
-    try {
-      if (x.kind === "paydown") {
-        const paid = on
-          ? [...plan.paid, { key: x.key, account_id: x.account!.id, amount: x.amount, paid_on: today() }]
-          : plan.paid.filter((p) => p.key !== x.key)
-        await savePlan(d, { ...plan, paid })
-      } else if (on && x.bill) await payBill({ ...x.bill, next_due: x.due }, x.amount)
-      else if (!on && x.payment) await undoBillPayment(x.payment)
-      await reload()
-      if (on) toast.success(`${x.what} marked paid`, { description: x.kind === "paydown" ? "Comes off the card balance now. Free cash catches up when Mercury shows it." : "Moved to its next due date." })
-    } catch (e) { toast.error("Couldn't save", { description: e instanceof Error ? e.message : String(e) }) }
-    finally { setBusy(null) }
-  }
-
+  const auto = useMemo(() => buildPlan(d, plan), [d, plan])
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
-        <Card className="self-start lg:col-span-3 lg:self-stretch">
-          <CardHeader>
-            <CardTitle>This week · Fri {shortDate(now.friday)}</CardTitle>
-            <CardDescription>Pay these and tick them off. The plan is worked out again from your real balance every time Mercury syncs, so if sales come in light, Friday's paydown gets smaller by itself.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-1 flex-col divide-y">
-            {!thisWeek.length && <p className="py-3 text-sm text-muted-foreground">Nothing due and no safe paydown this week. Hold the cash.</p>}
-            {thisWeek.map((x) => (
-              <label key={x.key} className="flex cursor-pointer items-center gap-3 py-3">
-                {busy === x.key ? <Spinner className="size-5 text-primary" /> : <Checkbox className="size-5" checked={!!x.paid} disabled={!!busy || (x.paid && x.kind !== "paydown" && !x.payment)} onCheckedChange={(c) => tick(x, !!c)} aria-label={`Mark ${x.what} paid`} />}
-                <div className={cn("min-w-0 flex-1", x.paid && "line-through opacity-50")}>
-                  <p className="text-sm font-semibold">{x.what}{x.kind !== "paydown" && <span className="font-normal text-muted-foreground"> · {x.due < today() ? <span className="text-destructive">was due {longDate(x.due)}</span> : longDate(x.due)}</span>}</p>
-                  <p className="text-xs text-muted-foreground">{x.paid ? `Paid ${longDate(x.paidOn!)}` : HINT[x.kind]}{x.bill?.autopay && !x.paid ? " · autopay" : ""}</p>
-                </div>
-                <span className={cn("font-heading text-lg font-bold tabular-nums", x.kind === "paydown" && "text-gold", x.kind === "card" && "text-muted-foreground")}>{usd(x.amount)}</span>
-              </label>
-            ))}
-            <p className="mt-auto pt-3 text-sm">Free cash after Friday: <b className={cn(now.under ? "text-destructive" : "text-gold")}>{usd(now.freeAfter)}</b> <span className="text-muted-foreground">(floor {usd(now.floor, false)})</span></p>
-          </CardContent>
-        </Card>
-
-        <Card className="self-start lg:col-span-2">
-          <CardHeader>
-            <CardTitle>The rules</CardTitle>
-            <CardDescription>Change any of them and the plan reworks itself.</CardDescription>
-            <CardAction><Button size="sm" variant="outline" onClick={() => setEditing(true)}><Pencil /> Edit</Button></CardAction>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            <ol className="list-decimal space-y-2 pl-5">
-              <li><b>Must-pays first, never cut:</b> every bill on <span className="whitespace-nowrap">Bills & debt</span>. Sales tax, commissions and the investor pool come out of what's set aside.</li>
-              <li><b>Keep free cash at the floor:</b> <span className="text-gold font-semibold">{usd(d.settings.free_cash_floor, false)}</span>
-                {plan.steps.filter((s) => s.from > today()).map((s) => <span key={s.from}>, then <span className="text-gold font-semibold">{usd(s.floor, false)}</span> from {shortDate(s.from)}</span>)}.</li>
-              <li><b>Then pay down, in this order, on Fridays:</b>
-                <ol className="mt-1.5 space-y-1.5">
-                  {plan.targets.map((tg, i) => {
-                    const a = acct.get(tg.account_id)
-                    if (!a) return null
-                    const pp = promoPace(a, now.balances[tg.account_id] ?? a.balance ?? 0, tg.carry)
-                    return (
-                      <li key={tg.account_id} className="flex gap-2">
-                        <span className="text-gold font-heading font-bold">{i + 1}.</span>
-                        <span><b>{a.name}</b> down to {tg.carry ? usd(tg.carry, false) : "$0"}{i > 0 && <span className="text-muted-foreground"> (keeps {usd(plan.cushion, false)} above the floor)</span>}
-                          {pp && <span className="block text-xs text-muted-foreground">{a.rate_note ?? "0% promo"} · needs about {usd(pp.perMonth, false)}/mo to get there in time</span>}</span>
-                      </li>
-                    )
-                  })}
-                  {!plan.targets.length && <li className="text-muted-foreground">No cards picked. Tap Edit.</li>}
-                </ol>
-              </li>
-            </ol>
-            <div className="space-y-1 rounded-lg bg-secondary/50 p-3 text-xs text-muted-foreground">
-              <p className="flex gap-2"><RefreshCw className="mt-0.5 size-3.5 shrink-0" />Worked out from your last 8 weeks:</p>
-              <p className="pl-5.5">Cash in <b className="text-foreground">{usd(res.pace.cashIn, false)}/wk</b> · tax and commissions set aside <b className="text-foreground">{usd(res.pace.setAside, false)}/wk</b> · everyday spending <b className="text-foreground">{usd(res.pace.spend, false)}/wk</b>{plan.spend !== null && " (your number)"}</p>
-            </div>
-          </CardContent>
-        </Card>
+    <div className="space-y-5">
+      <div className="grid grid-cols-1 items-center gap-3 md:grid-cols-[1fr_1fr] xl:grid-cols-[1fr_1fr_1.2fr] xl:gap-5">
+        <Link to={p("/money/drop")} className="bg-gold flex items-center gap-4 rounded-xl px-5 py-3.5 text-[#121212] hover:brightness-105">
+          <Upload className="size-5 shrink-0" /><span><span className="block font-heading text-lg font-bold uppercase leading-tight">Drop files</span><span className="block text-xs">Several at once, any day of the month</span></span>
+        </Link>
+        <button type="button" onClick={() => askBoogie()} className="flex items-center gap-4 rounded-xl border border-primary px-5 py-3.5 text-left normal-case tracking-normal hover:bg-primary/5">
+          <MessageSquare className="size-5 shrink-0 text-primary" /><span><span className="block font-sans text-sm font-semibold">Ask Boogie what is possible</span><span className="block text-xs text-muted-foreground">Spending, restock runs, paying down debt</span></span>
+        </button>
+        <Freshness />
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Next 8 weeks</CardTitle>
-          <CardDescription>
-            {worst.under
-              ? <span className="text-destructive">Free cash dips to {usd(worst.freeAfter)} the week of {shortDate(worst.friday)}, under the {usd(worst.floor, false)} floor. No paydowns until it recovers.</span>
-              : <>Tightest week: {shortDate(worst.friday)}, with {usd(worst.freeAfter)} free ({usd(worst.freeAfter - worst.floor, false)} over the floor).</>}
-          </CardDescription>
-          <CardAction>
-            <ToggleGroup type="single" size="sm" value={low ? "low" : "base"} onValueChange={(v) => v && setLow(v === "low")} className="rounded-lg border p-0.5">
-              <ToggleGroupItem value="base" className="h-8 px-2.5">Usual sales</ToggleGroupItem>
-              <ToggleGroupItem value="low" className="h-8 px-2.5">Sales 20% low</ToggleGroupItem>
-            </ToggleGroup>
-          </CardAction>
-        </CardHeader>
-        <CardContent className="overflow-x-auto">
-          <table className="w-full min-w-[680px] text-sm">
-            <thead><tr className="text-left text-2xs uppercase tracking-widest text-primary">
-              {["Friday", "Cash in (est)", "Must-pays", "Paydowns", "Free cash after", ""].map((h) => <th key={h} className="pb-2 font-bold">{h}</th>)}
-            </tr></thead>
-            <tbody className="divide-y">
-              {res.weeks.map((w, i) => (
-                <tr key={w.friday} className={cn(i === 0 && "bg-secondary/40")}>
-                  <td className="py-2.5 font-semibold">{shortDate(w.friday)}{i === 0 && <span className="ml-2 text-xs text-muted-foreground">This week</span>}</td>
-                  <td className="tabular-nums text-success">+{usd(w.cashIn, false)}</td>
-                  <td className="tabular-nums" title={w.items.filter((x) => x.kind === "must").map((x) => `${x.what} ${usd(x.amount)}`).join("\n")}>{w.mustOut ? `−${usd(w.mustOut, false)}` : "—"}</td>
-                  <td className="tabular-nums text-gold">{w.paydowns.length ? w.paydowns.map((p) => <span key={p.key} className="block">−{usd(p.amount, false)} <span className="text-xs text-muted-foreground">{p.account?.name.split(" ").slice(0, 2).join(" ")}</span></span>) : "—"}</td>
-                  <td className={cn("font-heading text-base font-bold tabular-nums", w.under && "text-destructive")}>{usd(w.freeAfter, false)}<span className="ml-1 text-xs font-normal text-muted-foreground">/ {usd(w.floor, false)}</span></td>
-                  <td>{w.under ? <Badge className="bg-destructive/15 text-destructive"><AlertTriangle className="size-3" /> Under floor</Badge> : <CircleCheck className="size-4 text-success" />}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="mt-3 flex items-start gap-2 text-xs text-muted-foreground"><Info className="mt-0.5 size-3.5 shrink-0" />
-            <span>After 8 weeks: {plan.targets.map((tg) => `${acct.get(tg.account_id)?.name ?? "Card"} ${usd(last.balances[tg.account_id] ?? 0, false)}`).join(" · ") || "no cards picked"}.
-              Cash in is an estimate from your average; each week's real payouts replace it as they land. Hover a must-pays number to see what's in it.</span></p>
-        </CardContent>
-      </Card>
-
-      {editing && <RulesDialog d={d} plan={plan} spendAuto={res.pace.spendAuto} onClose={() => setEditing(false)} onSaved={async () => { setEditing(false); await reload() }} />}
+      <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-2 xl:grid-cols-3">
+        <div className="space-y-5"><Available onRules={() => setEditing(true)} /></div>
+        <Pay paydowns={auto.weeks[0].paydowns} />
+        <RestockCard r={restock.data} error={restock.error} />
+      </div>
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-5">
+        <Weeks />
+        <Health />
+      </div>
+      {editing && <RulesDialog d={d} plan={plan} spendAuto={auto.pace.spendAuto} minis={restock.data?.minis ?? []} onClose={() => setEditing(false)} onSaved={async () => { setEditing(false); await reload() }} />}
     </div>
   )
 }
 
-function RulesDialog({ d, plan, spendAuto, onClose, onSaved }: { d: MoneyData; plan: PlanSettings; spendAuto: number; onClose: () => void; onSaved: () => Promise<void> }) {
-    const [floor, setFloor] = useState(String(d.settings.free_cash_floor))
-    const [steps, setSteps] = useState(plan.steps.map((s) => ({ from: s.from, floor: String(s.floor) })))
-    const [cushion, setCushion] = useState(String(plan.cushion))
-    const [spend, setSpend] = useState(plan.spend === null ? "" : String(plan.spend))
-    const [targets, setTargets] = useState(plan.targets.map((t) => ({ account_id: t.account_id, carry: String(t.carry) })))
-    const [saving, setSaving] = useState(false)
-    const pickable = [...candidates(d.accounts), ...d.accounts.filter((a) => a.kind === "card" && a.credit_limit && !(a.balance && a.balance > 0))]
-      .filter((a) => !targets.some((t) => t.account_id === a.id))
-    const move = (i: number, by: number) => { const x = [...targets]; const [it] = x.splice(i, 1); x.splice(i + by, 0, it); setTargets(x) }
-    const num = (s: string) => Math.max(0, Number(s.replace(/[$,]/g, "")) || 0)
-    const save = async () => {
-      setSaving(true)
-      try {
-        await savePlan(d, {
-          ...plan,
-          steps: steps.filter((s) => s.from).map((s) => ({ from: s.from, floor: num(s.floor) })),
-          cushion: num(cushion),
-          spend: spend.trim() === "" ? null : num(spend),
-          targets: targets.map((t) => ({ account_id: t.account_id, carry: num(t.carry) })),
-        }, num(floor))
-        await onSaved()
-        toast.success("Plan updated")
-      } catch (e) { toast.error("Couldn't save", { description: e instanceof Error ? e.message : String(e) }) }
-      finally { setSaving(false) }
-    }
-    return (
-      <Dialog open onOpenChange={(o) => !o && onClose()}>
-        <DialogContent className="max-h-[90svh] overflow-y-auto">
-          <DialogHeader><DialogTitle>Plan rules</DialogTitle><DialogDescription>Paydowns go to the first card until it's at its carry, then the next.</DialogDescription></DialogHeader>
-          <div className="grid gap-5">
-            <div className="grid gap-2">
-              <Label htmlFor="p-floor">Free cash floor</Label>
-              <Input id="p-floor" inputMode="decimal" value={floor} onChange={(e) => setFloor(e.target.value)} />
-              {steps.map((s, i) => (
-                <div key={i} className="flex flex-wrap items-center gap-2 text-sm">
-                  <span className="text-muted-foreground">Change to</span>
-                  <Input aria-label="New floor" inputMode="decimal" className="w-28" value={s.floor} onChange={(e) => setSteps(steps.map((x, j) => (j === i ? { ...x, floor: e.target.value } : x)))} />
-                  <span className="text-muted-foreground">from</span>
-                  <DatePicker label="Starting" value={s.from} min={today()} onChange={(v) => setSteps(steps.map((x, j) => (j === i ? { ...x, from: v } : x)))} />
-                  <Button size="icon" variant="ghost" aria-label="Remove" onClick={() => setSteps(steps.filter((_, j) => j !== i))}><Trash2 /></Button>
-                </div>
+/** Where every number came from and when, so old data can't pass for new. */
+function Freshness() {
+  const { d } = useMoney()
+  const t = today()
+  const sync = d.accounts.filter((a) => a.feed === "mercury" && a.balance_updated_at).map((a) => a.balance_updated_at!).sort().pop()
+  const sales = d.sales.map((s) => s.updated_at).sort().pop()
+  const late = (ts?: string) => !ts || hoursSince(ts) > 6
+  const cards = d.accounts.filter((a) => a.feed !== "mercury" && a.kind === "card" && a.balance !== 0)
+  const todo = d.updates.length + d.receipts.filter((r) => r.status === "review").length
+  return (
+    <div className="text-xs leading-relaxed text-muted-foreground md:col-span-2 xl:col-span-1">
+      <p>
+        <span className={cn(late(sync) && "text-warning")}>Mercury: {sync ? when(sync) : "not synced yet"}.</span>{" "}
+        <span className={cn(late(sales) && "text-warning")}>Sales: {sales ? when(sales) : "not synced yet"}.</span>{" "}
+        {cards.map((a) => {
+          const typed = a.balance_source !== "statement" && a.balance !== null
+          const old = typed || !a.balance_as_of || daysBetween(a.balance_as_of, t) > 35
+          return <span key={a.id} className={cn(old && "text-warning")}>{a.name}: {a.balance_as_of ? `${typed ? "typed " : ""}${shortDate(a.balance_as_of)}` : "no balance"}. </span>
+        })}
+      </p>
+      {todo > 0 && <TextLink to="/money/check">{plural(todo, "update")} to check off</TextLink>}
+    </div>
+  )
+}
+
+function Line({ label, sub, amount, children }: { label: React.ReactNode; sub?: React.ReactNode; amount: string; children?: React.ReactNode }) {
+  return <div className="py-3"><div className="flex items-baseline justify-between gap-3"><span className="text-sm font-semibold">{label}</span><span className="text-sm font-semibold tabular-nums">{amount}</span></div>{sub && <div className="text-xs text-muted-foreground">{sub}</div>}{children}</div>
+}
+const names = (xs: string[]) => [...new Set(xs)].join(", ")
+
+function Available({ onRules }: { onRules: () => void }) {
+  const { d, reload } = useMoney()
+  const o = overview(d)
+  const t = today()
+  const end = shortDate(addDays(t, 14))
+  const next = readPlan(d).steps.filter((s) => s.from > t && s.floor !== o.floor).sort((a, b) => a.from.localeCompare(b.from))[0]
+  const parts: [string, number, string?][] = [
+    ["Sales tax collected", o.salesTax, `Since ${shortDate(o.taxFrom)}`],
+    ...o.commDue.map((b): [string, number] => [b.name, b.amount ?? 0]),
+    ["Commissions so far this month", o.commSoFar], ["Investor pool", o.investorPool], ["Restocker pay", o.teamOwed],
+  ]
+  const clear = async (h: Held) => { try { await markCleared(d, h); await reload() } catch (e) { toast.error("Couldn't save", why(e)) } }
+  return (
+    <Card>
+      <CardHeader><CardTitle>Available</CardTitle><CardAction><Button size="sm" variant="ghost" onClick={onRules}><Pencil /> Rules</Button></CardAction></CardHeader>
+      <CardContent className="divide-y">
+        <Line label="In Mercury" sub={o.lastSync ? `Bank, ${when(o.lastSync)}` : "Press Sync to load it"} amount={usd(o.cash)} />
+        <Line label="Not yours yet" amount={`−${usd(o.setAside)}`}>
+          <Collapsible>
+            <CollapsibleTrigger className="group flex items-center gap-1 text-xs font-semibold normal-case tracking-normal text-primary">What's in this <ChevronDown className="size-3.5 transition-transform group-data-[state=open]:rotate-180" /></CollapsibleTrigger>
+            <CollapsibleContent className="mt-2 space-y-1.5 text-xs text-muted-foreground">
+              {parts.filter(([, v]) => v >= 0.005).map(([l, v, s]) => <div key={l} className="flex justify-between gap-3"><span>{l}{s && `. ${s}`}</span><span className="tabular-nums">{usd(v)}</span></div>)}
+              {d.held.map((h) => (
+                <div key={h.key} className="flex justify-between gap-3"><span>{h.name}, paid {shortDate(h.paid_on)}, not cleared. <button type="button" className="font-semibold normal-case tracking-normal text-primary underline underline-offset-2" onClick={() => clear(h)}>It cleared</button></span><span className="tabular-nums">{usd(h.amount)}</span></div>
               ))}
-              <Button size="sm" variant="outline" className="justify-self-start" onClick={() => setSteps([...steps, { from: addDays(today(), 30), floor: floor }])}><Plus /> Change the floor later</Button>
-            </div>
+            </CollapsibleContent>
+          </Collapsible>
+        </Line>
+        <Line label={`Bills due by ${end}`} sub={o.soon.length ? names(o.soon.map((b) => b.name)) : "None"} amount={`−${usd(o.billsSoon)}`} />
+        <Line label="Floor" sub={`Your rule.${next ? ` Goes to ${usd(next.floor, false)} on ${shortDate(next.from)}` : ""}`} amount={`−${usd(o.floor)}`} />
+        <div className="flex items-end justify-between gap-3 border-t-2 border-foreground/40! pt-3">
+          <span className="text-sm font-semibold">{o.safe < 0 ? "Short of your floor" : "Safe to spend now"}</span>
+          <span className={cn("font-heading text-3xl font-extrabold tabular-nums", o.safe < 0 ? "text-destructive" : "text-gold")}>{usd(Math.abs(o.safe))}</span>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
 
-            <div className="grid gap-2">
-              <Label>Pay down, in this order</Label>
-              {targets.map((t, i) => {
-                const a = d.accounts.find((x) => x.id === t.account_id)
-                return (
-                  <div key={t.account_id} className="flex items-center gap-2 rounded-lg border p-2 text-sm">
-                    <span className="text-gold font-heading font-bold">{i + 1}.</span>
-                    <div className="min-w-0 flex-1"><p className="truncate font-semibold">{a?.name}</p><p className="text-xs text-muted-foreground">{[a?.balance !== null && a?.balance !== undefined && `Owes ${usd(a.balance, false)}`, a?.rate_note].filter(Boolean).join(" · ")}</p></div>
-                    <Label className="sr-only" htmlFor={`c-${t.account_id}`}>Carry</Label>
-                    <span className="text-xs text-muted-foreground">down to</span>
-                    <Input id={`c-${t.account_id}`} inputMode="decimal" className="w-20" value={t.carry} onChange={(e) => setTargets(targets.map((x, j) => (j === i ? { ...x, carry: e.target.value } : x)))} />
-                    <Button size="icon" variant="ghost" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp /></Button>
-                    <Button size="icon" variant="ghost" aria-label="Move down" disabled={i === targets.length - 1} onClick={() => move(i, 1)}><ArrowDown /></Button>
-                    <Button size="icon" variant="ghost" aria-label="Remove" onClick={() => setTargets(targets.filter((_, j) => j !== i))}><Trash2 /></Button>
-                  </div>
-                )
-              })}
-              {pickable.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {pickable.map((a) => <Button key={a.id} size="sm" variant="outline" onClick={() => setTargets([...targets, { account_id: a.id, carry: "0" }])}><Plus /> {a.name}</Button>)}
-                </div>
-              )}
-              <p className="text-xs text-muted-foreground">Cards with interest should usually go first. Of the 0% cards, pay the one whose promo ends soonest first.</p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="grid gap-1.5"><Label htmlFor="p-cush">Cushion before card 2+</Label><Input id="p-cush" inputMode="decimal" value={cushion} onChange={(e) => setCushion(e.target.value)} /></div>
-              <div className="grid gap-1.5"><Label htmlFor="p-spend">Everyday spending / wk</Label><Input id="p-spend" inputMode="decimal" value={spend} placeholder={`Auto: ${usd(spendAuto, false)}`} onChange={(e) => setSpend(e.target.value)} /></div>
-            </div>
-            <p className="-mt-3 text-xs text-muted-foreground">Leave spending blank to use the last 8 weeks of stock and costs paid from Mercury.</p>
-          </div>
-          <DialogFooter><Button disabled={saving} onClick={save}>{saving && <Spinner />} Save</Button></DialogFooter>
-        </DialogContent>
-      </Dialog>
-    )
+const SOON = 21
+function Pay({ paydowns }: { paydowns: PlanItem[] }) {
+  const { d, reload } = useMoney()
+  const [busy, setBusy] = useState<string | null>(null)
+  const plan = readPlan(d)
+  const t = today()
+  const due = d.bills.filter((b) => b.active && b.next_due <= addDays(t, SOON) && b.amount !== 0).sort((a, b) => a.next_due.localeCompare(b.next_due))
+  const mine = due.filter((b) => !b.autopay), auto = due.filter((b) => b.autopay && (d.accounts.find((a) => a.id === b.account_id)?.kind !== "card"))
+  const later = d.bills.filter((b) => b.active && !b.autopay && b.amount && b.next_due > addDays(t, SOON) && b.next_due <= addDays(t, 45)).sort((a, b) => a.next_due.localeCompare(b.next_due))
+  const from = (b: Bill) => d.accounts.find((a) => a.id === b.account_id)
+  const act = async (key: string, run: () => Promise<unknown>, said?: string, undo?: () => Promise<unknown>) => {
+    setBusy(key)
+    try { await run(); await reload(); if (said) toast.success(said, undo && { action: { label: "Undo", onClick: async () => { await undo().catch((e) => toast.error("Couldn't undo", why(e))); await reload() } } }) }
+    catch (e) { toast.error("Couldn't save", why(e)) }
+    finally { setBusy(null) }
   }
+  const sub = (b: Bill) => {
+    const a = from(b)
+    return <>{b.next_due < t ? <span className="text-destructive">Was due {shortDate(b.next_due)}</span> : `By ${shortDate(b.next_due)}`}.{" "}
+      {["tax", "commission", "investor"].includes(b.kind) ? "Already set aside" : a?.kind === "card" ? `Charge it to ${a.name}` : b.next_due <= addDays(t, 14) ? "Already taken out" : "Not taken out yet"}{b.amount_is_estimate && !b.live ? ". Estimate" : ""}</>
+  }
+  const tickPaydown = (x: PlanItem, on: boolean) => act(x.key, () => savePlan(d, { ...plan, paid: on ? [...plan.paid, { key: x.key, account_id: x.account!.id, amount: x.amount, paid_on: today() }] : plan.paid.filter((q) => q.key !== x.key) }), on ? "Counted. The card's balance drops now" : undefined)
+  return (
+    <Card>
+      <CardHeader><CardTitle>Pay</CardTitle><CardAction className="text-xs text-muted-foreground">Tick when paid</CardAction></CardHeader>
+      <CardContent>
+        <div className="divide-y">
+          {!mine.length && <p className="pb-3 text-sm text-muted-foreground">Nothing to pay by hand in the next {SOON} days.</p>}
+          {mine.map((b) => (
+            <label key={b.id} className="flex cursor-pointer items-center gap-3 py-2.5 first:pt-0">
+              {busy === b.id ? <Spinner className="size-5 text-primary" /> : <Checkbox className="size-5" checked={false} disabled={!!busy} aria-label={`Mark ${b.name} paid`} onCheckedChange={(c) => c && act(b.id, () => payBill(b, b.amount), `${b.name} marked paid`, () => undoPayBill(b))} />}
+              <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{b.name}</span><span className="block text-xs text-muted-foreground">{sub(b)}</span></span>
+              <span className="text-sm font-semibold tabular-nums">{b.amount === null ? "Varies" : usd(b.amount)}</span>
+            </label>
+          ))}
+          {paydowns.map((x) => (
+            <label key={x.key} className="flex cursor-pointer items-center gap-3 py-2.5">
+              {busy === x.key ? <Spinner className="size-5 text-primary" /> : <Checkbox className="size-5" checked={!!x.paid} disabled={!!busy} aria-label={`Mark ${x.what} paid`} onCheckedChange={(c) => tickPaydown(x, !!c)} />}
+              <span className={cn("min-w-0 flex-1", x.paid && "line-through opacity-50")}><span className="block text-sm font-semibold">{x.what}</span><span className="block text-xs text-muted-foreground">Optional. Every week ahead stays over your floor</span></span>
+              <span className="text-sm font-semibold tabular-nums text-gold">{usd(x.amount)}</span>
+            </label>
+          ))}
+          {d.held.map((h) => (
+            <div key={h.key} className="flex items-center gap-3 py-2.5 opacity-70">
+              <Checkbox className="size-5" checked disabled={!!busy} aria-label={`${h.name} isn't paid`} onCheckedChange={() => act(h.key, () => undoBillPayment(h), `${h.name} put back`)} />
+              <span className="min-w-0 flex-1"><span className="block text-sm font-semibold line-through">{h.name}</span><span className="block text-xs text-muted-foreground">Paid {shortDate(h.paid_on)}. Held until Mercury shows it</span></span>
+              <span className="text-sm tabular-nums">{usd(h.amount)}</span>
+            </div>
+          ))}
+        </div>
+        <div className="mt-3 space-y-1 text-xs text-muted-foreground">
+          {auto.length > 0 && <p><b className="text-foreground">Pays itself:</b> {auto.map((b) => `${b.name} ${b.amount === null ? "" : `${usd(b.amount)} `}on ${shortDate(b.next_due)}`).join(", ")}.</p>}
+          {later.length > 0 && <p><b className="text-foreground">Later:</b> {later.map((b) => `${b.name} ${usd(b.amount)}, ${b.amount_is_estimate ? "around " : ""}${shortDate(b.next_due)}`).join("; ")}.</p>}
+          {d.teamOwed > 0 && <p><b className="text-foreground">Restocker pay:</b> {usd(d.teamOwed)} owed. <TextLink to="/trips">Open Trips</TextLink></p>}
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+const usual = (v: Visit) => `${v.set ? "Your rule is" : "You go about"} every ${v.every === 1 ? "day" : `${v.every} days`}${v.last ? `, last ${shortDate(v.last)}` : ""}`
+function RestockCard({ r, error }: { r: Restock | null; error: string | null }) {
+  const { d } = useMoney()
+  const o = overview(d)
+  const t = today()
+  if (!r) return <Card><CardHeader><CardTitle>Restock</CardTitle></CardHeader><CardContent>{error ? <p className="text-sm text-destructive">{error}</p> : <p className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner /> Working out what sold</p>}</CardContent></Card>
+  const due = r.minis.filter((v) => isDue(v, t)), next = r.minis.filter((v) => !isDue(v, t))
+  const total = due.reduce((s, v) => s + v.cost, 0) + r.nicotineCost
+  const after = o.safe - total
+  const noPrice = r.nicotine.filter((l) => l.line === null).length
+  return (
+    <Card className="md:max-xl:col-span-2">
+      <CardHeader>
+        <CardTitle>Restock</CardTitle>
+        <CardDescription className={cn(total > 0 && after < 0 && "text-warning")}>{!total ? "Nothing is due. Hold the cash." : after >= 0 ? `Only what sold since the last refill. Leaves ${usd(after)} safe to spend.` : o.safe > 0 ? `That's ${usd(-after)} more than is safe. Buy the fastest sellers first.` : "Nothing is safe to spend right now. Use what's in storage first."}</CardDescription>
+        {total > 0 && <CardAction className={big}>Up to {usd(total)}</CardAction>}
+      </CardHeader>
+      <CardContent className="divide-y">
+        {due.map((v) => <Line key={v.id} label={v.name} sub={`${daysBetween(v.due!, t) > 0 ? `Due ${shortDate(v.due!)}` : "Due today"}. ${usual(v)}`} amount={usd(v.cost)} />)}
+        {r.nicotine.length > 0 && <Line label="Nicotine, under par" sub={r.nicotine.map((l) => `${l.name}, ${l.packs} ${l.packLabel}`).join("; ") + (noPrice ? `. ${noPrice} with no price yet` : "")} amount={usd(r.nicotineCost)} />}
+        <div className="space-y-1.5 pt-3 text-xs text-muted-foreground">
+          {next.filter((v) => v.every).length > 0 && <p><b className="text-foreground">Next:</b> {next.filter((v) => v.every).map((v) => `${v.name} ${v.due && v.due > t ? `around ${shortDate(v.due)}` : "when something sells"}`).join(", ")}.</p>}
+          {r.slow.length > 0 && <p><b className="text-foreground">Not buying:</b> {r.slow.map((x) => x.name).join(", ")}. None sold in 30 days.</p>}
+          {r.countStale && <p className="text-warning">Count storage first. {r.lastCount ? `The last count was ${shortDate(r.lastCount)}, before your latest trip.` : "It hasn't been counted yet."}</p>}
+          <p><TextLink to="/shopping">Open the shopping list</TextLink></p>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function Weeks() {
+  const { d } = useMoney()
+  const [low, setLow] = useState(false)
+  const plan = useMemo(() => readPlan(d), [d])
+  const res = useMemo(() => buildPlan(d, plan, low ? 0.8 : 1), [d, plan, low])
+  const ws = res.weeks
+  const sum = (k: "cashIn" | "out") => ws.reduce((s, w) => s + w[k], 0) + (k === "out" ? ws.reduce((s, w) => s + w.paydowns.filter((x) => !x.paid).reduce((a, x) => a + x.amount, 0), 0) : 0)
+  const worst = ws.reduce((a, w) => (w.freeAfter - w.floor < a.freeAfter - a.floor ? w : a), ws[0])
+  const max = Math.max(1, ...ws.flatMap((w) => [w.cashIn, w.out]))
+  const inn = sum("cashIn"), out = sum("out")
+  return (
+    <Card className="xl:col-span-3">
+      <CardHeader>
+        <CardTitle>Next 8 weeks</CardTitle>
+        <CardDescription className="text-sm text-foreground">
+          About {usd(inn, false)} comes in and {usd(out, false)} goes out{out > inn ? `, so you end ${usd(out - inn, false)} lower` : ""}.{" "}
+          {worst.under ? <span className="text-warning">The tightest week ends {shortDate(worst.friday)}, with {usd(worst.freeAfter, false)} free. Your floor is {usd(worst.floor, false)}.</span> : <>Every week stays over your floor. The tightest ends {shortDate(worst.friday)}, with {usd(worst.freeAfter, false)} free.</>}
+        </CardDescription>
+        <CardAction><Button size="sm" variant={low ? "default" : "outline"} aria-pressed={low} onClick={() => setLow(!low)}>Sales 20% low</Button></CardAction>
+      </CardHeader>
+      <CardContent>
+        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <span className="flex items-center gap-1.5"><span className="h-2 w-4 rounded-full bg-success" /> In, {usd(ws[1]?.cashIn ?? 0, false)} a week</span>
+          <span className="flex items-center gap-1.5"><span className="h-2 w-4 rounded-full bg-[#c8792b]" /> Out</span>
+          <span className="ml-auto">Left in Mercury</span>
+        </div>
+        <div className="divide-y">
+          {ws.map((w, i) => {
+            const top = [...new Map([...w.items].sort((a, b) => b.amount - a.amount).map((x) => [x.what, x])).values()].slice(0, 3)
+            return (
+              <div key={w.friday} className="grid grid-cols-[3.25rem_1fr_auto] items-center gap-3 py-2">
+                <span className="text-sm font-semibold">{shortDate(w.friday)}{i === 0 && <span className="block text-3xs font-normal text-muted-foreground">this week</span>}</span>
+                <div className="min-w-0 space-y-1">
+                  <div className="h-1.5 rounded-full bg-success" style={{ width: `${(w.cashIn / max) * 100}%` }} />
+                  <div className="h-1.5 rounded-full bg-[#c8792b]" style={{ width: `${(w.out / max) * 100}%` }} />
+                  <p className="truncate text-xs text-muted-foreground" title={[...w.items.map((x) => `${x.what} ${usd(x.amount)}`), `Stock and everyday ${usd(w.spend)}`].join("\n")}>Out {usd(w.out, false)}: {top.length ? top.map((x) => x.what).join(", ") : "stock only"}</p>
+                </div>
+                <span className={cn("text-right text-sm font-bold tabular-nums", w.under && "text-warning")}>{usd(w.bank, false)}</span>
+              </div>
+            )
+          })}
+        </div>
+        <p className="mt-3 text-xs text-muted-foreground">In is your average machine payouts over the last 8 weeks. Investor money isn't counted. Out is every dated bill, plus {usd(res.pace.spend, false)} a week to replace what sells and everyday costs. Amber means what's really yours falls under your floor. It's an estimate, worked out again after every drop.</p>
+      </CardContent>
+    </Card>
+  )
+}
+
+function Health() {
+  const { d, reload } = useMoney()
+  const score = healthScore(d)
+  return (
+    <Card className="xl:col-span-2">
+      <CardHeader><CardTitle>Health score</CardTitle><CardDescription>{score.band ? `${score.band}. ` : ""}Updates with the plan after every drop.</CardDescription>
+        <CardAction className="text-gold font-heading text-4xl font-extrabold leading-none">{score.total ?? "—"}</CardAction></CardHeader>
+      <CardContent className="space-y-3">
+        {score.areas.map((a) => (
+          <div key={a.key} className="space-y-1">
+            <div className="flex justify-between text-sm"><span className="font-medium">{a.area}</span><span className="tabular-nums text-muted-foreground">{a.score === null ? "—" : `${Math.round((a.score / 5) * a.weight)}/${a.weight}`}</span></div>
+            <Bar pct={a.score === null ? 0 : (a.score / 5) * 100} tone={tone(a.score)} />
+            <p className="text-xs text-muted-foreground">{a.detail}</p>
+          </div>
+        ))}
+        <Collapsible>
+          <CollapsibleTrigger className="group flex items-center gap-1 text-sm font-semibold normal-case tracking-normal text-primary">Fixed costs and books checklist <ChevronDown className="size-4 transition-transform group-data-[state=open]:rotate-180" /></CollapsibleTrigger>
+          <CollapsibleContent className="mt-3 space-y-3"><FixedCosts d={d} reload={reload} score={score} /><BooksChecklist d={d} reload={reload} /></CollapsibleContent>
+        </Collapsible>
+      </CardContent>
+    </Card>
+  )
+}
