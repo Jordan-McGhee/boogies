@@ -44,7 +44,7 @@ export default function Close() {
     <div className="mx-auto max-w-3xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h2 className="font-heading text-2xl font-bold uppercase">Close {monthLabel(month)}</h2><p className="text-sm text-muted-foreground">{x?.closedAt ? `Closed ${shortDate(tsDay(x.closedAt))}. Its lines are locked.` : x ? (open.length ? `${open.length} of 4 steps left.` : "Everything is done. Lock it.") : "Checking"}</p></div>
-        <FilterMenu label="Month" value={month} onPick={(m) => { setSure(false); setQ({ month: m.slice(0, 7) }, { replace: true }) }} options={Array.from({ length: 8 }, (_, i) => addMonths(cur, -i - 1)).map((m) => [m, `${monthShort(m)} ${m.slice(0, 4)}`] as const)} />
+        <FilterMenu ordered label="Month" value={month} onPick={(m) => { setSure(false); setQ({ month: m.slice(0, 7) }, { replace: true }) }} options={Array.from({ length: 8 }, (_, i) => addMonths(cur, -i - 1)).map((m) => [m, `${monthShort(m)} ${m.slice(0, 4)}`] as const)} />
       </div>
       {data.error && <LoadError message={data.error} retry={data.reload} />}
       {!x && !data.error && <Skeleton className="shimmer h-96 rounded-xl" />}

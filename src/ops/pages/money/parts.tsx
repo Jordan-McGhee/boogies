@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react"
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom"
-import { BookOpen, CalendarRange, ChartNoAxesCombined, CreditCard, FolderOpen, Percent, RefreshCw, Upload, type LucideIcon } from "lucide-react"
+import { BookOpen, CalendarRange, ChartNoAxesCombined, CreditCard, FolderOpen, History, ListChecks, Lock, Percent, ReceiptText, RefreshCw, Upload, type LucideIcon } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { LoadError, PageTitle } from "@/ops/Layout"
 import { PageActions, PageMenu } from "@/ops/components/PageMenu"
+import type { SubPage } from "@/ops/components/SubPages"
 import { SelectMenu } from "@/ops/components/SelectMenu"
 import { useAiReview } from "@/ops/lib/ai"
 import { LINKS, moneyBrief } from "@/ops/lib/aiData"
@@ -12,7 +13,7 @@ import { useData } from "@/ops/lib/api"
 import { startDrop, useDrop, working } from "@/ops/lib/drop"
 import { ANY_FILE, useFileDrop } from "@/ops/lib/fileDrop"
 import { todayLong } from "@/ops/lib/format"
-import { loadMoney, syncNow, type MoneyCategory } from "@/ops/lib/money"
+import { BOOKS_START, loadMoney, monthLabel, syncNow, type MoneyCategory } from "@/ops/lib/money"
 import { type MoneyCtx } from "@/ops/lib/moneyUi"
 import { p } from "@/ops/lib/paths"
 import { Button } from "@/ops/ui/button"
@@ -51,13 +52,19 @@ export function Bar({ pct, tone }: { pct: number; tone?: "good" | "warn" | "bad"
   )
 }
 
-const TABS: { to: string; label: string; icon: LucideIcon; end?: boolean; also?: string[] }[] = [
+const TABS: { to: string; label: string; icon: LucideIcon; end?: boolean; also?: string[]; sub?: SubPage[] }[] = [
   { to: "/money", label: "Plan", icon: CalendarRange, end: true },
-  { to: "/money/ledger", label: "Ledger", icon: BookOpen, also: ["/money/check"] },
+  { to: "/money/ledger", label: "Ledger", icon: BookOpen, sub: [
+    { to: "/money/check", label: "Check off updates", icon: ListChecks },
+    { to: "/money/ledger?show=before", label: `Before ${monthLabel(BOOKS_START).split(" ")[0]}`, icon: History },
+  ] },
   { to: "/money/bills", label: "Bills & debt", icon: CreditCard },
   { to: "/money/pnl", label: "P&L", icon: ChartNoAxesCombined },
   { to: "/money/tax", label: "Sales tax", icon: Percent },
-  { to: "/money/records", label: "Records", icon: FolderOpen, also: ["/money/drop", "/money/close"] },
+  { to: "/money/records", label: "Records", icon: FolderOpen, also: ["/money/drop"], sub: [
+    { to: "/money/close", label: "Month close", icon: Lock },
+    { to: "/money/records/receipts", label: "All receipts", icon: ReceiptText },
+  ] },
 ]
 
 export default function MoneyShell() {

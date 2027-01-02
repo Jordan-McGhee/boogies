@@ -189,7 +189,7 @@ export function ReceiptSheet({ r, onClose, onSaved, products }: { r: Receipt | n
             </div>
             <div className="space-y-1.5">
               <p className="text-2xs font-bold uppercase tracking-widest text-muted-foreground">Matching charge</p>
-              <SelectMenu aria-label="Matching charge" className="w-full" value={txn ?? ""} onChange={(e) => setTxn(e.target.value || null)}>
+              <SelectMenu ordered aria-label="Matching charge" className="w-full" value={txn ?? ""} onChange={(e) => setTxn(e.target.value || null)}>
                 <option value="">Not in the ledger yet</option>
                 {txn && !near.some((t) => t.id === txn) && <option value={txn}>The line it's on now</option>}
                 {near.map((t) => <option key={t.id} value={t.id}>{shortDate(t.posted_on)} · {usd(t.amount, true)} · {t.description.slice(0, 34)} · {acct(t.account_id)}</option>)}

@@ -4,17 +4,19 @@ import { cn } from "@/lib/utils"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuTrigger } from "@/ops/ui/dropdown-menu"
 import { DropdownMenu as Menu } from "radix-ui"
 import { FilterButton } from "@/ops/components/Filters"
+import { aToZ } from "@/ops/lib/sort"
 
 type Opt = { value: string; name: string; disabled?: boolean }
 const text = (n: ReactNode): string => Children.toArray(n).map((x) => (typeof x === "string" || typeof x === "number" ? String(x) : "")).join("")
 const read = (children: ReactNode): Opt[] => Children.toArray(children).flatMap((c) =>
   isValidElement<ComponentProps<"option">>(c) && c.type === "option" ? [{ value: String(c.props.value ?? ""), name: text(c.props.children), disabled: c.props.disabled }] : [])
 
-/** A form dropdown with the P&L look. Takes the same <option> children as a native select; arrow keys and type-to-find work. */
-export function SelectMenu({ value, onChange, children, className, ...button }: Omit<ComponentProps<typeof FilterButton>, "value" | "onChange"> & {
-  value: string; onChange: (e: { target: { value: string } }) => void
+/** A form dropdown with the P&L look. Choices go A to Z unless they're "ordered", like dates. Takes the same <option> children as a native select; arrow keys and type-to-find work. */
+export function SelectMenu({ value, onChange, children, className, ordered, ...button }: Omit<ComponentProps<typeof FilterButton>, "value" | "onChange"> & {
+  value: string; onChange: (e: { target: { value: string } }) => void; ordered?: boolean
 }) {
-  const opts = read(children)
+  const all = read(children)
+  const opts = ordered ? all : aToZ(all, (o) => o.value, (o) => o.name)
   const label = button["aria-label"]
   const now = opts.find((o) => o.value === value)?.name ?? ""
   return (

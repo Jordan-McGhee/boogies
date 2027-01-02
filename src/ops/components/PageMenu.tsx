@@ -4,8 +4,9 @@ import { NavLink, useLocation } from "react-router-dom"
 import type { LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { p } from "@/ops/lib/paths"
+import { SubPages, type SubPage } from "@/ops/components/SubPages"
 
-export type PageTab = { to: string; label: string; icon: LucideIcon; end?: boolean; count?: number; /** Pages without a tab of their own that belong under this one. */ also?: string[] }
+export type PageTab = { to: string; label: string; icon: LucideIcon; end?: boolean; count?: number; /** Pages without a tab of their own that belong under this one. */ also?: string[]; /** The ones that open from this tab's three dots. */ sub?: SubPage[] }
 
 const SCROLL = "-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden"
 
@@ -13,19 +14,21 @@ const SCROLL = "-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-
 export function PageMenu({ tabs }: { tabs: PageTab[] }) {
   const { pathname } = useLocation()
   return (
-    <div className={cn("no-print relative mb-5 border-b", SCROLL)}>
+    <div data-tabs className={cn("no-print relative mb-5 border-b", SCROLL)}>
       <nav className="flex w-max gap-5 md:gap-6">
-        {tabs.map(({ to, label, icon: Icon, end, count, also }) => (
-          <NavLink key={to} to={p(to)} end={end} ref={(el) => {
-            const box = el?.parentElement?.parentElement
+        {tabs.map(({ to, label, icon: Icon, end, count, also, sub }) => {
+          const on = also?.some((x) => pathname === p(x)) || sub?.some((x) => pathname === p(x.to))
+          const tab = <NavLink key={to} to={p(to)} end={end} ref={(el) => {
+            const box = el?.closest<HTMLElement>("[data-tabs]")
             if (el && box && el.getAttribute("aria-current") === "page" && el.offsetLeft + el.offsetWidth > box.clientWidth) box.scrollLeft = el.offsetLeft - 16
           }}
             className={({ isActive }) => cn("flex h-10 items-center gap-1.5 whitespace-nowrap border-b-2 font-heading text-[0.8125rem] font-semibold uppercase tracking-wider transition-colors",
-              isActive || also?.some((x) => pathname === p(x)) ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
+              isActive || on ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
             <Icon className="size-4 max-md:hidden" aria-hidden="true" />{label}
             {!!count && <span className="rounded-full bg-secondary px-1.5 text-2xs font-bold text-primary">{count}</span>}
           </NavLink>
-        ))}
+          return sub?.length ? <SubPages key={to} label={label} pages={sub} dotsClass="-mr-2 h-10 w-7 text-muted-foreground hover:text-primary max-md:w-8">{tab}</SubPages> : tab
+        })}
       </nav>
     </div>
   )

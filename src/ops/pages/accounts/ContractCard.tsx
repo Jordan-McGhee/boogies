@@ -57,7 +57,7 @@ function DealDialog({ c, onClose, onSaved }: { c: Contract; onClose: () => void;
       <DialogContent className="max-h-[90svh] overflow-y-auto bg-card sm:max-w-md">
         <DialogHeader className="text-left"><DialogTitle>Change the commission</DialogTitle><DialogDescription>Statements and Money use the new deal from the month you pick. Earlier months keep the old one.</DialogDescription></DialogHeader>
         <div className="space-y-4">
-          <div className="grid gap-1.5"><Label htmlFor="dl-start">Starts</Label><SelectMenu id="dl-start" className="h-11 w-full" value={start} onChange={(e) => setStart(e.target.value)}>{months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}</SelectMenu></div>
+          <div className="grid gap-1.5"><Label htmlFor="dl-start">Starts</Label><SelectMenu ordered id="dl-start" className="h-11 w-full" value={start} onChange={(e) => setStart(e.target.value)}>{months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}</SelectMenu></div>
           <div className="grid gap-1.5"><Label htmlFor="dl-kind">Commission</Label><SelectMenu id="dl-kind" className="h-11 w-full" value={kind} onChange={(e) => setKind(e.target.value as Terms["commission"])}>{KINDS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</SelectMenu></div>
           {kind !== "none" && <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5"><Label htmlFor="dl-pct">Percent</Label><Input id="dl-pct" inputMode="decimal" value={pct} onChange={(e) => setPct(e.target.value)} className={field} /></div>
