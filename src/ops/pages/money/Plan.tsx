@@ -10,7 +10,7 @@ import { addDays, daysBetween, hoursSince, plural, shortDate, today, when } from
 import { markCleared, overview, payBill, undoPayBill, usd, type Bill, type Held } from "@/ops/lib/money"
 import { tone, useMoney } from "@/ops/lib/moneyUi"
 import { p } from "@/ops/lib/paths"
-import { buildPlan, readPlan, savePlan, undoBillPayment, type PlanItem } from "@/ops/lib/plan"
+import { buildPlan, latePayouts, readPlan, savePlan, undoBillPayment, type PlanItem } from "@/ops/lib/plan"
 import { isDue, loadRestock, type Restock, type Visit } from "@/ops/lib/restock"
 import { healthScore } from "@/ops/lib/score"
 import { TextLink } from "@/ops/components/TextLink"
@@ -122,6 +122,7 @@ function Available({ onRules }: { onRules: () => void }) {
           <span className="text-sm font-semibold">{o.safe < 0 ? "Short of your floor" : "Safe to spend now"}</span>
           <span className={cn("font-heading text-3xl font-extrabold tabular-nums", o.safe < 0 ? "text-destructive" : "text-gold")}>{usd(Math.abs(o.safe))}</span>
         </div>
+        {latePayouts(d).map((x) => <p key={x.category_id} className="pt-3 text-xs text-muted-foreground">A {x.category_id === "payout_nicotine" ? "nicotine" : "mini market"} payout of about {usd(x.amount, false)} hasn't landed yet. It was expected around {shortDate(x.expected)}. It's in the 8 weeks, but not in safe to spend.</p>)}
       </CardContent>
     </Card>
   )
@@ -240,7 +241,7 @@ function Weeks() {
       </CardHeader>
       <CardContent>
         <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1.5"><span className="h-2 w-4 rounded-full bg-success" /> In, {usd(ws[1]?.cashIn ?? 0, false)} a week</span>
+          <span className="flex items-center gap-1.5"><span className="h-2 w-4 rounded-full bg-success" /> In, {usd(res.pace.cashIn * (low ? 0.8 : 1), false)} a week</span>
           <span className="flex items-center gap-1.5"><span className="h-2 w-4 rounded-full bg-[#c8792b]" /> Out</span>
           <span className="ml-auto">Left in Mercury</span>
         </div>
@@ -254,6 +255,7 @@ function Weeks() {
                   <div className="h-1.5 rounded-full bg-success" style={{ width: `${(w.cashIn / max) * 100}%` }} />
                   <div className="h-1.5 rounded-full bg-[#c8792b]" style={{ width: `${(w.out / max) * 100}%` }} />
                   <p className="truncate text-xs text-muted-foreground" title={[...w.items.map((x) => `${x.what} ${usd(x.amount)}`), `Stock and everyday ${usd(w.spend)}`].join("\n")}>Out {usd(w.out, false)}: {top.length ? top.map((x) => x.what).join(", ") : "stock only"}</p>
+                  {w.late > 0 && <p className="text-xs text-muted-foreground">In includes a late payout, about {usd(w.late, false)}</p>}
                 </div>
                 <span className={cn("text-right text-sm font-bold tabular-nums", w.under && "text-warning")}>{usd(w.bank, false)}</span>
               </div>

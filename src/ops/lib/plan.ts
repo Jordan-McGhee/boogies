@@ -68,6 +68,25 @@ export async function undoBillPayment(p: BillPayment) {
 /** The Friday on or after a date. */
 export const fridayOf = (iso: string) => addDays(iso, (5 - new Date(iso + "T12:00").getDay() + 7) % 7)
 
+export type LatePayout = { category_id: string; amount: number; expected: string }
+/**
+ * A weekly machine payout (Nayax) that should have landed by now and hasn't, like when banks close for a holiday.
+ * Its size is the middle of the last four. After two weeks without one it isn't called late any more.
+ */
+export function latePayouts(d: MoneyData): LatePayout[] {
+  const t = today()
+  const bank = new Set(d.accounts.filter((a) => a.kind === "bank" && !a.is_personal).map((a) => a.id))
+  const mid = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2 }
+  return d.cats.filter((c) => c.id.startsWith("payout_")).flatMap((c) => {
+    const rows = d.txns.filter((x) => x.category_id === c.id && bank.has(x.account_id) && x.amount > 0 && x.posted_on <= t).sort((a, b) => b.posted_on.localeCompare(a.posted_on)).slice(0, 5)
+    if (rows.length < 5) return []
+    const gap = mid(rows.slice(1).map((x, i) => daysBetween(x.posted_on, rows[i].posted_on)))
+    const since = daysBetween(rows[0].posted_on, t)
+    if (gap < 6 || gap > 8 || since < 7 || since >= 14) return []
+    return [{ category_id: c.id, amount: Math.round(mid(rows.slice(0, 4).map((x) => x.amount)) * 100) / 100, expected: addDays(rows[0].posted_on, 7) }]
+  })
+}
+
 /** Weekly pace from machine sales and the last 8 weeks of the ledger. */
 export function pace(d: MoneyData, plan: PlanSettings) {
   const t = today()
@@ -75,8 +94,9 @@ export function pace(d: MoneyData, plan: PlanSettings) {
   const kind = catKind(d.cats)
   const own = new Map(d.accounts.filter((a) => a.kind === "bank" || a.kind === "card").map((a) => [a.id, a]))
   const rows = d.txns.filter((x) => own.has(x.account_id) && !x.personal && x.posted_on > from && x.posted_on <= t)
+  // A late payout still belongs to these 8 weeks, or one bank holiday would lower every week ahead.
   // Machine payouts and other income only. Owner and investor money, loans and transfers don't count.
-  const cashIn = rows.filter((x) => own.get(x.account_id)!.kind === "bank" && x.amount > 0 && x.category_id && kind.get(x.category_id) === "income").reduce((s, x) => s + x.amount, 0) / weeks
+  const cashIn = rows.filter((x) => own.get(x.account_id)!.kind === "bank" && x.amount > 0 && x.category_id && kind.get(x.category_id) === "income").reduce((s, x) => s + x.amount, latePayouts(d).reduce((s, x) => s + x.amount, 0)) / weeks
   // Replacing what sells, at cost, over the last 4 weeks.
   const recent = machinePnl(d.machines, d.sales, d.terms, addDays(t, -27), t, d.settings.sales_tax_rate, false)
   const stock = recent.reduce((s, r) => s + r.cogs, 0) / 4
@@ -97,7 +117,7 @@ export type PlanItem = {
   bill?: Bill; account?: Account; paid?: boolean; paidOn?: string
 }
 export type PlanWeek = {
-  friday: string; start: string; floor: number; cashIn: number; spend: number; items: PlanItem[]; out: number
+  friday: string; start: string; floor: number; cashIn: number; /** The part of cashIn that should already have landed. */ late: number; spend: number; items: PlanItem[]; out: number
   paydowns: PlanItem[]
   /** Left in the bank at the end of the week, and the part of it that's really free. */
   bank: number; freeAfter: number; under: boolean; balances: Record<string, number>
@@ -201,10 +221,13 @@ export function buildPlan(d: MoneyData, plan: PlanSettings, salesPct = 1) {
   const posted = (amount: number, on: string) => d.txns.some((x) => x.amount < 0 && Math.abs(-x.amount - amount) < 0.01 && x.posted_on >= on)
   const sent = plan.paid.filter((x) => x.paid_on >= addDays(t, -7) && !posted(x.amount, x.paid_on)).reduce((s, x) => s + x.amount, 0)
 
+  // Late payouts land in the first week with a bank day left: today may already be its Friday.
+  const late = latePayouts(d).reduce((s, x) => s + x.amount, 0), lateWeek = t === fri0 ? 1 : 0
+
   let bank = ov.cash - sent, mine = ov.setAside
   const path = fridays.map((_, i) => {
     const part = (i === 0 ? daysBetween(t, fri0) : 7) / 7
-    const cashIn = p.cashIn * salesPct * part, spend = p.spend * part
+    const cashIn = p.cashIn * salesPct * part + (i === lateWeek ? late : 0), spend = p.spend * part
     const due = items[i].reduce((s, x) => s + x.amount, 0)
     bank += cashIn - spend - due
     // What isn't yours grows with sales and shrinks as it's paid.
@@ -231,11 +254,11 @@ export function buildPlan(d: MoneyData, plan: PlanSettings, salesPct = 1) {
       paydowns.push({ key, what: `${a.name}, extra`, amount: pay, due: fr, kind: "paydown", account: a })
     })
     const freeAfter = path[i].free - cum
-    return { friday: fr, start: i === 0 ? t : addDays(fr, -6), floor: floors[i], cashIn: path[i].cashIn, spend: path[i].spend, items: items[i], out: path[i].out, paydowns, bank: path[i].bank - cum, freeAfter, under: freeAfter < floors[i] - 0.5, balances: { ...bal } }
+    return { friday: fr, start: i === 0 ? t : addDays(fr, -6), floor: floors[i], cashIn: path[i].cashIn, late: i === lateWeek ? late : 0, spend: path[i].spend, items: items[i], out: path[i].out, paydowns, bank: path[i].bank - cum, freeAfter, under: freeAfter < floors[i] - 0.5, balances: { ...bal } }
   })
   /** The most that can be spent once, today, with every week still at its floor. Negative = already short. */
   const room = Math.min(...path.map((v, i) => v.free - floors[i]))
-  return { weeks, pace: p, ov, room }
+  return { weeks, pace: p, ov, room, late: latePayouts(d) }
 }
 
 /** What each target needs per month to hit its carry before its 0% ends. */
