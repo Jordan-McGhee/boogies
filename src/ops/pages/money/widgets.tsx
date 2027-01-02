@@ -68,7 +68,7 @@ export function FixedCosts({ d, reload, score }: { d: MoneyData; reload: () => P
       <p className="mb-2 text-xs text-muted-foreground">
         {score.fixedIsSet
           ? <>Using your number. The ledger alone shows {score.ledgerFixed === null ? "too little history" : `${usd(score.ledgerFixed, false)}/mo`}.</>
-          : <span className="text-warning">Using the ledger only ({score.ledgerFixed === null ? "too little history" : `${usd(score.ledgerFixed, false)}/mo`}). It misses fees taken out of payouts, restock labor and the {score.uncategorized} uncategorized costs, so Liquidity, Cash generation, Debt load and New commitments score too high. Enter your real monthly number.</span>}
+          : <span className="text-warning">Using the ledger only ({score.ledgerFixed === null ? "too little history" : `${usd(score.ledgerFixed, false)}/mo`}). It misses fees taken out of payouts and the {score.uncategorized} uncategorized costs, so Liquidity, Cash generation, Debt load and New commitments score too high. Enter your real monthly number.</span>}
       </p>
       <div className="flex gap-2">
         <Input aria-label="Fixed costs per month" inputMode="decimal" placeholder="e.g. 1,800" value={v} onChange={(e) => setV(e.target.value)} className="h-9" />

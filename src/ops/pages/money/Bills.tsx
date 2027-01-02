@@ -202,7 +202,7 @@ function AccountDialog({ acct, onClose, onSaved }: { acct: Partial<Account>; onC
           <div className="col-span-2">{field("name", "Name", { placeholder: "e.g. Amex" })}</div>
           <div className="grid gap-1.5"><Label htmlFor="a-kind">Type</Label>
             <SelectMenu id="a-kind" value={v.kind ?? "card"} disabled={v.feed === "mercury"} onChange={(e) => setV({ ...v, kind: e.target.value as Account["kind"] })}>
-              <option value="card">Card</option><option value="loan">Loan</option><option value="processor">Payouts on the way</option><option value="bank">Bank</option></SelectMenu></div>
+              <option value="card">Card</option><option value="loan">Loan</option><option value="bank">Bank</option></SelectMenu></div>
           {field("last4", "Last 4", { inputMode: "numeric", maxLength: 4 })}
           <div className="grid gap-1.5"><Label htmlFor="a-bal">Balance</Label><Input id="a-bal" inputMode="decimal" value={bal} onChange={(e) => setBal(e.target.value)} /></div>
           {v.kind === "loan" ? field("original_amount", "Amount borrowed", { inputMode: "decimal" }) : field("credit_limit", "Credit limit", { inputMode: "decimal" })}

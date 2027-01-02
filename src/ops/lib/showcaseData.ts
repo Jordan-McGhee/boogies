@@ -156,12 +156,12 @@ function build(): Db {
       ["labor", "Labor: restock", "expense"], ["fuel", "Vehicle fuel", "expense"], ["storage", "Storage unit", "expense"], ["software", "Software", "expense"], ["insurance", "Insurance", "expense"], ["supplies", "Supplies", "expense"], ["marketing", "Marketing & signage", "expense"], ["expense_other", "Other expense", "expense"],
       ["commission", "Venue commission", "commission"], ["sales_tax", "Sales tax paid", "tax"], ["loan_payment", "Loan payment", "loan"], ["card_payment", "Card payment (transfer)", "transfer"], ["equipment", "Equipment", "equipment"], ["owner_draw", "Owner draw / personal", "owner"]]).map(([id, label, kind], sort) => ({ id, label, kind, sort })),
     ops_money_accounts: [
-      { id: "bank", name: "Business Checking", kind: "bank", feed: "mercury", last4: "0000" }, { id: "transit", name: "Payouts on the way", kind: "processor", feed: "manual" },
+      { id: "bank", name: "Business Checking", kind: "bank", feed: "mercury", last4: "0000" },
       { id: "card", name: "Rewards Card", kind: "card", feed: "statement", last4: "0000", credit_limit: 10000, rate_note: "Paid in full", statement_day: 20 },
       { id: "promo", name: "Zero Rate Card", kind: "card", feed: "statement", last4: "0000", credit_limit: 12000, rate_note: "0% for now", ends_on: day(300), statement_day: 12 },
       { id: "loan", name: "Equipment Loan", kind: "loan", feed: "manual", original_amount: 12000 },
     ].map((a, sort) => ({ last4: null, credit_limit: null, original_amount: null, rate_note: null, payoff_note: null, ends_on: null, statement_day: null, is_personal: false, active: true, sort, ...a })),
-    ops_money_balances: ([["bank", 14860.42], ["transit", 712.3], ["card", 842.15], ["promo", 3150], ["loan", 6820]] as [string, number][]).map(([account_id, balance]) => ({ account_id, as_of: t, balance, source: account_id === "bank" ? "mercury" : account_id === "card" ? "statement" : "manual", updated_at: now })),
+    ops_money_balances: ([["bank", 14860.42], ["card", 842.15], ["promo", 3150], ["loan", 6820]] as [string, number][]).map(([account_id, balance]) => ({ account_id, as_of: t, balance, source: account_id === "bank" ? "mercury" : account_id === "card" ? "statement" : "manual", updated_at: now })),
     ops_money_bills: [
       bill("b1", "Storage unit", "rent", 145, next(3)), bill("b2", "Insurance", "insurance", 98, next(5)), bill("b3", "Software", "software", 45, next(8)), bill("b4", "Equipment loan", "loan", 310, next(12)),
       bill("b5", "Sales tax", "tax", null, next(20), null, false), bill("b6", "Venue commissions", "commission", r2(BARS.reduce((s, [id], i) => s + net(id, -1) * [0.15, 0.12, 0.15][i], 0)), next(10), null, false), bill("b7", "Rewards Card statement", "card", 842.15, next(15)),

@@ -10,7 +10,7 @@ export { cardBillFor }
 export const MONEY_BUCKET = "ops-money"
 
 export type Account = {
-  id: string; name: string; kind: "bank" | "card" | "loan" | "processor"; feed: "mercury" | "statement" | "manual"
+  id: string; name: string; kind: "bank" | "card" | "loan"; feed: "mercury" | "statement" | "manual"
   last4: string | null; credit_limit: number | null; original_amount: number | null; rate_note: string | null
   payoff_note: string | null; ends_on: string | null; is_personal: boolean; statement_day: number | null; active: boolean; sort: number
   balance: number | null; balance_as_of: string | null; balance_source: string | null; balance_updated_at: string | null
@@ -95,7 +95,7 @@ export const monthShort = (iso: string) => new Date(monthStart(iso) + "T12:00").
 
 export async function listAccounts(): Promise<Account[]> {
   const [{ data: a, error }, { data: b, error: e2 }] = await Promise.all([
-    supabase.from("ops_money_accounts").select("*").eq("active", true).order("sort").order("name"),
+    supabase.from("ops_money_accounts").select("*").eq("active", true).in("kind", ["bank", "card", "loan"]).order("sort").order("name"),
     supabase.from("ops_money_balances").select("account_id, as_of, balance, source, updated_at").order("as_of", { ascending: false }).limit(2000),
   ])
   if (error) throw error
@@ -296,7 +296,7 @@ export async function loadMoney() {
     await saveChecks(settings.checks).catch(() => null)
   }
   const held = heldPayments({ payments, txns, accounts, checks: settings.checks })
-  return { accounts, txns, sales, bills, terms, settings, machines, receipts, statements, cats, updates: updates ?? [], filesReady: updates !== null, payments, deals, held, teamOwed: await teamOwed() }
+  return { accounts, txns, sales, bills, terms, settings, machines, receipts, statements, cats, updates: updates ?? [], filesReady: updates !== null, payments, deals, held, ...await teamPay() }
 }
 
 /** The month a bill on `due` pays for: sales tax and commissions are paid the month after. */
@@ -407,12 +407,27 @@ export async function markCleared(d: MoneyData, h: Held) {
   await saveChecks({ ...d.settings.checks, cleared: [h.key, ...now].slice(0, 60) })
 }
 
-/** Restocker pay logged on trips in the last 60 days and not paid yet. Jordan's own trips are never owed.
- *  Older unpaid trips are left out: they're from before the tracker and are settled or stale. */
-async function teamOwed(): Promise<number> {
-  const { data, error } = await supabase.from("ops_trips").select("owed, ops_members(role)").is("paid_at", null).is("archived_at", null).gte("trip_date", addDays(today(), -60))
-  if (error) return 0
-  return (data ?? []).filter((r) => (r.ops_members as { role?: string } | null)?.role !== "owner").reduce((s, r) => s + n(r.owed), 0)
+/** Restocker pay, from Trips. The owner pays it in cash or Venmo and takes the money back as an owner draw,
+ *  so the bank never shows it as a cost: each trip is one here, on the day of the trip. The owner's own trips are never owed.
+ *  Still owed: unpaid trips from the last 60 days. Older ones are from before the tracker and are settled or stale. */
+async function teamPay(): Promise<{ teamOwed: number; teamPay: Txn[] }> {
+  const { data, error } = await supabase.from("ops_trips").select("id, trip_date, owed, paid_at, ops_members(role)").is("archived_at", null).gt("owed", 0).order("trip_date", { ascending: false }).limit(1000)
+  if (error) return { teamOwed: 0, teamPay: [] }
+  const rows = (data ?? []).filter((r) => (r.ops_members as { role?: string } | null)?.role !== "owner")
+  const recent = addDays(today(), -60)
+  return {
+    teamOwed: rows.filter((r) => !r.paid_at && r.trip_date >= recent).reduce((s, r) => s + n(r.owed), 0),
+    teamPay: rows.filter((r) => r.paid_at || r.trip_date >= recent).map((r) => ({
+      id: `trip-${r.id}`, account_id: "", posted_on: r.trip_date, description: r.paid_at ? "Restock trip" : "Restock trip, not paid yet", counterparty: null, amount: -n(r.owed),
+      category_id: LABOR, machine_id: null, personal: false, pending: false, source: "trips", receipt_id: null, notes: null,
+    })),
+  }
+}
+const LABOR = "labor"
+/** The ledger plus restocker pay. In a month where the ledger has its own labor lines, those are used instead, so nothing counts twice. */
+export function costLines(d: Pick<MoneyData, "txns" | "teamPay">): Txn[] {
+  const inLedger = new Set(d.txns.filter((x) => x.category_id === LABOR && !x.personal).map((x) => monthStart(x.posted_on)))
+  return [...d.txns, ...d.teamPay.filter((x) => !inLedger.has(monthStart(x.posted_on)))]
 }
 export type MoneyData = Awaited<ReturnType<typeof loadMoney>>
 
@@ -703,7 +718,6 @@ export function overview(d: MoneyData) {
   const t = today()
   const banks = d.accounts.filter((a) => a.kind === "bank" && !a.is_personal)
   const cash = banks.reduce((s, a) => s + (a.balance ?? 0), 0)
-  const inTransit = d.accounts.filter((a) => a.kind === "processor").reduce((s, a) => s + (a.balance ?? 0), 0)
   const cards = d.accounts.filter((a) => a.kind === "card" && a.credit_limit)
   const cardUsed = cards.reduce((s, a) => s + (a.balance ?? 0), 0)
   const cardLimit = cards.reduce((s, a) => s + (a.credit_limit ?? 0), 0)
@@ -729,7 +743,7 @@ export function overview(d: MoneyData) {
   const floor = floorOn(d.settings, t)
   const cardOwed = d.accounts.filter((a) => a.kind === "card" && !a.is_personal && !(a.ends_on && a.ends_on > t)).reduce((s, a) => s + Math.max(0, a.balance ?? 0), 0)
   const lastSync = banks.map((a) => a.balance_updated_at).filter(Boolean).sort().pop() ?? null
-  return { cash, inTransit, cardUsed, cardLimit, cardPct: cardLimit ? cardUsed / cardLimit : null, debt, salesTax, commDue, commSoFar, commissions, investorPool, teamOwed, held, cardOwed, soon, billsSoon, setAside, free, floor, safe: free - billsSoon - floor, lastSync, taxFrom }
+  return { cash, cardUsed, cardLimit, cardPct: cardLimit ? cardUsed / cardLimit : null, debt, salesTax, commDue, commSoFar, commissions, investorPool, teamOwed, held, cardOwed, soon, billsSoon, setAside, free, floor, safe: free - billsSoon - floor, lastSync, taxFrom }
 }
 
 /** Where a balance came from, in words: "Screenshot or statement, Jan 1". */

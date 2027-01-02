@@ -9,7 +9,7 @@
 // Settings live in ops_money_settings.checks.plan (no extra table).
 import { supabase } from "@/ops/lib/supabase"
 import { addDays, daysBetween, today } from "@/ops/lib/format"
-import { cardBillFor, catKind, DEFAULT_STEPS, floorOn, machinePnl, monthEnd, monthStart, nextDue, onCard, overview, saveChecks, type Account, type Bill, type BillPayment, type MoneyData } from "@/ops/lib/money"
+import { cardBillFor, catKind, costLines, DEFAULT_STEPS, floorOn, machinePnl, monthEnd, monthStart, nextDue, onCard, overview, saveChecks, type Account, type Bill, type BillPayment, type MoneyData } from "@/ops/lib/money"
 
 export type PlanTarget = { account_id: string; carry: number }
 export type PlanSettings = {
@@ -101,7 +101,9 @@ export function pace(d: MoneyData, plan: PlanSettings) {
   const recent = machinePnl(d.machines, d.sales, d.terms, addDays(t, -27), t, d.settings.sales_tax_rate, false)
   const stock = recent.reduce((s, r) => s + r.cogs, 0) / 4
   // Everyday costs (gas, supplies, software) on any account, less refunds and the regular bills the plan already lists.
-  const costs = -rows.filter((x) => x.category_id && kind.get(x.category_id) === "expense").reduce((s, x) => s + x.amount, 0) / weeks
+  // Restocker pay counts here too: it leaves the bank as money the owner takes back after paying in cash or Venmo.
+  const pay = costLines(d).filter((x) => x.source === "trips" && x.posted_on > from && x.posted_on <= t)
+  const costs = -[...rows, ...pay].filter((x) => x.category_id && kind.get(x.category_id) === "expense").reduce((s, x) => s + x.amount, 0) / weeks
   const perWeek = { weekly: 1, monthly: 12 / 52, quarterly: 4 / 52, yearly: 1 / 52, none: 0 }
   const billed = d.bills.filter((b) => b.active && ["rent", "software", "insurance", "license", "other"].includes(b.kind)).reduce((s, b) => s + (b.amount ?? 0) * perWeek[b.repeat], 0)
   const everyday = Math.max(0, costs - billed)
