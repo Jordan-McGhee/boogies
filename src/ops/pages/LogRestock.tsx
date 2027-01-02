@@ -664,7 +664,7 @@ function ShoppingRunForm() {
           </div>
           <Section title="Receipts from this day">
             {(loose.data ?? []).length === 0
-              ? <p className="text-sm text-muted-foreground">None yet. You can upload them later in <TextLink to="/money/receipts">Receipts</TextLink> and tick "Log as a shopping run" to add them to this trip.</p>
+              ? <p className="text-sm text-muted-foreground">None yet. You can upload them later in <TextLink to="/money/records/receipts">Receipts</TextLink> and tick "Log as a shopping run" to add them to this trip.</p>
               : <div className="divide-y rounded-lg border">
                 {(loose.data ?? []).map((r) => (
                   <label key={r.id} className="flex cursor-pointer items-center gap-3 px-3 py-2.5 text-sm">
@@ -681,7 +681,7 @@ function ShoppingRunForm() {
         <Button size="lg" className="h-14 w-full text-base" disabled={sending || !ready} onClick={send}>
           {sending ? <><Spinner /> Saving…</> : "Save shopping run"}
         </Button>
-        <p className="text-center text-xs text-muted-foreground">Tracked for mileage, never paid out. Scanning a receipt in <TextLink to="/money/receipts">Receipts</TextLink> can log this for you.</p>
+        <p className="text-center text-xs text-muted-foreground">Tracked for mileage, never paid out. Scanning a receipt in <TextLink to="/money/records/receipts">Receipts</TextLink> can log this for you.</p>
       </div>
     </div>
   )

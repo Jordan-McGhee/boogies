@@ -136,6 +136,16 @@ function build(): Db {
   const count = (vertical: string, item: string, name: string, qty: number, i: number) => ({ id: `v${vertical[0]}${i}`, vertical, item, name, kind: "count", qty, on_date: day(-6), created_at: at(-6, 10), reason: null, note: null })
   const entry = (i: number, a: string, kind: string, body: string, on: string, remind_on: string | null = null) => ({ id: `e${i}`, account_id: a, kind, body, entry_on: on, trip_id: null, photo_paths: [], remind_on, done_at: null, created_at: at(-i, 11) })
 
+  // What today's sample screenshot changed.
+  const update = (i: number, x: Row) => ({ id: `mu${i}`, account_id: "card", statement_id: "msnew", txn_id: null, bill_id: null, before: null, after: null, amount: null, needs: false, checked_at: null, created_at: at(0, 9), ...x })
+  const charge = txns.find((x) => x.account_id === "card")
+  const updates: Row[] = [
+    update(0, { kind: "balance", title: "Balance", note: "From the screenshot. Adds up with the lines", before: "$610.20", after: "$842.15", amount: 842.15 }),
+    update(1, { kind: "bill", bill_id: "b7", title: "Payment due", note: "The amount went up. The due date is the same", before: "$610.20", after: "$842.15", amount: 842.15 }),
+    ...(charge ? [update(2, { kind: "line", txn_id: charge.id, title: String(charge.description), note: "Inventory: mini market. Receipt matched", amount: charge.amount })] : []),
+    update(3, { kind: "ask", account_id: "promo", statement_id: null, title: "Zero Rate Card balance and due date", note: "The file shows 3 lines, but no balance or due date", needs: true }),
+  ]
+
   return {
     ops_members: [["u1", "Owner", "owner"], ["u2", "Alex", "restocker"], ["u3", "Jamie", "restocker"]].map(([id, display_name, role]) => ({ id, display_name, role, email: `${display_name.toLowerCase()}@example.com`, is_paid: true, active: true })),
     machines: all.map(([id, venue]) => ({ id, venue, city: "Atlanta", status: "active", vertical: isBar(id) ? "nicotine_tobacco" : "mini_market", machine_type: isBar(id) ? "Tower" : "Smart fridge", haha_market_id: isBar(id) ? null : id })),
@@ -151,7 +161,7 @@ function build(): Db {
       { id: "promo", name: "Zero Rate Card", kind: "card", feed: "statement", last4: "0000", credit_limit: 12000, rate_note: "0% for now", ends_on: day(300), statement_day: 12 },
       { id: "loan", name: "Equipment Loan", kind: "loan", feed: "manual", original_amount: 12000 },
     ].map((a, sort) => ({ last4: null, credit_limit: null, original_amount: null, rate_note: null, payoff_note: null, ends_on: null, statement_day: null, is_personal: false, active: true, sort, ...a })),
-    ops_money_balances: ([["bank", 14860.42], ["transit", 712.3], ["card", 842.15], ["promo", 3150], ["loan", 6820]] as [string, number][]).map(([account_id, balance]) => ({ account_id, as_of: t, balance, source: account_id === "bank" ? "mercury" : "manual", updated_at: now })),
+    ops_money_balances: ([["bank", 14860.42], ["transit", 712.3], ["card", 842.15], ["promo", 3150], ["loan", 6820]] as [string, number][]).map(([account_id, balance]) => ({ account_id, as_of: t, balance, source: account_id === "bank" ? "mercury" : account_id === "card" ? "statement" : "manual", updated_at: now })),
     ops_money_bills: [
       bill("b1", "Storage unit", "rent", 145, next(3)), bill("b2", "Insurance", "insurance", 98, next(5)), bill("b3", "Software", "software", 45, next(8)), bill("b4", "Equipment loan", "loan", 310, next(12)),
       bill("b5", "Sales tax", "tax", null, next(20), null, false), bill("b6", "Venue commissions", "commission", r2(BARS.reduce((s, [id], i) => s + net(id, -1) * [0.15, 0.12, 0.15][i], 0)), next(10), null, false), bill("b7", "Rewards Card statement", "card", 842.15, next(15)),
@@ -160,7 +170,8 @@ function build(): Db {
     ops_money_machine_terms: all.map(([id], i) => ({ machine_id: id, commission: isBar(id) ? "pct_net_sales" : "none", pct: isBar(id) ? [0.15, 0.12, 0.15][i - 3] : 0, monthly_min: 0, processing_pct: isBar(id) ? 0.035 : 0.06, per_order_fee: 0.05, monthly_fee: 10, equipment_cost: 3500, notes: null })),
     ops_money_settings: [{ id: true, free_cash_floor: 2500, sales_tax_rate: TAX, remind_to: "owner@example.com", checks: { fixed_monthly: 700, shopping: { day: 5 }, digest: { week: t, at: now, findings: [{ title: "Friday and Saturday carry the bars", body: "Restock the bars on Thursday so nothing sells out over the weekend.", link: null }, { title: "Harbor Gym is running low", body: "It has gone a week without a restock and most drinks are close to empty.", link: null }] } } }],
     ops_money_months: [{ month: month(-2), snapshot: {}, notes: null }, { month: month(-3), snapshot: {}, notes: null }],
-    ops_money_statements: ["card", "promo"].flatMap((account_id, a) => [0, 1, 2].filter((n) => inMonth(-n, 19) < t).map((n) => ({ id: `ms${a}${n}`, account_id, storage_path: "", period_start: inMonth(-n - 1, 20), period_end: inMonth(-n, 19), closing_balance: 700 + n * 60 + a * 2500, status: "done", lines: [], added: 6, skipped: 0, error: null, created_at: `${inMonth(-n, 21)}T15:00:00Z`, payment_due: inMonth(-n + 1, 15), minimum_due: 40 }))),
+    ops_money_statements: ["card", "promo"].flatMap((account_id, a) => [0, 1, 2].filter((n) => inMonth(-n, 19) < t).map((n) => ({ id: `ms${a}${n}`, account_id, storage_path: "", period_start: inMonth(-n - 1, 20), period_end: inMonth(-n, 19), closing_balance: 700 + n * 60 + a * 2500, status: "done", lines: [], added: 6, skipped: 0, error: null, created_at: `${inMonth(-n, 21)}T15:00:00Z`, kind: "statement", file_name: `${account_id === "card" ? "rewards" : "zero rate"} statement ${inMonth(-n, 19).slice(5).replace("-", ".")}.pdf`, as_of: inMonth(-n, 19), payment_due: inMonth(-n + 1, 15), minimum_due: 40 }))).concat([{ id: "msnew", account_id: "card", storage_path: "", period_start: "", period_end: "", closing_balance: 842.15, status: "done", lines: [], added: 2, skipped: 4, error: null, created_at: at(0, 9), kind: "screen", file_name: "rewards | today.png", as_of: t, payment_due: next(15), minimum_due: 40 }]),
+    ops_money_updates: updates,
     ops_storage_moves: [...MINI.map(([name, , , , , cs], i) => count("mini_market", `p${i}`, name, i % 4 === 1 ? 6 : cs, i)), ...NIC.map(([name], i) => count("nicotine_tobacco", name, name, i % 4 === 2 ? 4 : 20 + i, i))],
     ops_stock_items: MINI.map(([, , , , , cs], i) => ({ id: `s${i}`, product_id: `p${i}`, qty: 1, units: cs, expires_on: day([9, 160, 240, 210, 26, 300, 48, 12, 190, 170, 200, 230][i]), expiry_is_estimate: i % 3 === 0, location: "storage", machine_id: null, purchased_on: day(-20 - i), removed_at: null })),
     ops_trips: trips.map((x) => ({ ...x, machine_ids: undefined })),

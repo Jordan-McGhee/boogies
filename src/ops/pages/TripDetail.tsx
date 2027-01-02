@@ -131,7 +131,7 @@ export default function TripDetail() {
             {shopping ? (
               <div className="border-b bg-secondary/60 px-6 py-5">
                 <p className="mb-3 text-2xs font-bold uppercase tracking-wider text-muted-foreground">Receipts on this run</p>
-                {(receipts.data ?? []).length === 0 && <p className="text-sm text-muted-foreground">No receipts linked yet. Upload one in <TextLink to="/money/receipts">Receipts</TextLink> and tick "Log as a shopping run".</p>}
+                {(receipts.data ?? []).length === 0 && <p className="text-sm text-muted-foreground">No receipts linked yet. Upload one in <TextLink to="/money/records/receipts">Receipts</TextLink> and tick "Log as a shopping run".</p>}
                 <div className="divide-y">
                   {(receipts.data ?? []).map((r) => (
                     <div key={r.id} className="flex items-center gap-3 py-2 text-sm">
@@ -143,7 +143,7 @@ export default function TripDetail() {
                 {(loose.data ?? []).length > 0 && (
                   <Button variant="outline" size="sm" className="mt-3" disabled={linking} onClick={addLoose}>{linking && <Spinner />}Add {(loose.data ?? []).length} more receipt{(loose.data ?? []).length === 1 ? "" : "s"} from this day</Button>
                 )}
-                <p className="mt-3 text-xs"><TextLink to="/money/receipts">Open Receipts</TextLink></p>
+                <p className="mt-3 text-xs"><TextLink to="/money/records/receipts">Open Receipts</TextLink></p>
               </div>
             ) : (
             <div className="border-b bg-secondary/60 px-6 py-5">

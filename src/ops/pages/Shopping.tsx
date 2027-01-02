@@ -122,7 +122,7 @@ export default function Shopping() {
       {data && <>
         <div className="mb-5 grid grid-cols-1 gap-3 md:grid-cols-3">
           <Stat label="Estimated total" value={usd(total)} sub={`${lines.length} items · ${stores.length} store${stores.length === 1 ? "" : "s"} · before tax${unpriced ? ` · ${unpriced} with no price yet` : ""}`} />
-          <Stat label="Free cash after Friday" value={data.freeAfter === null ? "—" : usd(data.freeAfter)} sub={data.friday ? <>Friday {shortDate(data.friday)}, from <Link to={p("/money/plan")} className="underline underline-offset-2">Plan</Link></> : "From Money → Plan"} />
+          <Stat label="Free cash after Friday" value={data.freeAfter === null ? "—" : usd(data.freeAfter)} sub={data.friday ? <>Friday {shortDate(data.friday)}, from <Link to={p("/money")} className="underline underline-offset-2">Plan</Link></> : "From Money, Plan"} />
           {data.freeAfter !== null && total > data.freeAfter
             ? <div className="rounded-xl border border-[#a3402f] bg-[#2b1512] p-4"><p className="text-xs font-bold uppercase tracking-wider text-[#ff9b85]">Over by {usd(total - data.freeAfter)}</p><p className="mt-1.5 text-sm leading-relaxed text-[#f2d3cc]">This list costs more than your free cash. Nothing is taken off: put it on a card you'll pay off, or skip items until after Friday.</p></div>
             : <div className="rounded-xl border border-[#2f7a52] bg-[#13221a] p-4"><p className="text-xs font-bold uppercase tracking-wider text-[#8fe0b5]">Within free cash</p><p className="mt-1.5 text-sm text-[#cfeedd]">{data.freeAfter === null ? "Free cash isn't available." : `${usd(data.freeAfter - total)} left after this list.`} {left < total && <>Still to get: <b>{usd(left)}</b>.</>}</p></div>}
@@ -149,6 +149,7 @@ export default function Shopping() {
         </div>
         <p className="mt-5 text-xs leading-relaxed text-muted-foreground">
           Need = what each machine will be short at its next trip (Par for mini markets, VTM aisles for nicotine) minus what's in storage, rounded up to the pack size.
+          {data.slow.length > 0 && <>Not buying, none sold in 30 days: {data.slow.map((x) => x.name).join(", ")}. </>}
           {data.skipped.length > 0 && <>Left off the list: {data.skipped.map((x, i) => <span key={x.vertical + x.item}>{i ? ", " : ""}{x.name} (<button type="button" className="underline underline-offset-2" onClick={async () => { await saveShopItem(x.vertical, x.item, { skip: false }); d.reload() }}>bring back</button>)</span>)}. </>}
           Each item goes to the store where your receipts show it cheapest{showcase.on ? "" : "; cigarettes and ZYN go to Costco, other nicotine to Regal or Cali"}. Ticks clear after 7 days.
         </p>
@@ -186,7 +187,7 @@ function StoreBlock({ store, lines, onTick, onEdit, canSave, ai }: { ai: AiListS
         <h2 className="font-heading text-xl font-bold uppercase tracking-wider">{store}</h2>
         <div className="flex items-center gap-3 text-sm text-muted-foreground">
           <span>{done ? `${done} of ${lines.length} got · ` : `${lines.length} item${lines.length === 1 ? "" : "s"} · `}<b className="text-primary">{usd(sum)}</b></span>
-          {store !== "Not sure where" && <Button size="sm" variant="outline" asChild><Link to={p("/money/receipts")}><Receipt /> Upload receipt</Link></Button>}
+          {store !== "Not sure where" && <Button size="sm" variant="outline" asChild><Link to={p("/money/drop")}><Receipt /> Upload receipt</Link></Button>}
         </div>
       </div>
       <ul className="divide-y divide-border">

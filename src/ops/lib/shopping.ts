@@ -8,8 +8,8 @@
 import { addDays, today } from "@/ops/lib/format"
 import { supabase } from "@/ops/lib/supabase"
 import { loadStock, nicKind, VAPE_POOL, type StockData, type StockRow, type Vert } from "@/ops/lib/stock"
-import { getSettings, loadMoney, saveChecks } from "@/ops/lib/money"
-import { buildPlan, readPlan, recentBillPayments } from "@/ops/lib/plan"
+import { getSettings, loadMoney, saveChecks, type MoneyData } from "@/ops/lib/money"
+import { buildPlan, readPlan } from "@/ops/lib/plan"
 
 export type Saved = { vertical: Vert; item: string; store: string | null; buy_name: string | null; pack_units: number | null; skip: boolean; ticked_on: string | null }
 export type Price = { store: string; name: string; each: number; date: string }
@@ -25,6 +25,8 @@ export type ShopData = {
   lines: ShopLine[]; stores: string[]; freeAfter: number | null; friday: string | null
   missingSql: boolean; counted: boolean; shopDay: number | null; stock: StockData; prices: Price[]
   skipped: { vertical: Vert; item: string; name: string }[]
+  /** Nicotine with empty slots that hasn't sold in 30 days, so it isn't on the list (Jordan, 2027-01-01: buy only what sells). */
+  slow: { item: string; name: string; empty: number }[]
   /** Items ticked lately, including ones AI added ("add:" + name). */
   ticks: Set<string>
   /** Nicotine AI may add: vape flavors with empty slots and none in storage, and fast sellers storage only just covers. */
@@ -104,12 +106,12 @@ function pickStore(row: StockRow, options: Price[]): Price | null {
   return [...pool].sort((a, b) => a.each / packFrom(a.name, row.vertical) - b.each / packFrom(b.name, row.vertical))[0]
 }
 
-export async function loadShopping(): Promise<ShopData> {
+export async function loadShopping(have?: MoneyData): Promise<ShopData> {
   const [stock, saved, receipts, money, settings] = await Promise.all([
     loadStock(),
     supabase.from("ops_shopping_items").select("*"),
     supabase.from("ops_money_receipts").select("vendor, receipt_date, lines, status").not("receipt_date", "is", null).order("receipt_date"),
-    loadMoney().then(async (d) => ({ d, pays: await recentBillPayments() })).catch(() => null),
+    have ?? loadMoney().catch(() => null),
     getSettings().catch(() => null),
   ])
   const missingSql = missing(saved.error)
@@ -122,12 +124,15 @@ export async function loadShopping(): Promise<ShopData> {
 
   const lines: ShopLine[] = []
   const skipped: ShopData["skipped"] = []
+  const slow: ShopData["slow"] = []
   for (const r of stock.rows) {
     const s = savedBy.get(`${r.vertical}|${r.item}`) ?? null
     if (s?.skip) { skipped.push({ vertical: r.vertical, item: r.item, name: r.name }); continue }
     const uncounted = r.have === null
     const units = uncounted ? r.need : r.short
     if (units <= 0) continue
+    // Sold none in 30 days. An item picked for the list by hand (a store or pack chosen) stays on it.
+    if (r.vertical === "nicotine_tobacco" && stock.vtmUnitsReady && r.sold30 === 0 && !s) { slow.push({ item: r.item, name: r.name, empty: r.need }); continue }
     if (r.item === VAPE_POOL) { lines.push(vapeLine(r, s, prices, uncounted, units, tickFrom)); continue }
     const options = prices.filter((p) => matchScore(r.name, p.name) >= 0.6).sort((a, b) => b.date.localeCompare(a.date))
     let price: Price | null = null
@@ -159,12 +164,12 @@ export async function loadShopping(): Promise<ShopData> {
 
   let freeAfter: number | null = null, friday: string | null = null
   if (money) {
-    const res = buildPlan(money.d, readPlan(money.d), money.pays)
+    const res = buildPlan(money, readPlan(money))
     freeAfter = res.weeks[0]?.freeAfter ?? null
     friday = res.weeks[0]?.friday ?? null
   }
   const shop = (settings?.checks?.shopping ?? {}) as { day?: number | null }
-  return { lines, stores, freeAfter, friday, missingSql, counted, shopDay: typeof shop.day === "number" ? shop.day : null, stock, prices, skipped,
+  return { lines, stores, freeAfter, friday, missingSql, counted, shopDay: typeof shop.day === "number" ? shop.day : null, stock, prices, skipped, slow,
     ticks: new Set([...savedBy.values()].filter((s) => s.ticked_on && s.ticked_on >= tickFrom).map((s) => s.item)), gaps: [...vapeGaps(stock, prices), ...fastSellers(stock, prices, savedBy)] }
 }
 

@@ -1,4 +1,7 @@
 import { useState } from "react"
+import { Link } from "react-router-dom"
+import { p } from "@/ops/lib/paths"
+import { pnlCosts } from "@/ops/lib/closing"
 import { CalendarDays, ChevronLeft, ChevronRight, Layers, Lock, LockOpen, Settings2 } from "lucide-react"
 import { FilterButton, FilterMenu } from "@/ops/components/Filters"
 import { Popover, PopoverContent, PopoverTrigger } from "@/ops/ui/popover"
@@ -7,7 +10,7 @@ import { cn } from "@/lib/utils"
 import { supabase } from "@/ops/lib/supabase"
 import { daysBetween, shortDate, today } from "@/ops/lib/format"
 import { useData, type Machine } from "@/ops/lib/api"
-import { addMonths, catKind, closeMonth, closedMonths, expensesBetween, loadHistory, machinePnl, machinePnlRange, monthEnd, monthLabel, monthShort, monthStart, reopenMonth, termsOn, usd, type MoneyData, type Receipt, type Terms, type Txn } from "@/ops/lib/money"
+import { addMonths, catKind, closedMonths, loadHistory, machinePnl, machinePnlRange, monthEnd, monthLabel, monthShort, monthStart, reopenMonth, termsOn, usd, type MoneyData, type Receipt, type Terms, type Txn } from "@/ops/lib/money"
 import { dealText } from "@/ops/lib/venue"
 import { VerticalIcon, verticalOf } from "@/ops/lib/verticals"
 import { TextLink } from "@/ops/components/TextLink"
@@ -49,7 +52,6 @@ export default function Pnl() {
   // Machines that weren't live yet in this period show greyed and stay out of every total, fees and commission included.
   const liveRows = rows.filter((r) => r.live)
   const sum = (k: "gross" | "tax" | "net" | "cogs" | "fees" | "commission" | "contrib") => liveRows.reduce((s, r) => s + r[k], 0)
-  const expenses = expensesBetween(d.txns, d.cats, from, to)
   const costs = all ? allTimeCosts(d, from, t) : pnlCosts(d, month, to, isCurrent)
   const fixed = costs.total
   // Machine financing and the investor pool: not operating costs, but they leave the account every month.
@@ -66,13 +68,10 @@ export default function Pnl() {
   const noVtm = machines.some((m) => m.kind === "nicotine_tobacco") && !d.sales.some((s) => s.source === "vtm")
   const period = all ? `All time · ${monthShort(from)} ${from.slice(0, 4)} to today` : monthLabel(month)
 
-  const toggleClose = async () => {
+  const reopen = async () => {
     setBusy(true)
-    try {
-      if (isClosed) { await reopenMonth(month); toast(`${monthLabel(month)} reopened`, { description: "Its ledger lines can be changed again. The edit log keeps the history." }) }
-      else { const all = machinePnl(d.machines, d.sales, d.terms, month, to, d.settings.sales_tax_rate, true).filter((r) => r.live); await closeMonth(month, { machines: all.map((r) => ({ machine_id: r.machine.id, name: r.machine.name, gross: r.gross, tax: r.tax, net: r.net, cogs: r.cogs, fees: r.fees, commission: r.commission, profit: r.contrib })), expenses, operating_profit: all.reduce((s, r) => s + r.contrib, 0) - fixed }); toast.success(`${monthLabel(month)} closed`, { description: "Its ledger lines are locked. Reopen it here if something needs fixing." }) }
-      await closed.reload(); await reload()
-    } catch (e) { toast.error("Couldn't save", { description: e instanceof Error ? e.message : String(e) }) }
+    try { await reopenMonth(month); toast(`${monthLabel(month)} reopened`, { description: "Its ledger lines can be changed again. The edit log keeps the history." }); await closed.reload(); await reload() }
+    catch (e) { toast.error("Couldn't save", { description: e instanceof Error ? e.message : String(e) }) }
     finally { setBusy(false) }
   }
 
@@ -83,7 +82,9 @@ export default function Pnl() {
         <MonthPicker month={month} first={allMonths[allMonths.length - 1]} cur={cur} closed={closed.data ?? undefined} onPick={setMonth} />
         <FilterMenu label="Vertical" icon={vert === "all" ? Layers : VerticalIcon[verticalOf(vert)]} active={vert !== "all"} value={vert} onPick={setVert} options={VERTICALS} text={vert === "all" ? "Both verticals" : undefined} />
         <div className="ml-auto flex shrink-0 items-center gap-2">
-          {!isCurrent && !all && <Button variant={isClosed ? "outline" : "default"} disabled={busy} onClick={toggleClose} className="max-md:h-9 max-md:px-3 max-md:text-[0.75rem]">{busy ? <Spinner /> : isClosed ? <LockOpen /> : <Lock />} {isClosed ? "Reopen" : "Close"} {monthShort(month)}</Button>}
+          {!isCurrent && !all && (isClosed
+            ? <Button variant="outline" disabled={busy} onClick={reopen} className="max-md:h-9 max-md:px-3 max-md:text-[0.75rem]">{busy ? <Spinner /> : <LockOpen />} Reopen {monthShort(month)}</Button>
+            : <Button asChild className="max-md:h-9 max-md:px-3 max-md:text-[0.75rem]"><Link to={p(`/money/close?month=${month.slice(0, 7)}`)}><Lock /> Close {monthShort(month)}</Link></Button>)}
           <button type="button" aria-label="Machine terms" onClick={() => setTerms(true)} className="flex size-9 shrink-0 items-center justify-center rounded-full border text-muted-foreground hover:text-primary md:hidden"><Settings2 className="size-4" /></button>
           <Button variant="outline" className="max-md:hidden" onClick={() => setTerms(true)}><Settings2 /> Machine terms</Button>
         </div>
@@ -216,40 +217,6 @@ function TermsDialog({ machines, terms, onClose, onSaved }: { machines: Machine[
   )
 }
 
-/** Business costs for a month: categorized lines, monthly costs that are due but not charged yet
- *  (counted, so profit isn't flattered by timing), and what's left out. */
-function pnlCosts(d: MoneyData, from: string, to: string, isCurrent: boolean) {
-  const kind = catKind(d.cats)
-  const label = new Map(d.cats.map((c) => [c.id, c.label]))
-  const inMonth = d.txns.filter((x) => x.posted_on >= from && x.posted_on <= to && !x.personal)
-  const groups = [...new Set(inMonth.filter((x) => x.category_id && kind.get(x.category_id) === "expense").map((x) => x.category_id!))]
-    .map((id) => { const lines = inMonth.filter((x) => x.category_id === id); return { id, label: label.get(id) ?? id, lines, total: -lines.reduce((s, x) => s + x.amount, 0) } })
-    .sort((a, b) => b.total - a.total)
-  // Costs with no category yet: not counted, because they may be stock, commissions or card payments.
-  const skip = /card payment|epayment|autopay|transfer/i
-  const loose = inMonth.filter((x) => x.amount < 0 && !x.category_id && !skip.test(x.description))
-  const expected: { id: string; label: string; amount: number; why: string }[] = []
-  if (isCurrent) {
-    // Monthly costs seen in each of the last 2 months but not yet this month (e.g. the storage unit).
-    const prev = [addMonths(from, -1), addMonths(from, -2)]
-    const spent = (id: string, m: string) => -d.txns.filter((x) => x.category_id === id && x.posted_on >= m && x.posted_on <= monthEnd(m) && !x.personal).reduce((s, x) => s + x.amount, 0)
-    for (const id of new Set(d.txns.filter((x) => x.category_id && kind.get(x.category_id) === "expense" && x.posted_on >= prev[1]).map((x) => x.category_id!))) {
-      if (groups.some((g) => g.id === id) || !prev.every((m) => spent(id, m) > 0)) continue
-      expected.push({ id, label: label.get(id) ?? id, amount: (spent(id, prev[0]) + spent(id, prev[1])) / 2, why: "charged every month, not yet this month" })
-    }
-    // Overhead bills due this month that haven't posted (unless a line or estimate above already covers them).
-    const word = (x: string) => x.toLowerCase().split(/[^a-z]+/).find((w) => w.length > 3) ?? x.toLowerCase()
-    const seen = (name: string) => [...groups.map((g) => g.label), ...expected.map((e) => e.label), ...inMonth.map((x) => x.description)].some((t) => t.toLowerCase().includes(word(name)))
-    for (const b of d.bills.filter((b) => ["rent", "software", "insurance", "other"].includes(b.kind) && b.amount && b.next_due >= from && b.next_due <= monthEnd(from))) {
-      if (!seen(b.name)) expected.push({ id: `bill-${b.id}`, label: b.name, amount: b.amount!, why: `bill due ${shortDate(b.next_due)}` })
-    }
-  }
-  // Cards fed by statements with no statement reaching this month: their spending (Amazon and the like) isn't in yet.
-  const noStatement = d.accounts.filter((a) => a.kind === "card" && a.feed === "statement" && !d.statements.some((st) => st.account_id === a.id && st.status === "done" && (st.period_end ?? "") >= from))
-  const total = groups.reduce((s, g) => s + g.total, 0) + expected.reduce((s, e) => s + e.amount, 0)
-  return { groups, loose, expected, noStatement, total }
-}
-
 /**
  * Phone month picker: a calendar-style dropdown of one year's months. Months before the first sale and
  * months still ahead are greyed; the arrows move between years, so 2027 fills in as it arrives.
@@ -328,7 +295,7 @@ function ExpenseDetail({ d, c, from }: { d: MoneyData; c: ReturnType<typeof pnlC
         <div className="mt-2 space-y-1.5 rounded-lg border border-dashed border-warning/40 bg-warning/5 p-2.5">
           <p className="text-2xs font-bold uppercase tracking-widest text-warning">Not in the total yet</p>
           {c.loose.length > 0 && group("loose", <>No category yet · <TextLink to="/money/ledger">sort them</TextLink></>, -c.loose.reduce((s, x) => s + x.amount, 0), c.loose, true)}
-          {c.noStatement.length > 0 && <p className="pl-5.5 text-xs text-warning">No {monthShort(from)} statement yet for {c.noStatement.map((a) => a.name).join(", ")}, so purchases on those cards (Amazon and the like) aren't here. <TextLink to="/money/statements">Upload statements</TextLink></p>}
+          {c.noStatement.length > 0 && <p className="pl-5.5 text-xs text-warning">Nothing from {monthShort(from)} yet for {c.noStatement.map((a) => a.name).join(", ")}, so purchases on those cards (Amazon and the like) may be missing. <TextLink to="/money/drop">Drop files</TextLink></p>}
         </div>
       )}
     </>

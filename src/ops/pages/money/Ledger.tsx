@@ -2,11 +2,13 @@ import { useMemo, useState } from "react"
 import { SelectMenu } from "@/ops/components/SelectMenu"
 import { Pager } from "@/ops/components/Paged"
 import { PAGE_SIZE, usePaged } from "@/ops/lib/paged"
-import { Landmark, Download, Lock, Paperclip, Plus } from "lucide-react"
+import { Link, useSearchParams } from "react-router-dom"
+import { Landmark, Download, Lock, Plus } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
-import { shortDate, today } from "@/ops/lib/format"
-import { addTxn, catKind, closedMonths, listTxns, needsAttention, updateTxn, usd, type Txn } from "@/ops/lib/money"
+import { plural, shortDate, today, tsDay } from "@/ops/lib/format"
+import { p } from "@/ops/lib/paths"
+import { addTxn, BOOKS_START, catKind, closedMonths, listOld, listTxns, monthShort, needsAttention, updateTxn, usd, type Txn } from "@/ops/lib/money"
 import { useData } from "@/ops/lib/api"
 import { Badge } from "@/ops/ui/badge"
 import { Button } from "@/ops/ui/button"
@@ -19,67 +21,105 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { FilterMenu } from "@/ops/components/Filters"
 import { ToggleGroup, ToggleGroupItem } from "@/ops/ui/toggle-group"
 import { CatSelect } from "./parts"
-import { TextLink } from "@/ops/components/TextLink"
 import { useMoney } from "@/ops/lib/moneyUi"
+
+const SHOW = [["all", "Everything"], ["needs", "Needs you"], ["check", "To check"], ["in", "Money in"], ["out", "Money out"]] as const
+const BEFORE = `Before ${shortDate(BOOKS_START)}`
 
 export default function Ledger() {
   const { d, reload } = useMoney()
-  const [f, setF] = useState("all")
+  const [params, setParams] = useSearchParams()
+  const f = params.get("show") ?? "all"
+  const setF = (v: string) => setParams(v === "all" ? {} : { show: v }, { replace: true })
   const [acct, setAcct] = useState("")
+  const [month, setMonth] = useState("")
+  const [cat, setCatF] = useState("")
   const [q, setQ] = useState("")
   const closed = useData(closedMonths)
+  // Lines from before the books start load only when they're asked for.
+  const old = useData(() => (f === "before" ? listOld() : Promise.resolve(null)), [f, d])
   const att = new Set(needsAttention(d.txns, d.cats).map((t) => t.id))
-  const rows = d.txns.filter((t) => (!acct || t.account_id === acct)
-    && (f === "all" || (f === "needs" ? att.has(t.id) : f === "in" ? t.amount > 0 : t.amount < 0))
+  const check = new Set(d.updates.map((u) => u.txn_id))
+  const base = f === "before" ? old.data ?? [] : d.txns
+  const months = [...new Set(base.map((t) => t.posted_on.slice(0, 7)))].sort().reverse()
+  const rows = base.filter((t) => (!acct || t.account_id === acct) && (!month || t.posted_on.startsWith(month)) && (!cat || (cat === "none" ? !t.category_id : t.category_id === cat))
+    && (f === "needs" ? att.has(t.id) : f === "check" ? check.has(t.id) : f === "in" ? t.amount > 0 : f === "out" ? t.amount < 0 : true)
     && (!q || `${t.description} ${t.counterparty ?? ""}`.toLowerCase().includes(q.toLowerCase())))
-  const paged = usePaged(rows, PAGE_SIZE, `${f}|${acct}|${q}`)
+  const paged = usePaged(rows, PAGE_SIZE, `${f}|${acct}|${month}|${cat}|${q}`)
   const acctName = (id: string) => d.accounts.find((a) => a.id === id)?.name ?? ""
   const isClosed = (day: string) => closed.data?.has(day.slice(0, 7) + "-01") ?? false
+  const todo = d.updates.length + d.receipts.filter((r) => r.status === "review").length
+  const files = new Map(d.statements.map((s) => [s.id, s]))
+  const source = (t: Txn) => {
+    if (t.source === "mercury") return "Bank"
+    if (t.source !== "statement") return t.source === "trips" ? "Trips" : "Typed in"
+    const s = files.get(t.statement_id ?? "")
+    return s ? `${s.kind === "screen" ? "Screenshot" : "Statement"}, ${shortDate(s.as_of ?? s.period_end ?? tsDay(s.created_at))}` : "Statement"
+  }
 
   const setCat = async (t: Txn, id: string | null) => {
-    try { await updateTxn(t.id, { category_id: id, personal: id === "owner_draw" }); await reload() }
-    catch (e) { toast.error("Couldn't save", { description: e instanceof Error ? e.message : String(e) }) }
+    try {
+      await updateTxn(t.id, { category_id: id, personal: id === "owner_draw" })
+      // The same store shows up again and again in old lines, so offer to sort the rest in one tap.
+      const who = (x: Txn) => (x.counterparty || x.description).toLowerCase().replace(/[^a-z ]+/g, " ").trim().split(/\s+/).slice(0, 2).join(" ")
+      const same = id && who(t) ? base.filter((x) => x.id !== t.id && !x.category_id && who(x) === who(t) && Math.sign(x.amount) === Math.sign(t.amount) && !isClosed(x.posted_on)) : []
+      if (same.length) toast(`${same.length} more from ${t.counterparty || t.description}`, { duration: 10000, action: { label: "Same for all", onClick: async () => {
+        try { for (const x of same) await updateTxn(x.id, { category_id: id, personal: id === "owner_draw" }); toast.success(`${same.length} more sorted`) }
+        catch (e) { toast.error("Couldn't save them all", { description: e instanceof Error ? e.message : String(e) }) }
+        await reload()
+      } } })
+      await reload()
+    } catch (e) { toast.error("Couldn't save", { description: e instanceof Error ? e.message : String(e) }) }
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {todo > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-primary/10 px-4 py-3">
+          <p className="text-sm"><b>{plural(todo, "update")} to check off.</b> They already count in your plan.</p>
+          <Button asChild><Link to={p("/money/check")}>Check them off</Link></Button>
+        </div>
+      )}
       <Card>
         <CardHeader>
           <CardTitle>Ledger</CardTitle>
-          <CardDescription>Every dollar in and out, from every account. This is your books. Last 120 days shown.</CardDescription>
+          <CardDescription>{f === "before" ? "Bank lines from before your books start that were never sorted. They don't change today's plan." : "Every dollar once, with where it came from. Last 120 days."}</CardDescription>
           <CardAction className="flex gap-2"><AddLine /><TaxExport /></CardAction>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
-            <ToggleGroup type="single" size="sm" value={f} onValueChange={(v) => v && setF(v)} className="rounded-lg border p-0.5">
-              {[["all", "All"], ["needs", `Needs you · ${att.size}`], ["in", "Money in"], ["out", "Money out"]].map(([v, l]) => <ToggleGroupItem key={v} value={v} className="h-8 px-2.5">{l}</ToggleGroupItem>)}
-            </ToggleGroup>
+            <FilterMenu label="Show" active={f !== "all"} value={f} onPick={setF} options={[...SHOW.map(([v, l]) => [v, v === "needs" ? `${l} (${att.size})` : v === "check" ? `${l} (${d.updates.filter((u) => u.txn_id).length})` : l] as const), ["before", BEFORE]]} />
             <FilterMenu label="Account" icon={Landmark} active={!!acct} value={acct} onPick={setAcct} options={[["", "All accounts"], ...d.accounts.map((a) => [a.id, a.name] as const)]} />
+            <FilterMenu label="Month" active={!!month} value={month} onPick={setMonth} options={[["", "All months"], ...months.map((m) => [m, `${monthShort(m + "-01")} ${m.slice(0, 4)}`] as const)]} />
+            <FilterMenu label="Category" active={!!cat} value={cat} onPick={setCatF} options={[["", "All categories"], ["none", "No category"], ...d.cats.map((c) => [c.id, c.label] as const)]} />
             <Input aria-label="Search" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} className="h-9 w-40" />
             {!!closed.data?.size && <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground"><Lock className="size-3.5" /> Closed months are locked</span>}
           </div>
-          {!rows.length && <p className="py-6 text-center text-sm text-muted-foreground">{d.txns.length ? "Nothing matches." : "No lines yet. Connect Mercury and upload a card statement to start."}</p>}
+          {old.error && <p className="text-sm text-destructive">{old.error}</p>}
+          {!rows.length && <p className="py-6 text-center text-sm text-muted-foreground">{f === "before" && !old.data ? "Loading" : base.length || f === "before" ? "Nothing matches." : "No lines yet. Connect Mercury and drop a card screenshot to start."}</p>}
           {!!rows.length && (
-            <div className="overflow-x-auto">
+            <div>
               <Table>
-                <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>Description</TableHead><TableHead className="hidden md:table-cell">Account</TableHead><TableHead>Category</TableHead><TableHead className="text-right">Amount</TableHead></TableRow></TableHeader>
+                <TableHeader><TableRow><TableHead>Date</TableHead><TableHead>What</TableHead><TableHead className="hidden lg:table-cell">Account</TableHead><TableHead className="hidden md:table-cell">Category</TableHead><TableHead className="hidden lg:table-cell">Source</TableHead><TableHead className="hidden lg:table-cell">Receipt</TableHead><TableHead className="text-right">Amount</TableHead></TableRow></TableHeader>
                 <TableBody>
                   {paged.rows.map((t) => {
                     const locked = isClosed(t.posted_on)
+                    const cats = locked ? <Badge className="bg-muted font-normal text-foreground"><Lock className="size-3" /> {d.cats.find((c) => c.id === t.category_id)?.label ?? "No category"}</Badge>
+                      : <CatSelect cats={d.cats} value={t.category_id} onChange={(v) => setCat(t, v)} className={cn("h-8 max-w-52 text-xs", !t.category_id && "border-warning text-warning")} />
+                    const miss = att.has(t.id) && !!t.category_id
                     return (
                       <TableRow key={t.id} className={cn(t.personal && "opacity-60")}>
-                        <TableCell className="whitespace-nowrap text-muted-foreground">{shortDate(t.posted_on)}</TableCell>
-                        <TableCell className="max-w-72">
-                          <p className="truncate font-medium" title={t.description}>{t.counterparty || t.description}{t.receipt_id && <Paperclip className="ml-1.5 inline size-3.5 text-muted-foreground" aria-label="Has receipt" />}</p>
-                          <p className="truncate text-2xs text-muted-foreground">
-                            {t.source === "mercury" ? "Mercury" : t.source === "statement" ? "Statement" : "Typed in"}{t.pending && " · pending"}{t.notes && ` · ${t.notes}`}
-                            {att.has(t.id) && <span className="ml-2 font-semibold text-warning">{t.category_id ? "No receipt" : "Pick a category"}</span>}
-                          </p>
+                        <TableCell className="whitespace-nowrap align-top text-muted-foreground md:align-middle">{shortDate(t.posted_on)}</TableCell>
+                        <TableCell className="max-w-44 md:max-w-64">
+                          <p className="flex items-center gap-2 font-medium"><span className="truncate" title={t.description}>{t.counterparty || t.description}</span>{check.has(t.id) && <Link to={p("/money/check")} className="shrink-0 rounded border border-warning px-1 text-2xs font-semibold text-warning">To check</Link>}</p>
+                          <p className="truncate text-2xs text-muted-foreground"><span className="lg:hidden">{acctName(t.account_id)}, {source(t)}</span>{t.pending && <span className="max-lg:before:content-['._']">Pending</span>}{t.notes && <span className="max-lg:before:content-['._']">{t.notes}</span>}{miss && <span className="text-warning lg:hidden">. No receipt</span>}</p>
+                          <div className="mt-1.5 md:hidden">{cats}</div>
                         </TableCell>
-                        <TableCell className="hidden whitespace-nowrap md:table-cell">{acctName(t.account_id)}</TableCell>
-                        <TableCell>{locked ? <Badge className="bg-muted font-normal text-foreground"><Lock className="size-3" /> {d.cats.find((c) => c.id === t.category_id)?.label ?? "Uncategorized"}</Badge>
-                          : <CatSelect cats={d.cats} value={t.category_id} onChange={(v) => setCat(t, v)} className={cn("h-8 max-w-52 text-xs", !t.category_id && "border-warning text-warning")} />}</TableCell>
-                        <TableCell className={cn("whitespace-nowrap text-right tabular-nums", t.amount > 0 && "text-success")}>{t.amount > 0 ? "+" : ""}{usd(t.amount, true)}</TableCell>
+                        <TableCell className="hidden whitespace-nowrap lg:table-cell">{acctName(t.account_id)}</TableCell>
+                        <TableCell className="hidden md:table-cell">{cats}</TableCell>
+                        <TableCell className="hidden whitespace-nowrap text-muted-foreground lg:table-cell">{source(t)}</TableCell>
+                        <TableCell className="hidden lg:table-cell">{t.receipt_id ? "Yes" : miss ? <span className="text-warning">Missing</span> : ""}</TableCell>
+                        <TableCell className={cn("whitespace-nowrap text-right align-top tabular-nums md:align-middle", t.amount > 0 && "text-success")}>{t.amount > 0 ? "+" : ""}{usd(t.amount, true)}</TableCell>
                       </TableRow>
                     )
                   })}
@@ -88,7 +128,7 @@ export default function Ledger() {
               <Pager {...paged} />
             </div>
           )}
-          <p className="text-xs text-muted-foreground">Card payments from Mercury are transfers, not costs, so nothing counts twice. Picking "Owner draw / personal" keeps a line out of business costs. Card lines come in from <TextLink to="/money/statements">Statements</TextLink>.</p>
+          <p className="text-xs text-muted-foreground">Card payments from Mercury are transfers, not costs, so nothing counts twice. "Owner draw / personal" keeps a line out of business costs. Lines marked "To check" count until you fix them or take them out.</p>
         </CardContent>
       </Card>
     </div>

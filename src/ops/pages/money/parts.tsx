@@ -1,25 +1,25 @@
-import { SelectMenu } from "@/ops/components/SelectMenu"
-import { InfoTip } from "@/ops/ui/tooltip"
-import { NavLink, Outlet } from "react-router-dom"
-import { useRef, useState } from "react"
-import { BookOpen, CalendarRange, Camera, ChartNoAxesCombined, CreditCard, FileText, FileUp, LayoutDashboard, Percent, Receipt, RefreshCw, type LucideIcon } from "lucide-react"
-import { PageActions, PageMenu } from "@/ops/components/PageMenu"
+import { useEffect, useRef, useState } from "react"
+import { Link, Outlet, useLocation, useNavigate } from "react-router-dom"
+import { BookOpen, CalendarRange, ChartNoAxesCombined, CreditCard, FolderOpen, Percent, RefreshCw, Upload, type LucideIcon } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { LoadError, PageTitle } from "@/ops/Layout"
-import { useData } from "@/ops/lib/api"
-import { p } from "@/ops/lib/paths"
-import { PHOTOS_PDF, useFileDrop } from "@/ops/lib/fileDrop"
-import { when, todayLong } from "@/ops/lib/format"
-import { addReceipts, listProducts, loadMoney, needsAttention, syncNow, type MoneyCategory } from "@/ops/lib/money"
-import { type MoneyCtx } from "@/ops/lib/moneyUi"
+import { PageActions, PageMenu } from "@/ops/components/PageMenu"
+import { SelectMenu } from "@/ops/components/SelectMenu"
 import { useAiReview } from "@/ops/lib/ai"
 import { LINKS, moneyBrief } from "@/ops/lib/aiData"
+import { useData } from "@/ops/lib/api"
+import { startDrop, useDrop, working } from "@/ops/lib/drop"
+import { ANY_FILE, useFileDrop } from "@/ops/lib/fileDrop"
+import { todayLong } from "@/ops/lib/format"
+import { loadMoney, syncNow, type MoneyCategory } from "@/ops/lib/money"
+import { type MoneyCtx } from "@/ops/lib/moneyUi"
+import { p } from "@/ops/lib/paths"
 import { Button } from "@/ops/ui/button"
 import { Card, CardContent } from "@/ops/ui/card"
 import { Skeleton } from "@/ops/ui/skeleton"
 import { Spinner } from "@/ops/ui/spinner"
-
+import { InfoTip } from "@/ops/ui/tooltip"
 
 export function CatSelect({ cats, value, onChange, className, label = "Category" }: { cats: MoneyCategory[]; value: string | null; onChange: (v: string | null) => void; className?: string; label?: string }) {
   return (
@@ -51,48 +51,31 @@ export function Bar({ pct, tone }: { pct: number; tone?: "good" | "warn" | "bad"
   )
 }
 
-/** Hidden file input + button that opens the camera on phones. Receipts can also be dropped on the button. */
-export function ReceiptButton({ onDone, variant = "default" }: { onDone?: () => void; variant?: "default" | "outline" }) {
-  const ref = useRef<HTMLInputElement>(null)
-  const [busy, setBusy] = useState(false)
-  const add = async (files: File[]) => {
-    if (!files.length) return
-    setBusy(true)
-    try {
-      await addReceipts(files, "photo", await listProducts())
-      toast.success(files.length === 1 ? "Receipt added" : `${files.length} receipts added`, { description: "Reading now. They'll show under Receipts to check in about a minute." })
-      onDone?.()
-    } catch (err) {
-      toast.error("Couldn't upload", { description: err instanceof Error ? err.message : String(err) })
-    } finally { setBusy(false) }
-  }
-  const { over, bind } = useFileDrop({ accept: PHOTOS_PDF, onFiles: add, disabled: busy })
-  return (
-    <>
-      <input ref={ref} type="file" accept={PHOTOS_PDF} multiple className="hidden" onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; void add(f) }} />
-      <Button {...bind} variant={variant} disabled={busy} className={cn(over && "ring-2 ring-primary ring-offset-2 ring-offset-background")} onClick={() => ref.current?.click()}>{busy ? <Spinner /> : <Camera />} Add receipt</Button>
-    </>
-  )
-}
-
-const TABS: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
-  { to: "/money", label: "Overview", icon: LayoutDashboard, end: true },
-  { to: "/money/plan", label: "Plan", icon: CalendarRange },
-  { to: "/money/receipts", label: "Receipts", icon: Receipt },
-  { to: "/money/ledger", label: "Ledger", icon: BookOpen },
-  { to: "/money/statements", label: "Statements", icon: FileText },
+const TABS: { to: string; label: string; icon: LucideIcon; end?: boolean; also?: string[] }[] = [
+  { to: "/money", label: "Plan", icon: CalendarRange, end: true },
+  { to: "/money/ledger", label: "Ledger", icon: BookOpen, also: ["/money/check"] },
   { to: "/money/bills", label: "Bills & debt", icon: CreditCard },
   { to: "/money/pnl", label: "P&L", icon: ChartNoAxesCombined },
-  { to: "/money/tax", label: "Tax", icon: Percent },
+  { to: "/money/tax", label: "Sales tax", icon: Percent },
+  { to: "/money/records", label: "Records", icon: FolderOpen, also: ["/money/drop", "/money/close"] },
 ]
 
 export default function MoneyShell() {
   const data = useData(loadMoney)
   const [syncing, setSyncing] = useState(false)
   const d = data.data
-  const toCheck = d ? d.receipts.filter((r) => r.status === "review").length : 0
-  const needs = d ? needsAttention(d.txns, d.cats).length : 0
-  const stmts = d ? d.statements.filter((s) => s.status === "review").length : 0
+  const { pathname } = useLocation()
+  const go = useNavigate()
+  const drop = useDrop()
+  const { reload } = data
+  // Files keep filing while other pages are open. Each one that lands brings the numbers up to date.
+  const seen = useRef(drop.filed)
+  useEffect(() => { if (drop.filed !== seen.current) { seen.current = drop.filed; void reload() } }, [drop.filed, reload])
+  // Files can be dropped anywhere on the Money pages.
+  const { over, bind } = useFileDrop({ accept: ANY_FILE, disabled: !d?.filesReady, onFiles: (files) => { startDrop(files); go(p("/money/drop")) } })
+  const busy = drop.items.filter(working).length
+  const toCheck = d ? d.updates.length + d.receipts.filter((r) => r.status === "review").length : 0
+  const unfiled = d ? d.statements.filter((s) => s.status === "review" || s.status === "error").length : 0
   const ai = useAiReview("money", () => (d ? moneyBrief(d) : {}), LINKS.money)
   const sync = async () => {
     setSyncing(true)
@@ -108,20 +91,21 @@ export default function MoneyShell() {
       toast.error("Couldn't sync", { description: e instanceof Error ? e.message : String(e) })
     } finally { setSyncing(false) }
   }
+  // The Plan and Drop pages have their own, bigger one.
+  const hasOwn = pathname === p("/money/drop") || pathname.replace(/\/$/, "") === p("/money")
   return (
-    <>
-      <PageTitle title="Money" sub={<>{todayLong()}{d?.accounts.some((a) => a.balance_source === "mercury") && <> · Mercury synced {when(d.accounts.filter((a) => a.balance_source === "mercury").map((a) => a.balance_updated_at!).sort().pop()!)}</>}</>}>
-        <PageActions main={<ReceiptButton onDone={data.reload} />}>
+    <div {...bind} className={cn("min-h-[70svh] rounded-xl", over && "outline-2 outline-offset-8 outline-dashed outline-primary")}>
+      <PageTitle title="Money" sub={todayLong()}>
+        <PageActions main={!hasOwn && <Button asChild><Link to={p("/money/drop")}>{busy ? <Spinner /> : <Upload />} {busy ? `Filing ${busy}` : "Drop files"}</Link></Button>}>
           {d && ai.button}
           <Button variant="outline" onClick={sync} disabled={syncing}>{syncing ? <Spinner /> : <RefreshCw />} Sync</Button>
-          <Button variant="outline" asChild><NavLink to={p("/money/statements")}><FileUp /> Statement</NavLink></Button>
         </PageActions>
       </PageTitle>
-      <PageMenu tabs={TABS.map((t) => ({ ...t, count: t.to.endsWith("receipts") ? toCheck : t.to.endsWith("ledger") ? needs : t.to.endsWith("statements") ? stmts : 0 }))} />
+      <PageMenu tabs={TABS.map((t) => ({ ...t, count: t.to === "/money/ledger" ? toCheck : t.to === "/money/records" ? unfiled : 0 }))} />
       {ai.panel}
       {data.error && <LoadError message={data.error} retry={data.reload} />}
-      {!d && !data.error && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="shimmer h-28 rounded-xl" />)}</div>}
+      {!d && !data.error && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="shimmer h-64 rounded-xl" />)}</div>}
       {d && <Outlet context={{ d, reload: data.reload } satisfies MoneyCtx} />}
-    </>
+    </div>
   )
 }

@@ -7,6 +7,7 @@
 // All reads and writes use the signed-in owner's own token, so row level security still applies.
 
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.49.4";
+import { nextDue } from "../_shared/due.ts";
 
 type Kind = "text" | "money" | "num" | "bool" | "date" | "repeat" | "category" | "machine" | "trip";
 type Op = "set" | "pay_bill" | "set_balance";
@@ -57,9 +58,13 @@ const EDITABLE: Record<string, { label: string; fields: Record<string, { kind: K
 };
 
 export const ASSIST_SCHEMA = {
-  type: "object", additionalProperties: false, required: ["reply", "changes"],
+  type: "object", additionalProperties: false, required: ["reply", "sums", "changes"],
   properties: {
-    reply: { type: "string", description: "1 to 3 plain sentences. If there are changes, say what they'll do. If you need more detail, ask one short question and propose no changes." },
+    reply: { type: "string", description: "A fix: 1 to 3 plain sentences saying what the changes will do. A question: lead with yes, no or the number, then why, in at most 5 short sentences. If you need more detail, ask one short question and propose no changes." },
+    sums: {
+      type: "array", description: "Only when the answer adds numbers up, like what's left after a purchase: the lines to add, in order. The app shows the total, so never write a total as a line. Money in or available is positive, money out is negative. Else an empty list.",
+      items: { type: "object", additionalProperties: false, required: ["label", "amount"], properties: { label: { type: "string", description: "a few words" }, amount: { type: "number", description: "copied exactly from the money numbers, the records or what Jordan typed" } } },
+    },
     changes: {
       type: "array",
       items: {
@@ -81,16 +86,6 @@ export const ASSIST_SCHEMA = {
 const isDate = (v: unknown) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
 const money = (v: unknown) => typeof v === "number" ? "$" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : String(v);
 const shortDate = (iso: string) => new Date(iso + "T12:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-
-function nextDue(due: string, repeat: string) {
-  if (repeat === "none") return null;
-  const d = new Date(due + "T12:00");
-  if (repeat === "weekly") d.setDate(d.getDate() + 7);
-  if (repeat === "monthly") d.setMonth(d.getMonth() + 1);
-  if (repeat === "quarterly") d.setMonth(d.getMonth() + 3);
-  if (repeat === "yearly") d.setFullYear(d.getFullYear() + 1);
-  return d.toISOString().slice(0, 10);
-}
 
 const addDays = (iso: string, k: number) => { const d = new Date(iso + "T12:00"); d.setDate(d.getDate() + k); return d.toISOString().slice(0, 10); };
 
@@ -124,9 +119,28 @@ export async function snapshot(db: SupabaseClient, today: string) {
   };
 }
 
+type Sum = { label: string; amount: number };
+/** Keeps a sum only when every line is a number Boogie was given, so a made-up figure never gets totalled. */
+export function checkSums(sums: unknown, source: string): { lines: Sum[]; total: number } | null {
+  const lines = (Array.isArray(sums) ? sums : []).slice(0, 12).filter((x) => x && Number.isFinite(x.amount)).map((x) => ({ label: String(x.label).slice(0, 80), amount: Math.round(x.amount * 100) / 100 }));
+  if (lines.length < 2) return null;
+  const known = new Set((source.replace(/(\d),(?=\d{3})/g, "$1").match(/\d+(?:\.\d+)?/g) ?? []).map((n) => Math.round(Number(n) * 100)));
+  if (!lines.every((l) => known.has(Math.round(Math.abs(l.amount) * 100)))) return null;
+  return { lines, total: Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100) / 100 };
+}
+
 export function assistSystem(today: string, page: string) {
-  return `You are Boogie, the helper inside the ops app for Boogie's, a small Atlanta vending business (AI mini market fridges and nicotine and tobacco machines in bars). Jordan, the owner, types quick fixes to the app's data in plain words, and you propose the exact field changes. Jordan checks them and taps APPLY; nothing changes until then.
+  return `You are Boogie, the helper inside the ops app for Boogie's, a small Atlanta vending business (AI mini market fridges and nicotine and tobacco machines in bars). Jordan, the owner, asks what's possible with the money right now, or types quick fixes to the app's data in plain words. For a question, answer it and propose no changes. For a fix, propose the exact field changes. Jordan checks them and taps APPLY; nothing changes until then.
 Today is ${today} (America/New_York). Jordan is on ${page || "the app"}.
+
+Answering money, restock and debt questions:
+- Use "Money numbers". The app worked them out, so quote them exactly. Never work out a total, a balance or a date yourself. Put lines that need adding in sums and say what the total means in words.
+- "Can I afford it": the limit is most_you_can_spend_once_and_keep_every_week_at_its_floor. If the amount is over it, say no, name the tightest week, and say what would fit instead. A card purchase isn't free: it comes out of Mercury when that card is paid.
+- Restocking: only replace what sold. Mini markets go by how many days since the last visit, nicotine by par. Don't suggest extra stock, and don't suggest items that aren't selling.
+- Debt: must-pays and the floor come first, then extra_card_payments_that_fit in the order given. If nothing fits, say so plainly.
+- If an answer leans on a balance that was typed by hand, is over 14 days old, or has something in need_an_answer, say which one and that a fresh screenshot would settle it.
+- Be direct. If it's a bad idea, say so first and give the better option. You can't see the future: weeks ahead are an estimate from the last 8 weeks.
+- If the money numbers are missing, say you can't see them right now. Don't guess.
 
 What you can change (nothing else):
 - ops_money_bills: name, amount, amount_is_estimate, next_due, repeat (none, weekly, monthly, quarterly, yearly), autopay, notes.
@@ -166,11 +180,11 @@ export async function check(db: SupabaseClient, changes: Change[], snap: Snap | 
 
   for (const c of changes.slice(0, 12)) {
     if (c.op === "pay_bill") {
-      const { data: b } = await db.from("ops_money_bills").select("id, name, amount, next_due, repeat, active").eq("id", c.id).maybeSingle();
+      const { data: b } = await db.from("ops_money_bills").select("id, name, kind, amount, next_due, repeat, active").eq("id", c.id).maybeSingle();
       if (!b || !b.active) { skipped.push("a bill that isn't active"); continue; }
       const paid_on = isDate(c.date) ? c.date! : today;
       const amount = typeof c.value === "number" ? c.value : b.amount === null ? null : Number(b.amount);
-      const next = nextDue(b.next_due, b.repeat);
+      const next = nextDue(b.next_due, b.repeat, b.kind);
       out.push({ op: "pay_bill", table: "ops_money_bills", id: b.id, field: "paid",
         label: `${b.name}: mark paid${amount !== null ? ` ${money(amount)}` : ""} on ${shortDate(paid_on)}, ${next ? `next due ${shortDate(next)}` : "then it's done (one-off)"}`,
         before: { next_due: b.next_due, active: true }, after: { next_due: next ?? b.next_due, active: !!next, paid_on, amount, due_on: b.next_due } });
