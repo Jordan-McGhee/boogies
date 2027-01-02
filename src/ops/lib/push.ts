@@ -11,8 +11,8 @@ export const ALERT_KINDS = [
     { kind: "low", label: "Storage running low", sub: "Someone flags an item on a trip" },
     { kind: "edit", label: "Trip edits and machine notes", sub: "A saved trip or note changes" },
   ] },
-  { when: "10 AM, 1, 4, 7 and 10 PM", items: [
-    { kind: "sales", label: "Sales so far today", sub: "Shows the dollar total on your Lock Screen" },
+  { when: "Through the day", items: [
+    { kind: "sales", label: "Sales totals", sub: "10 AM, 1, 4, 7 and 10 PM, then a summary at 11:55 PM. Shows dollars." },
   ] },
   { when: "Every morning at 8", items: [
     { kind: "exp", label: "Expiring stock", sub: "30, 14, 7 and 0 days before the date" },
