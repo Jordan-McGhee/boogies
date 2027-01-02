@@ -100,8 +100,8 @@ export function pace(d: MoneyData, plan: PlanSettings) {
   // Replacing what sells, at cost, over the last 4 weeks.
   const recent = machinePnl(d.machines, d.sales, d.terms, addDays(t, -27), t, d.settings.sales_tax_rate, false)
   const stock = recent.reduce((s, r) => s + r.cogs, 0) / 4
-  // Everyday costs (gas, supplies, software) on any account, less the regular bills the plan already lists.
-  const costs = -rows.filter((x) => x.amount < 0 && x.category_id && kind.get(x.category_id) === "expense").reduce((s, x) => s + x.amount, 0) / weeks
+  // Everyday costs (gas, supplies, software) on any account, less refunds and the regular bills the plan already lists.
+  const costs = -rows.filter((x) => x.category_id && kind.get(x.category_id) === "expense").reduce((s, x) => s + x.amount, 0) / weeks
   const perWeek = { weekly: 1, monthly: 12 / 52, quarterly: 4 / 52, yearly: 1 / 52, none: 0 }
   const billed = d.bills.filter((b) => b.active && ["rent", "software", "insurance", "license", "other"].includes(b.kind)).reduce((s, b) => s + (b.amount ?? 0) * perWeek[b.repeat], 0)
   const everyday = Math.max(0, costs - billed)

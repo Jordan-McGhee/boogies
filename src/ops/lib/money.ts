@@ -668,13 +668,13 @@ export function machinePnl(machines: Machine[], sales: SalesDay[], terms: Map<st
 
 export const catKind = (cats: MoneyCategory[]) => new Map(cats.map((c) => [c.id, c.kind]))
 
-/** Business costs in the ledger for [from, to] that aren't goods, loans or transfers. */
+/** Business costs in the ledger for [from, to] that aren't goods, loans or transfers. A refund comes off its category. */
 export function expensesBetween(txns: Txn[], cats: MoneyCategory[], from: string, to: string) {
   const kind = catKind(cats)
   const label = new Map(cats.map((c) => [c.id, c.label]))
   const by = new Map<string, number>()
   for (const t of txns) {
-    if (t.posted_on < from || t.posted_on > to || t.personal || t.amount >= 0) continue
+    if (t.posted_on < from || t.posted_on > to || t.personal) continue
     if (!t.category_id || kind.get(t.category_id) !== "expense") continue
     by.set(t.category_id, (by.get(t.category_id) ?? 0) - t.amount)
   }
