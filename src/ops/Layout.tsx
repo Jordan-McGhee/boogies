@@ -35,6 +35,7 @@ const OWNER = [
   { to: "/requests", label: "Requests", icon: MessageSquareHeart },
 ]
 // Sits with Notifications at the bottom of the sidebar, and last in the phone's More sheet.
+const ALERTS = { to: "/alerts", label: "Notifications", icon: Bell }
 const COMPLETED = { to: "/completed", label: "Completed", icon: ListChecks }
 // Phone bar for the owner (2026-12-21): four tabs plus More; the rest live in the More sheet.
 const OWNER_BAR = ["/home", "/money", "/par", "/trips"]
@@ -162,7 +163,7 @@ function MobileNav({ nav, owner, newReqs }: { nav: NavItem[]; owner: boolean; ne
   const [more, setMore] = useState(false)
   const { pathname } = useLocation()
   const bar = owner ? nav.filter((n) => OWNER_BAR.includes(n.to)) : nav
-  const rest = owner ? [...nav.filter((n) => !OWNER_BAR.includes(n.to)), COMPLETED] : []
+  const rest = owner ? [...nav.filter((n) => !OWNER_BAR.includes(n.to)), ALERTS, COMPLETED] : []
   const inMore = rest.some((n) => pathname.startsWith(p(n.to)))
   const cols = bar.length + (rest.length ? 1 : 0)
   const item = "flex h-16 flex-col items-center justify-center gap-1 text-3xs font-semibold uppercase tracking-wide"

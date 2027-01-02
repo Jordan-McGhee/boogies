@@ -62,17 +62,18 @@ export function NotifBell({ dark }: { dark?: boolean }) {
           {unread > 0 && <span className="absolute -right-0.5 -top-0.5 flex size-5 items-center justify-center rounded-full bg-brand-pink text-3xs font-bold text-[#121212]">{unread}</span>}
         </Button>
       </SheetTrigger>
-      <SheetContent className="w-full gap-0 sm:max-w-md">
+      <SheetContent className="h-dvh w-full gap-0 sm:max-w-md">
         <SheetHeader className="border-b">
           <SheetTitle className="font-heading uppercase tracking-wider">Notifications</SheetTitle>
           <SheetDescription>{unread} unread · tap one to review, or clear it</SheetDescription>
+          {/* At the top, where it can't be cut off: this is the phone's way to the alert switches. */}
+          <SheetClose asChild><Button asChild variant="outline" className="mt-2 justify-start"><Link to={p("/alerts")}><BellRing /> All notifications and phone alerts</Link></Button></SheetClose>
         </SheetHeader>
         <div className="flex-1 space-y-1 overflow-y-auto p-3">
           {list.length ? list.map((n) => <NotifRow key={n.id} n={n} onOpen={() => setOpen(false)} />) : <Empty />}
         </div>
-        <SheetFooter className="flex-row border-t">
+        <SheetFooter className="flex-row border-t pb-[calc(env(safe-area-inset-bottom)+1rem)]">
           <Button variant="outline" className="flex-1" disabled={!list.length} onClick={() => notifs.clearAll()}><X /> Clear all</Button>
-          <SheetClose asChild><Button asChild className="flex-1 uppercase tracking-wide"><Link to={p("/alerts")}><CheckCheck /> See all</Link></Button></SheetClose>
         </SheetFooter>
       </SheetContent>
     </Sheet>
