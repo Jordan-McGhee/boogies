@@ -1,6 +1,6 @@
 // Completed: what's come off Boogie's To Do and the records behind it. Owner only.
 import { useState } from "react"
-import { Link } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 import { CircleCheck, FileText, ListChecks, ListFilter, MessageSquareHeart, Receipt, RotateCcw, Search, BellRing } from "lucide-react"
 import { toast } from "sonner"
 import { LoadError, PageTitle } from "@/ops/Layout"
@@ -22,7 +22,8 @@ const dayName = (d: string) => (d === today() ? "Today" : d === addDays(today(),
 
 export default function Completed() {
   const data = useData(loadCompleted)
-  const [kind, setKind] = useState<(typeof KINDS)[number][0]>("all")
+  const [params] = useSearchParams()
+  const [kind, setKind] = useState<(typeof KINDS)[number][0]>(() => KINDS.find(([k]) => k === params.get("show"))?.[0] ?? "all")
   const [q, setQ] = useState("")
   const find = q.trim().toLowerCase()
   const items = (data.data?.items ?? []).filter((i) => (kind === "all" || i.kind === kind) && (!find || `${i.title} ${i.sub}`.toLowerCase().includes(find)))

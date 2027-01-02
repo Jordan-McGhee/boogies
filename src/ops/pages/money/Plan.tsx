@@ -1,7 +1,7 @@
 // Plan: what's available, what to pay, what to restock, and the next 8 weeks. The first Money page.
 import { useMemo, useState } from "react"
 import { Link } from "react-router-dom"
-import { ChevronDown, MessageSquare, Pencil, Upload } from "lucide-react"
+import { ChevronDown, History, MessageSquare, Pencil, RotateCcw, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { useData } from "@/ops/lib/api"
@@ -156,7 +156,7 @@ function Pay({ paydowns }: { paydowns: PlanItem[] }) {
   const tickPaydown = (x: PlanItem, on: boolean) => act(x.key, () => savePlan(d, { ...plan, paid: on ? [...plan.paid, { key: x.key, account_id: x.account!.id, amount: x.amount, paid_on: today() }] : plan.paid.filter((q) => q.key !== x.key) }), on ? "Counted. The card's balance drops now" : undefined)
   return (
     <Card className={SAME}>
-      <CardHeader><CardTitle>Pay</CardTitle><CardAction className="text-xs text-muted-foreground">Tick when paid</CardAction></CardHeader>
+      <CardHeader><CardTitle>Pay</CardTitle><CardDescription>Tick when paid.</CardDescription>{d.payments.some((x) => x.paid_on >= addDays(t, -30)) && <CardAction><Button size="sm" variant="ghost" onClick={() => document.getElementById("paid")?.scrollIntoView({ behavior: "smooth", block: "start" })}><History /> See paid</Button></CardAction>}</CardHeader>
       <CardContent className={SCROLL}>
         <div className="divide-y">
           {!mine.length && <p className="pb-3 text-sm text-muted-foreground">Nothing to pay by hand in the next {SOON} days.</p>}
@@ -174,21 +174,60 @@ function Pay({ paydowns }: { paydowns: PlanItem[] }) {
               <span className="text-sm font-semibold tabular-nums text-gold">{usd(x.amount)}</span>
             </label>
           ))}
-          {d.held.map((h) => (
-            <div key={h.key} className="flex items-center gap-3 py-2.5 opacity-70">
-              <Checkbox className="size-5" checked disabled={!!busy} aria-label={`${h.name} isn't paid`} onCheckedChange={() => act(h.key, () => undoBillPayment(h), `${h.name} put back`)} />
-              <span className="min-w-0 flex-1"><span className="block text-sm font-semibold line-through">{h.name}</span><span className="block text-xs text-muted-foreground">Paid {shortDate(h.paid_on)}. Held until Mercury shows it</span></span>
-              <span className="text-sm tabular-nums">{usd(h.amount)}</span>
-            </div>
-          ))}
         </div>
         <div className="mt-3 space-y-1 text-xs text-muted-foreground">
           {auto.length > 0 && <p><b className="text-foreground">Pays itself:</b> {auto.map((b) => `${b.name} ${b.amount === null ? "" : `${usd(b.amount)} `}on ${shortDate(b.next_due)}`).join(", ")}.</p>}
           {later.length > 0 && <p><b className="text-foreground">Later:</b> {later.map((b) => `${b.name} ${usd(b.amount)}, ${b.amount_is_estimate ? "around " : ""}${shortDate(b.next_due)}`).join("; ")}.</p>}
           {d.teamOwed > 0 && <p><b className="text-foreground">Restocker pay:</b> {usd(d.teamOwed)} owed. <TextLink to="/trips">Open Trips</TextLink></p>}
         </div>
+        <Paid busy={busy} act={act} weekly={new Set(paydowns.map((x) => x.key))} />
       </CardContent>
     </Card>
+  )
+}
+
+/** Everything ticked in the last 30 days, and anything older the bank still hasn't shown. */
+function Paid({ busy, act, weekly }: { busy: string | null; act: (key: string, run: () => Promise<unknown>, said?: string) => Promise<void>; weekly: Set<string> }) {
+  const { d } = useMoney()
+  const [all, setAll] = useState(false)
+  const plan = readPlan(d)
+  const from = addDays(today(), -30)
+  const name = (id?: string | null) => d.accounts.find((a) => a.id === id)?.name
+  const held = new Set(d.held.map((h) => h.key))
+  const bills = d.payments.map((x) => ({ ...x, key: `${x.bill_id}:${x.due_on}` })).filter((x) => x.bill && (x.paid_on >= from || held.has(x.key))).map((x) => {
+    const landed = d.landed[x.key], card = d.accounts.find((a) => a.id === x.bill!.account_id)?.kind === "card"
+    // Only the newest payment of a bill goes back: an older one would move the bill to a month that's already done.
+    const newest = !d.payments.some((y) => y.bill_id === x.bill_id && y.due_on > x.due_on)
+    return {
+      key: x.key, name: x.bill!.name, amount: x.amount, paid_on: x.paid_on,
+      note: landed ? `On ${name(x.bill!.account_id) ?? "the bank"} ${shortDate(landed)}` : held.has(x.key) ? "Held until Mercury shows it" : card ? `Charged to ${name(x.bill!.account_id)}` : null,
+      // Once the charge is in the books, Ops would only mark it paid again.
+      undo: landed || !newest ? null : () => undoBillPayment(x),
+    }
+  })
+  const extra = plan.paid.filter((x) => x.paid_on >= from && !weekly.has(x.key)).map((x) => ({
+    key: x.key, name: `${name(x.account_id) ?? "Card"}, extra`, amount: x.amount as number | null, paid_on: x.paid_on, note: null,
+    undo: () => savePlan(d, { ...plan, paid: plan.paid.filter((q) => q.key !== x.key) }),
+  }))
+  const rows = [...bills, ...extra].sort((a, b) => b.paid_on.localeCompare(a.paid_on))
+  if (!rows.length) return null
+  return (
+    <section id="paid" className="mt-5 scroll-mt-20 border-t pt-4 md:scroll-mt-0">
+      <h3 className="font-heading text-sm font-bold uppercase">Paid in the last 30 days</h3>
+      <ul className="divide-y">
+        {(all ? rows : rows.slice(0, 5)).map((r) => (
+          <li key={r.key} className="flex items-center gap-3 py-2.5">
+            <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{r.name}</span><span className="block text-xs text-muted-foreground">Paid {shortDate(r.paid_on)}{r.note && `. ${r.note}`}</span></span>
+            <span className="text-sm tabular-nums">{r.amount === null ? "—" : usd(r.amount)}</span>
+            {r.undo && <Button size="sm" variant="outline" disabled={!!busy} aria-label={`Put back ${r.name}`} onClick={() => act(r.key, r.undo!, `${r.name} put back`)}>{busy === r.key ? <Spinner /> : <RotateCcw />} Put back</Button>}
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-2 text-xs">
+        {rows.length > 5 && <button type="button" className="font-semibold normal-case tracking-normal text-primary underline underline-offset-2" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${rows.length}`}</button>}
+        <TextLink to="/completed?show=bill">Every bill ever paid</TextLink>
+      </div>
+    </section>
   )
 }
 
